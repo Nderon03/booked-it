@@ -96,13 +96,16 @@ describe('Rumble parsing', () => {
       Jet Rowe won the Men's Royal Rumble, last eliminating Brick Malone.
       Brick Malone was the first eliminated.
       Ace Hartley lasted the longest.
-      Brick Malone and Jet Rowe tied for the most eliminations.`;
+      Brick Malone and Jet Rowe tied for the most eliminations.
+      Brick Malone entered at #1. Jet Rowe was entrant number 30.`;
     const a = answers(parseResults(text, questions, pm));
     expect(a['mr:winner']).toEqual(['mr:winner/jet-rowe']);
     expect(a['mr:first_eliminated']).toEqual(['mr:first_eliminated/brick-malone']);
     expect(a['mr:iron_man']).toEqual(['mr:iron_man/ace-hartley']);
     expect(a['mr:most_eliminations']).toEqual(['mr:most_eliminations/brick-malone', 'mr:most_eliminations/jet-rowe']);
     expect(a['m1:winner']).toEqual(['m1:winner/ace-hartley']);
+    expect(a['mr:entrant_1']).toEqual(['mr:entrant_1/brick-malone']);
+    expect(a['mr:entrant_30']).toEqual(['mr:entrant_30/jet-rowe']);
   });
 
   it('does not take another match winner as the Rumble winner', () => {

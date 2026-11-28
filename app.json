@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "BOOKED IT",
+    "slug": "booked-it",
+    "scheme": "bookedit",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0B10",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": false, "bundleIdentifier": "app.bookedit.ios" },
+    "android": { "package": "app.bookedit.android", "permissions": ["android.permission.POST_NOTIFICATIONS"] },
+    "web": { "output": "single", "bundler": "metro", "name": "BOOKED IT", "themeColor": "#0B0B10", "backgroundColor": "#0B0B10" },
+    "plugins": ["expo-router", "expo-font", "expo-sharing", "expo-web-browser"],
+    "experiments": { "typedRoutes": false }
+  }
+}

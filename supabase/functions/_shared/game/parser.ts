@@ -135,7 +135,7 @@ export function parseResults(text: string, questions: ParsableQuestion[], matche
     }
     if (q.kind === 'entrant_1' || q.kind === 'entrant_30') {
       const n = q.kind === 'entrant_1' ? '1' : '30';
-      const r = personByPhrase(lines, q, new RegExp(`(?:#|number |no\\. ?)${n}\\b(?!\\d)[^.]*entr|entr[^.]*(?:#|number |no\\. ?)${n}\\b(?!\\d)`, 'i'));
+      const r = personByPhrase(lines, q, new RegExp(`(?:#|number |no\\. ?)${n}\\b(?!\\d)[^.]*ente?r|ente?r[^.]*(?:#|number |no\\. ?)${n}\\b(?!\\d)`, 'i'));
       if (r) out.push(r);
       continue;
     }

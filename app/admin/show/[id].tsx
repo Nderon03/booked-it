@@ -1,0 +1,287 @@
+import React, { useEffect, useState } from 'react';
+import { Switch, View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/lib/supabase';
+import { invoke, q } from '@/lib/api';
+import { syncCard, type SyncSummary } from '@/lib/admin';
+import { useMatches, useQuestions } from '@/lib/data';
+import { parseEntrants, parseSides } from '@game/cardSpec.ts';
+import { slug } from '@game/templates.ts';
+import type { Stipulation } from '@game/types.ts';
+import { Button, Card, Chip, ErrorText, H1, H2, Input, Label, Loading, P, Row, Screen } from '@/components/ui';
+import { parseLocal, toLocalInput, when } from '@/lib/format';
+import { SHOW_KIND_LABEL, type QuestionRow, type Show } from '@/lib/types';
+import { useAuth } from '@/providers/AuthProvider';
+import { c, font, space } from '@/theme/tokens';
+
+const STIPS: { key: Stipulation; label: string }[] = [
+  { key: 'standard', label: 'Standard' },
+  { key: 'no_dq', label: 'No DQ / Street fight' },
+  { key: 'ladder', label: 'Ladder' },
+  { key: 'cage', label: 'Cage' },
+  { key: 'i_quit', label: 'I Quit' },
+  { key: 'last_man_standing', label: 'Last Man Standing' },
+  { key: 'submission_match', label: 'Submission match' },
+  { key: 'elimination', label: 'Elimination' },
+  { key: 'rumble', label: 'Royal Rumble / battle royal' },
+];
+
+interface Outcome { id: string; key: string; state: 'settled' | 'void' | 'waiting' | 'manual'; correctOptionIds: string[]; reason?: string; suggestion?: unknown }
+interface SettleResult { complete: boolean; blocked: string | null; outcomes: Outcome[]; published: boolean; players: number }
+
+export default function AdminShow() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const qc = useQueryClient();
+  const show = useQuery({ queryKey: ['admin-show', id], queryFn: () => q<Show>(supabase.from('shows').select('*').eq('id', id).single()) });
+  const matches = useMatches(id);
+  const questions = useQuestions(id);
+  const [error, setError] = useState<unknown>(null);
+  const [summary, setSummary] = useState<SyncSummary | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const refresh = () => Promise.all(['admin-show', 'matches', 'questions', 'show', 'shows', 'admin-shows'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+
+  async function run(label: string, fn: () => Promise<unknown>) {
+    setBusy(label); setError(null);
+    try { await fn(); await refresh(); } catch (e) { setError(e); } finally { setBusy(null); }
+  }
+
+  if (show.isLoading || !show.data) return <Loading />;
+  const s = show.data;
+  const locked = Date.parse(s.locks_at) <= Date.now();
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: SHOW_KIND_LABEL[s.kind] }} />
+      <View style={{ gap: space(1) }}>
+        <Label color={s.status === 'draft' ? c.lock : c.primary}>{s.status}{locked ? ' · locked' : ''}</Label>
+        <H1>{s.title}</H1>
+        <P muted>Locks {when(s.locks_at)}{s.taping_starts_at ? ' (taping)' : ''}</P>
+      </View>
+
+      <ShowDetails show={s} onSaved={refresh} />
+
+      <Card>
+        <H2>{s.kind === 'futures' ? 'Futures' : 'Matches'}</H2>
+        {(matches.data ?? []).map((m) => (
+          <Row key={m.id} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}>
+              <P style={{ fontFamily: font.bodySemi }}>{m.name ?? m.sides.map((x) => x.label).join(' vs ')}</P>
+              <P muted style={{ fontSize: 12 }}>
+                key {m.key} · {m.stipulation}{m.is_title_match ? ` · ${m.title_name ?? 'title'}` : ''}{m.is_kickoff ? ' · kickoff' : ''}
+                {m.stipulation === 'rumble' || s.kind === 'futures' ? ` · ${m.sides.length} names` : ''}
+              </P>
+            </View>
+            <Button small variant="danger" title="Remove" onPress={() => run('rm', () => q(supabase.from('matches').delete().eq('id', m.id)))} />
+          </Row>
+        ))}
+        <AddMatch show={s} count={matches.data?.length ?? 0} existingKeys={(matches.data ?? []).map((m) => m.key)} onAdded={refresh} />
+      </Card>
+
+      <Card>
+        <H2>Questions ({questions.data?.length ?? 0})</H2>
+        <P muted>{locked ? 'Card is locked: syncing only voids questions whose match changed — nothing is added.' : 'Sync after any change to matches or briefcase holders. Unchanged questions keep their picks.'}</P>
+        <Button title="Sync questions from matches" loading={busy === 'sync'} onPress={() => run('sync', async () => setSummary(await syncCard(s.id)))} />
+        {summary ? <P muted>Added {summary.inserted} · replaced {summary.replaced} ({summary.picksCleared} picks cleared) · voided {summary.voided} · removed {summary.deleted} · kept {summary.kept}</P> : null}
+        {(questions.data ?? []).map((qq) => (
+          <P key={qq.id} muted style={{ fontSize: 13, textDecorationLine: qq.status === 'void' ? 'line-through' : 'none' }}>
+            • {qq.prompt} {qq.admin_confirm_only ? '(confirm by hand)' : ''}{qq.derived ? ' (auto from card)' : ''}
+          </P>
+        ))}
+        <Row style={{ flexWrap: 'wrap' }}>
+          {s.status === 'draft' ? (
+            <Button title="Publish card" loading={busy === 'pub'} disabled={!questions.data?.length} onPress={() => run('pub', () => q(supabase.from('shows').update({ status: 'published' }).eq('id', s.id)))} />
+          ) : null}
+          {!locked && s.status === 'published' ? (
+            <Button variant="danger" title="Lock picks now (spoilers leaked)" loading={busy === 'lock'} onPress={() => run('lock', () => q(supabase.from('shows').update({ locked_early_at: new Date().toISOString() }).eq('id', s.id)))} />
+          ) : null}
+        </Row>
+      </Card>
+
+      {s.status !== 'draft' ? <Results show={s} questions={questions.data ?? []} /> : null}
+      <ErrorText error={error} />
+    </Screen>
+  );
+}
+
+function ShowDetails({ show, onSaved }: { show: Show; onSaved: () => void }) {
+  const [title, setTitle] = useState(show.title);
+  const [start, setStart] = useState(toLocalInput(show.starts_at));
+  const [end, setEnd] = useState(toLocalInput(show.ends_at));
+  const [taping, setTaping] = useState(toLocalInput(show.taping_starts_at));
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => { setTitle(show.title); setStart(toLocalInput(show.starts_at)); setEnd(toLocalInput(show.ends_at)); setTaping(toLocalInput(show.taping_starts_at)); }, [show]);
+  async function save() {
+    setError(null);
+    const a = parseLocal(start), b = parseLocal(end), t = taping.trim() ? parseLocal(taping) : null;
+    if (!a || !b || (taping.trim() && !t)) return setError(new Error('Times must look like 2027-01-31 19:00'));
+    try {
+      await q(supabase.from('shows').update({ title: title.trim(), starts_at: a, ends_at: b, taping_starts_at: t }).eq('id', show.id));
+      onSaved();
+    } catch (e) { setError(e); }
+  }
+  return (
+    <Card>
+      <H2>Details</H2>
+      <Input label="Title" value={title} onChangeText={setTitle} />
+      <Input label="Bell (local)" value={start} onChangeText={setStart} />
+      <Input label="Ends (local) — results are checked after this" value={end} onChangeText={setEnd} />
+      <Input label="Taping starts (pre-taped only; picks lock then)" value={taping} onChangeText={setTaping} placeholder="leave empty for live" />
+      <Button small variant="secondary" title="Save details" onPress={save} />
+      <ErrorText error={error} />
+    </Card>
+  );
+}
+
+function AddMatch({ show, count, existingKeys, onAdded }: { show: Show; count: number; existingKeys: string[]; onAdded: () => void }) {
+  const futures = show.kind === 'futures';
+  const [stip, setStip] = useState<Stipulation>('standard');
+  const [name, setName] = useState('');
+  const [sides, setSides] = useState('');
+  const [titleMatch, setTitleMatch] = useState(false);
+  const [titleName, setTitleName] = useState('');
+  const [kickoff, setKickoff] = useState(false);
+  const [mirrorShow, setMirrorShow] = useState<string | null>(null);
+  const [mirrorKey, setMirrorKey] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const ples = useQuery({ queryKey: ['ples'], enabled: futures, queryFn: () => q<Show[]>(supabase.from('shows').select('*').eq('kind', 'ple').order('starts_at')) });
+  const list = futures || stip === 'rumble';
+
+  async function add() {
+    setError(null);
+    const parsed = list ? parseEntrants(sides) : parseSides(sides);
+    if (!futures && stip !== 'rumble' && parsed.length < 2) return setError(new Error('Enter at least two sides, e.g. "Alpha vs Bravo" or "Alpha & Bravo vs Charlie & Delta"'));
+    if (list && parsed.length < 2) return setError(new Error('Enter at least two names, one per line'));
+    let key = slug(name || parsed.map((p) => p.label).join(' vs ')).slice(0, 40) || `m${count + 1}`;
+    while (existingKeys.includes(key)) key = `${key}-2`;
+    try {
+      await q(supabase.from('matches').insert({
+        show_id: show.id, key, sort: count, stipulation: futures ? 'standard' : stip, name: name.trim() || null, sides: parsed,
+        is_title_match: titleMatch, title_name: titleMatch ? titleName.trim() || null : null, is_kickoff: kickoff,
+        mirror_show_id: futures ? mirrorShow : null, mirror_question_key: futures ? mirrorKey.trim() || null : null,
+      }));
+      setName(''); setSides(''); setTitleMatch(false); setTitleName(''); setKickoff(false); setMirrorKey('');
+      onAdded();
+    } catch (e) { setError(e); }
+  }
+
+  return (
+    <View style={{ gap: space(3), borderTopWidth: 1, borderTopColor: c.border, paddingTop: space(3) }}>
+      <Label>{futures ? 'Add a future' : 'Add a confirmed match'}</Label>
+      {!futures ? <Row style={{ flexWrap: 'wrap' }}>{STIPS.map((x) => <Chip key={x.key} label={x.label} active={stip === x.key} onPress={() => setStip(x.key)} />)}</Row> : null}
+      <Input label={futures ? 'Question' : 'Match name (optional; needed for a Rumble)'} value={name} onChangeText={setName} placeholder={futures ? "Who wins the men's Royal Rumble?" : stip === 'rumble' ? "Men's Royal Rumble" : 'optional'} />
+      <Input
+        label={list ? (futures ? 'Candidates, one per line ("Someone else" is added)' : 'Announced entrants, one per line (a surprise option is added)') : 'Sides'}
+        value={sides}
+        onChangeText={setSides}
+        multiline={list}
+        placeholder={list ? 'Name one\nName two' : 'Alpha vs Bravo   ·   The Crew (Ace & Max) vs Leo & Kai'}
+      />
+      {futures ? (
+        <>
+          <Label>Settles from this event</Label>
+          <Row style={{ flexWrap: 'wrap' }}>{(ples.data ?? []).map((p) => <Chip key={p.id} label={p.title} active={mirrorShow === p.id} onPress={() => setMirrorShow(p.id)} />)}</Row>
+          <Input label="…its question key (match key + :winner)" value={mirrorKey} onChangeText={setMirrorKey} placeholder="mens-royal-rumble:winner" autoCapitalize="none" />
+        </>
+      ) : (
+        <>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <P>Title on the line</P>
+            <Switch value={titleMatch} onValueChange={setTitleMatch} trackColor={{ true: c.primary, false: c.surfaceAlt }} />
+          </Row>
+          {titleMatch ? <Input value={titleName} onChangeText={setTitleName} placeholder="World Heavyweight Championship" /> : null}
+          <Row style={{ justifyContent: 'space-between' }}>
+            <P>Kickoff / pre-show</P>
+            <Switch value={kickoff} onValueChange={setKickoff} trackColor={{ true: c.primary, false: c.surfaceAlt }} />
+          </Row>
+        </>
+      )}
+      <Button small title={futures ? 'Add future' : 'Add match'} onPress={add} disabled={!sides.trim()} />
+      <ErrorText error={error} />
+    </View>
+  );
+}
+
+function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) {
+  const { userId } = useAuth();
+  const [urls, setUrls] = useState(show.result_source_urls.join('\n'));
+  const [result, setResult] = useState<SettleResult | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [force, setForce] = useState(false);
+  const reports = useQuery({
+    queryKey: ['reports', show.id, result],
+    enabled: questions.length > 0,
+    queryFn: () => q<{ id: string; question_id: string; source: string; answer: unknown; evidence: string | null; is_admin: boolean; created_at: string }[]>(
+      supabase.from('result_reports').select('*').in('question_id', questions.map((x) => x.id)).order('created_at'),
+    ),
+  });
+
+  async function call(action: 'collect' | 'preview' | 'settle') {
+    setBusy(action); setError(null);
+    try {
+      if (action === 'collect') await invoke('settle-card', { show_id: show.id, action });
+      setResult(await invoke<SettleResult>('settle-card', { show_id: show.id, action: action === 'settle' ? 'settle' : 'preview', force }));
+    } catch (e) { setError(e); } finally { setBusy(null); }
+  }
+  async function decide(questionId: string, answer: string[] | 'void') {
+    setError(null);
+    try {
+      await q(supabase.from('result_reports').insert({ question_id: questionId, source: 'admin', answer, is_admin: true, evidence: 'Confirmed by admin', created_by: userId }));
+      setResult(await invoke<SettleResult>('settle-card', { show_id: show.id, action: 'preview', force }));
+    } catch (e) { setError(e); }
+  }
+  async function saveUrls() {
+    const list = urls.split('\n').map((u) => u.trim()).filter((u) => /^https?:\/\//.test(u));
+    await q(supabase.from('shows').update({ result_source_urls: list }).eq('id', show.id));
+  }
+
+  const label = (qq: QuestionRow, ids: unknown) => (Array.isArray(ids) ? ids.map((i) => qq.options.find((o) => o.id === i)?.label ?? '?').join(' + ') : ids === 'void' ? 'Void' : 'Unsure');
+
+  return (
+    <Card>
+      <H2>Results</H2>
+      <P muted>Two independent sources must agree before a question settles automatically. Anything else waits for you. Nothing is published until every question is settled or void.</P>
+      <Input label="Results pages (one URL per line, at least two sites)" value={urls} onChangeText={setUrls} multiline autoCapitalize="none" />
+      <Button small variant="secondary" title="Save sources" onPress={saveUrls} />
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Button small title="Collect from sources" loading={busy === 'collect'} onPress={() => call('collect')} />
+        <Button small variant="secondary" title="Check status" loading={busy === 'preview'} onPress={() => call('preview')} />
+      </Row>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <P muted>Skip the 45-minute cool-down</P>
+        <Switch value={force} onValueChange={setForce} trackColor={{ true: c.primary, false: c.surfaceAlt }} />
+      </Row>
+      {result ? (
+        <>
+          <P style={{ color: result.complete ? c.good : c.lock }}>{result.published ? `Published — ${result.players} players scored.` : result.complete ? 'Ready to publish.' : result.blocked}</P>
+          {result.outcomes.map((o) => {
+            const qq = questions.find((x) => x.id === o.id);
+            if (!qq) return null;
+            const rs = (reports.data ?? []).filter((r) => r.question_id === o.id);
+            return (
+              <View key={o.id} style={{ gap: space(2), borderTopWidth: 1, borderTopColor: c.border, paddingTop: space(3) }}>
+                <P style={{ fontFamily: font.bodySemi }}>{qq.prompt}</P>
+                <Label color={o.state === 'settled' ? c.good : o.state === 'void' ? c.muted : o.state === 'manual' ? c.bad : c.lock}>
+                  {o.state === 'settled' ? `✓ ${label(qq, o.correctOptionIds)}` : o.state === 'void' ? `Void — ${o.reason ?? ''}` : o.state === 'manual' ? `Needs you — ${o.reason}` : `Waiting — ${o.reason}`}
+                </Label>
+                {rs.map((r) => <P key={r.id} muted style={{ fontSize: 12 }}>{r.source}: {label(qq, r.answer)}{r.evidence ? ` — “${r.evidence}”` : ''}</P>)}
+                <Row style={{ flexWrap: 'wrap' }}>
+                  {qq.options.map((op) => {
+                    const on = o.correctOptionIds.includes(op.id);
+                    // ties (most eliminations): tapping adds/removes a name from the answer
+                    const next = qq.multi_correct ? (on ? o.correctOptionIds.filter((x) => x !== op.id) : [...o.correctOptionIds, op.id]) : [op.id];
+                    return <Chip key={op.id} label={op.label} active={on} onPress={() => (next.length ? decide(qq.id, next) : undefined)} />;
+                  })}
+                  <Chip label="Void" color={c.bad} active={o.state === 'void'} onPress={() => decide(qq.id, 'void')} />
+                </Row>
+              </View>
+            );
+          })}
+          <Button title={show.status === 'settled' ? 'Publish correction (rescores everything)' : 'Publish results & scores'} loading={busy === 'settle'} disabled={!result.complete} onPress={() => call('settle')} />
+        </>
+      ) : null}
+      <ErrorText error={error} />
+    </Card>
+  );
+}

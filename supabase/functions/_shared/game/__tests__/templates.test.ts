@@ -96,3 +96,22 @@ describe('show-level questions', () => {
     expect(showQuestions(spec).map((q) => q.key)).toEqual(showQuestions(spec).map((q) => q.key));
   });
 });
+
+import { parseSides, parseEntrants, specFromRows } from '../cardSpec.ts';
+
+describe('admin input parsing', () => {
+  it('singles, tag teams, multi-person', () => {
+    expect(parseSides('Alpha vs. Bravo')).toEqual([{ label: 'Alpha', names: ['Alpha'] }, { label: 'Bravo', names: ['Bravo'] }]);
+    expect(parseSides('The Crew (Ace & Max) vs Leo & Kai')).toEqual([{ label: 'The Crew', names: ['Ace', 'Max'] }, { label: 'Leo & Kai', names: ['Leo', 'Kai'] }]);
+    expect(parseSides('A vs B vs C')).toHaveLength(3);
+    expect(parseEntrants('A\nB, C\n\n')).toHaveLength(3);
+  });
+
+  it('active Money in the Bank holders become questions; inactive ones do not', () => {
+    const spec = specFromRows('smackdown', [], [
+      { kind: 'mitb', title: "men's briefcase", holder: 'Holder', active: true },
+      { kind: 'mitb', title: "women's briefcase", holder: 'Old', active: false },
+    ]);
+    expect(spec.mitbHolders).toEqual([{ name: 'Holder', briefcase: "men's briefcase" }]);
+  });
+});

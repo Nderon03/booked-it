@@ -1,0 +1,80 @@
+import React, { useEffect } from 'react';
+import { Stack, router, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useFonts, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold } from '@expo-google-fonts/barlow-condensed';
+import { Inter_400Regular, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import { AuthProvider, useAuth } from '@/providers/AuthProvider';
+import { H1, Loading, P, Screen } from '@/components/ui';
+import { c, font } from '@/theme/tokens';
+import { isConfigured } from '@/lib/env';
+import { registerForPush } from '@/lib/push';
+import { takePendingInvite } from '@/lib/pendingInvite';
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1 } } });
+
+function Gate() {
+  const { session, initialising, userId } = useAuth();
+  const segments = useSegments();
+  const open = segments[0] === 'sign-in' || segments[0] === 'join' || segments[0] === 'about';
+
+  useEffect(() => {
+    if (initialising) return;
+    if (!session && !open) router.replace('/sign-in');
+    if (session && segments[0] === 'sign-in') {
+      // came from an invite link → go back to it
+      takePendingInvite().then((code) => router.replace(code ? `/join/${code}` : '/'));
+    }
+  }, [session, initialising, open, segments]);
+
+  useEffect(() => {
+    if (userId) registerForPush(userId).catch(() => {});
+  }, [userId]);
+
+  if (initialising) return <Loading />;
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: c.bg },
+        headerTintColor: c.text,
+        headerTitleStyle: { fontFamily: font.display, fontSize: 20 },
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: c.bg },
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+      <Stack.Screen name="show/[id]" options={{ title: 'Card' }} />
+      <Stack.Screen name="group/[id]" options={{ title: 'Group' }} />
+      <Stack.Screen name="join/[code]" options={{ title: 'Join group' }} />
+      <Stack.Screen name="admin/index" options={{ title: 'Admin' }} />
+      <Stack.Screen name="admin/show/[id]" options={{ title: 'Edit card' }} />
+      <Stack.Screen name="admin/storyline" options={{ title: 'Storyline' }} />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const [loaded] = useFonts({ BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold, Inter_400Regular, Inter_600SemiBold });
+  if (!loaded) return <Loading />;
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <StatusBar style="light" />
+          {isConfigured ? <Gate /> : <NotConfigured />}
+        </AuthProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function NotConfigured() {
+  return (
+    <Screen>
+      <H1>Setup needed</H1>
+      <P muted>Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY (see .env.example and the README), then restart.</P>
+    </Screen>
+  );
+}

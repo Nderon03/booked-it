@@ -83,6 +83,9 @@ create table public.matches (
   title_name text,
   is_title_match boolean not null default false,
   is_kickoff boolean not null default false,
+  -- futures shows only: each row is one future; it settles from this question on another show
+  mirror_show_id uuid references public.shows (id) on delete set null,
+  mirror_question_key text,
   unique (show_id, key)
 );
 
@@ -260,7 +263,7 @@ create policy options_admin on public.options for all to authenticated using (pu
 
 -- your own picks always; anyone's once the card has locked (that's the reveal)
 create policy picks_read on public.picks for select to authenticated
-  using (user_id = auth.uid() or exists (select 1 from public.shows s where s.id = show_id and s.locks_at <= now()));
+  using (user_id = auth.uid() or public.is_admin() or exists (select 1 from public.shows s where s.id = show_id and s.locks_at <= now()));
 -- no direct writes: picks go through submit_pick / clear_pick
 revoke insert, update, delete on public.picks from authenticated, anon;
 
