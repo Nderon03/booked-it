@@ -1,0 +1,112 @@
+import { parseResults, type ParsableQuestion, type ParsableMatch } from '../parser.ts';
+import { showQuestions } from '../templates.ts';
+import type { MatchDef } from '../types.ts';
+
+/** Turn generated question defs into "database" questions with ids. */
+function card(matches: MatchDef[]) {
+  const defs = showQuestions({ kind: 'ple', matches });
+  const questions: ParsableQuestion[] = defs.map((d) => ({ id: d.key, kind: d.kind, matchKey: d.matchKey, options: d.options.map((o) => ({ id: `${d.key}/${o.key}`, key: o.key, label: o.label, isCatchAll: o.isCatchAll })) }));
+  const pm: ParsableMatch[] = matches.map((m) => ({ key: m.key, sides: m.sides, name: m.name, stipulation: m.stipulation }));
+  return { questions, pm };
+}
+const answers = (out: ReturnType<typeof parseResults>) => Object.fromEntries(out.map((a) => [a.questionId, a.answer]));
+
+const singles = (key: string, a: string, b: string, extra: Partial<MatchDef> = {}): MatchDef => ({ key, stipulation: 'standard', sides: [{ label: a, names: [a] }, { label: b, names: [b] }], ...extra });
+
+describe('results parser', () => {
+  const matches = [
+    singles('m1', 'Ace Hartley', 'Brick Malone', { isTitleMatch: true, titleName: 'World Title' }),
+    singles('m2', 'Cora Vance', 'Dahlia Stone'),
+    { key: 'm3', stipulation: 'standard' as const, sides: [{ label: 'The Skylines', names: ['Jet Rowe', 'Kai Rowe'] }, { label: 'Iron Pact', names: ['Max Brand', 'Leo Brand'] }] },
+    singles('m4', 'Nova Reyes', 'Opal King'),
+  ];
+  const { questions, pm } = card(matches);
+
+  const text = `
+    Ace Hartley def. Brick Malone via pinfall to retain the World Title.
+    Dahlia Stone defeated Cora Vance by submission.
+    The Skylines defeated Iron Pact when Kai Rowe pinned Leo Brand.
+    Nova Reyes vs. Opal King ended in a no contest after a brawl.
+  `;
+  const a = answers(parseResults(text, questions, pm));
+
+  it('reads winners, including when the winner is named second in the match', () => {
+    expect(a['m1:winner']).toEqual(['m1:winner/ace-hartley']);
+    expect(a['m2:winner']).toEqual(['m2:winner/dahlia-stone']);
+    expect(a['m3:winner']).toEqual(['m3:winner/the-skylines']);
+  });
+
+  it('reads finishes and title changes', () => {
+    expect(a['m1:finish']).toEqual(['m1:finish/pinfall']);
+    expect(a['m2:finish']).toEqual(['m2:finish/submission']);
+    expect(a['m1:title_change']).toEqual(['m1:title_change/no']);
+  });
+
+  it('reads who scored the fall in a tag match', () => {
+    expect(a['m3:fall']).toEqual(['m3:fall/kai-rowe']);
+  });
+
+  it('no contest → No winner', () => {
+    expect(a['m4:winner']).toEqual(['m4:winner/no-winner']);
+  });
+
+  it('a match the article does not mention gives no answer (the question waits)', () => {
+    const out = parseResults('Ace Hartley def. Brick Malone.', questions, pm);
+    expect(out.find((x) => x.questionId === 'm2:winner')).toBeUndefined();
+  });
+
+  it('a line that does not say how it ended gives no finish answer', () => {
+    const out = answers(parseResults('Ace Hartley def. Brick Malone to retain.', questions, pm));
+    expect(out['m1:finish']).toBeUndefined();
+  });
+
+  it('ambiguous finish wording → unknown (never guesses)', () => {
+    const out = answers(parseResults('Ace Hartley def. Brick Malone by pinfall after a submission attempt.', questions, pm));
+    expect(out['m1:finish']).toBeNull();
+  });
+
+  it('a DQ finish voids "who scores the fall"', () => {
+    const out = answers(parseResults('The Skylines defeated Iron Pact by disqualification.', questions, pm));
+    expect(out['m3:fall']).toBe('void');
+    expect(out['m3:finish']).toEqual(['m3:finish/dq']);
+  });
+
+  it('new champion', () => {
+    const out = answers(parseResults('Brick Malone defeated Ace Hartley via pinfall to win the World Title.', questions, pm));
+    expect(out['m1:title_change']).toEqual(['m1:title_change/yes']);
+    expect(out['m1:winner']).toEqual(['m1:winner/brick-malone']);
+  });
+
+  it('every answer is one of the question options and carries evidence', () => {
+    for (const x of parseResults(text, questions, pm)) {
+      const q = questions.find((qq) => qq.id === x.questionId)!;
+      if (Array.isArray(x.answer)) for (const id of x.answer) expect(q.options.map((o) => o.id)).toContain(id);
+      expect(x.evidence.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('Rumble parsing', () => {
+  const rumble: MatchDef = { key: 'mr', stipulation: 'rumble', name: "Men's Royal Rumble", sides: ['Ace Hartley', 'Brick Malone', 'Jet Rowe'].map((n) => ({ label: n, names: [n] })) };
+  const other = singles('m1', 'Ace Hartley', 'Max Brand');
+  const { questions, pm } = card([other, rumble]);
+
+  it('winner must come from a line naming this Rumble', () => {
+    const text = `Ace Hartley def. Max Brand via pinfall.
+      Jet Rowe won the Men's Royal Rumble, last eliminating Brick Malone.
+      Brick Malone was the first eliminated.
+      Ace Hartley lasted the longest.
+      Brick Malone and Jet Rowe tied for the most eliminations.`;
+    const a = answers(parseResults(text, questions, pm));
+    expect(a['mr:winner']).toEqual(['mr:winner/jet-rowe']);
+    expect(a['mr:first_eliminated']).toEqual(['mr:first_eliminated/brick-malone']);
+    expect(a['mr:iron_man']).toEqual(['mr:iron_man/ace-hartley']);
+    expect(a['mr:most_eliminations']).toEqual(['mr:most_eliminations/brick-malone', 'mr:most_eliminations/jet-rowe']);
+    expect(a['m1:winner']).toEqual(['m1:winner/ace-hartley']);
+  });
+
+  it('does not take another match winner as the Rumble winner', () => {
+    const a = answers(parseResults('Ace Hartley wins against Max Brand.', questions, pm));
+    expect(a['mr:winner']).toBeUndefined();
+  });
+});
