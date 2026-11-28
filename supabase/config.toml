@@ -1,0 +1,13 @@
+project_id = "booked-it"
+
+[auth]
+site_url = "http://localhost:8081"
+additional_redirect_urls = ["bookedit://"]
+
+[auth.email]
+enable_signup = true
+# sign-in is by 6-digit email code
+otp_length = 6
+
+[functions.settle-card]
+verify_jwt = false   # the function checks the caller itself (admin JWT or the service-role key)

@@ -156,6 +156,7 @@ function QuestionCard({ showId, q, pick, myLockQuestion, locked, revealResults, 
     <Card tone={isLock ? 'lock' : undefined} style={voided ? { opacity: 0.6 } : undefined}>
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <P style={{ fontFamily: font.bodySemi, flex: 1 }}>{q.prompt}</P>
+        {isLock ? <Label color={c.lock}>Lock</Label> : null}
         {revealResults && breakdown ? <Points value={breakdown.points} /> : null}
       </Row>
       {voided ? <P muted>Void — {q.void_reason ?? 'did not happen'}. No points either way{isLock ? '; your Lock is refunded' : ''}.</P> : null}
