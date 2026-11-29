@@ -7,7 +7,8 @@ import { useGroup, useLeagueScores, useProfiles, useReveals, useSeasons, useShow
 import { rpc } from '@/lib/api';
 import { standings, hiddenShows } from '@/lib/leaderboard';
 import { shareInvite } from '@/lib/invite';
-import { Avatar, Button, Card, Display, Empty, Label, Loading, P, Row, Screen, Segmented, Strong } from '@/components/ui';
+import { Avatar, Button, Card, Display, Empty, Label, Loading, P, Pill, Row, Screen, Segmented, Strong } from '@/components/ui';
+import { BeltMark } from '@/components/Logo';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -105,8 +106,13 @@ export default function GroupScreen() {
                   <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, color: m ?? c.faint }}>{i + 1}</Text>
                 </View>
                 <Avatar name={nameOf(r.userId)} size={34} highlight={me} />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, gap: 2 }}>
                   <Strong numberOfLines={1}>{nameOf(r.userId)}{me ? <Text style={{ color: c.muted, fontFamily: font.body }}>  (you)</Text> : null}</Strong>
+                  {i === 0 && table.length > 1 && r.points > 0 ? (
+                    range === 'last'
+                      ? <Pill label="Stole the show" icon="star" color={c.gold} />
+                      : <Row gap={1.5}><BeltMark size={11} /><P style={{ fontSize: 12, color: c.gold, fontFamily: font.bodySemi }}>{range === 'season' ? 'Holds the title' : 'All-time leader'}</P></Row>
+                  ) : null}
                   <P muted style={{ fontSize: 12.5 }}>{r.correct} correct · {r.boldCorrect} bold · {r.shows} show{r.shows === 1 ? '' : 's'}</P>
                 </View>
                 <Text style={{ fontFamily: font.displayHeavy, fontSize: 24, color: r.points < 0 ? c.bad : c.text }}>{r.points}</Text>

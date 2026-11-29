@@ -4,5 +4,7 @@ export const env = {
   supabaseUrl: normaliseSupabaseUrl(process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''),
   supabaseAnonKey: (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim().replace(/^["']|["']$/g, ''),
   appUrl: (process.env.EXPO_PUBLIC_APP_URL ?? '').trim().replace(/\/+$/, ''),
+  /** sign-in providers switched on in Supabase, e.g. "google". Empty = email link only. */
+  oauthProviders: (process.env.EXPO_PUBLIC_OAUTH_PROVIDERS ?? '').split(',').map((x: string) => x.trim().toLowerCase()).filter(Boolean),
 };
 export const isConfigured = Boolean(env.supabaseUrl && env.supabaseAnonKey);

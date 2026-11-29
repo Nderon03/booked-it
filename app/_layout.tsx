@@ -11,6 +11,9 @@ import { c, font } from '@/theme/tokens';
 import { isConfigured } from '@/lib/env';
 import { registerForPush } from '@/lib/push';
 import { takePendingInvite } from '@/lib/pendingInvite';
+import * as Linking from 'expo-linking';
+import { Platform } from 'react-native';
+import { completeFromUrl } from '@/lib/auth';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1 } } });
 
@@ -32,6 +35,17 @@ function Gate() {
     if (userId) registerForPush(userId).catch(() => {});
   }, [userId]);
 
+  // phones: a sign-in link opened from the email lands here with the session in the URL
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const handle = (url: string | null) => {
+      if (url && /access_token=|[?&]code=/.test(url)) completeFromUrl(url).catch(() => {});
+    };
+    Linking.getInitialURL().then(handle);
+    const sub = Linking.addEventListener('url', ({ url }) => handle(url));
+    return () => sub.remove();
+  }, []);
+
   if (initialising) return <Loading />;
   return (
     <Stack
@@ -51,6 +65,7 @@ function Gate() {
       <Stack.Screen name="admin/index" options={{ title: 'Admin' }} />
       <Stack.Screen name="admin/show/[id]" options={{ title: 'Edit card' }} />
       <Stack.Screen name="admin/storyline" options={{ title: 'Storyline' }} />
+      <Stack.Screen name="history" options={{ title: 'History' }} />
     </Stack>
   );
 }

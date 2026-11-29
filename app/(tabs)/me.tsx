@@ -1,20 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
-import { Avatar, Button, Card, Disclaimer, ErrorText, Input, Label, P, Row, Screen, Strong } from '@/components/ui';
+import { useLeagueScores, useReveals, useShows } from '@/lib/data';
+import { hiddenShows } from '@/lib/leaderboard';
+import { badgesFor, levelFor, statsFor, RUNGS, XP_PER_BOLD_CALL, XP_PER_CORRECT_LOCK, XP_PER_SHOW } from '@/lib/progress';
+import { Avatar, Button, Card, Disclaimer, ErrorText, Input, Label, P, Pill, Row, Screen, SectionHeader, Strong } from '@/components/ui';
+import { Ladder } from '@/components/Ladder';
 import { useAuth } from '@/providers/AuthProvider';
-import { c, space } from '@/theme/tokens';
+import { c, font, radius, space } from '@/theme/tokens';
 
 export default function Me() {
   const { profile, refreshProfile, signOut, userId, session } = useAuth();
+  const globalAll = useLeagueScores('global');
+  const shows = useShows();
+  const reveals = useReveals();
+  // Spoiler Shield: shows you haven't revealed don't count towards XP or stats yet
+  const hidden = useMemo(() => hiddenShows(shows.data ?? [], reveals.data ?? new Set(), profile?.spoiler_free !== false), [shows.data, reveals.data, profile?.spoiler_free]);
+  const global = { data: (globalAll.data ?? []).filter((r) => !hidden.has(r.show_id)) };
+  const myHidden = (globalAll.data ?? []).filter((r) => r.user_id === userId && hidden.has(r.show_id)).length;
   const [name, setName] = useState(profile?.display_name ?? '');
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  const [showXpHelp, setShowXpHelp] = useState(false);
   useEffect(() => setName(profile?.display_name ?? ''), [profile?.display_name]);
 
-  async function save(patch: { display_name?: string; spoiler_free?: boolean }) {
+  const stats = useMemo(() => statsFor(userId ?? '', global.data ?? []), [userId, global.data]);
+  const level = levelFor(stats.xp);
+  const badges = useMemo(() => badgesFor(userId ?? '', global.data ?? []), [userId, global.data]);
+  const earned = badges.filter((b) => b.earned).length;
+
+  async function save(patch: { display_name?: string; spoiler_free?: boolean; name_set?: boolean }) {
     setSaving(true); setError(null);
     const { error } = await supabase.from('profiles').update(patch).eq('id', userId!);
     setSaving(false);
@@ -23,48 +40,138 @@ export default function Me() {
 
   return (
     <Screen>
+      {/* who you are */}
       <Row gap={4}>
         <Avatar name={profile?.display_name ?? '?'} size={64} />
-        <View style={{ flex: 1 }}>
-          <Strong style={{ fontSize: 20 }}>{profile?.display_name}</Strong>
-          <P muted style={{ fontSize: 13 }}>{session?.user.email}</P>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 28, color: c.text }} numberOfLines={1}>{profile?.display_name}</Text>
+          <Pill label={`Level ${level.level} · ${level.title}`} icon="ribbon-outline" color={c.gold} />
         </View>
       </Row>
 
-      <Card>
-        <Input label="Display name" value={name} onChangeText={setName} maxLength={30} placeholder="What your group calls you" />
-        <Button title="Save name" small variant="secondary" onPress={() => save({ display_name: name.trim() })} loading={saving} disabled={!name.trim() || name.trim() === profile?.display_name} />
+      {/* the ladder */}
+      <Card style={{ flexDirection: 'row', gap: space(4), alignItems: 'center', paddingVertical: space(5) }}>
+        <Ladder rungs={level.rungs} />
+        <View style={{ flex: 1, gap: space(2) }}>
+          <Label color={c.gold}>Climb the ladder</Label>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 34, lineHeight: 36, color: c.text }}>{level.xp.toLocaleString()} <Text style={{ fontSize: 18, color: c.muted }}>XP</Text></Text>
+          {level.next !== null ? (
+            <P muted style={{ fontSize: 14 }}>
+              <Strong style={{ fontSize: 14 }}>{level.toNext} XP</Strong> to grab the briefcase and become a <Strong style={{ fontSize: 14, color: c.gold }}>{level.nextTitle}</Strong>.
+            </P>
+          ) : (
+            <P muted style={{ fontSize: 14 }}>You’ve reached the top of the ladder. Hall of Famer.</P>
+          )}
+          <P faint style={{ fontSize: 12.5 }}>{level.rungs} of {RUNGS} rungs climbed</P>
+          <Button small variant="ghost" title={showXpHelp ? 'Hide' : 'How do I earn XP?'} onPress={() => setShowXpHelp((v) => !v)} />
+        </View>
       </Card>
-
-      <Card>
-        <Row gap={3} style={{ alignItems: 'flex-start' }}>
-          <Ionicons name="eye-off-outline" size={22} color={c.primary} style={{ marginTop: 2 }} />
-          <View style={{ flex: 1, gap: space(1) }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Strong>Spoiler Shield</Strong>
-              <Switch value={profile?.spoiler_free !== false} onValueChange={(v) => save({ spoiler_free: v })} trackColor={{ true: c.primary, false: c.raised }} thumbColor="#fff" />
-            </Row>
-            <P muted style={{ fontSize: 14 }}>Results, scores and tables stay hidden until you tap reveal on each show. Notifications never include results either way.</P>
-          </View>
-        </Row>
-      </Card>
-
-      {profile?.is_admin ? (
-        <Card onPress={() => router.push('/admin')} style={{ paddingVertical: space(3.5) }}>
+      {myHidden > 0 ? (
+        <Card tone="gold" style={{ paddingVertical: space(3) }}>
           <Row gap={3}>
-            <Ionicons name="construct-outline" size={20} color={c.gold} />
-            <View style={{ flex: 1 }}>
-              <Label color={c.gold}>Admin</Label>
-              <Strong>Cards, storyline & results</Strong>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={c.faint} />
+            <Ionicons name="eye-off-outline" size={18} color={c.gold} />
+            <P style={{ flex: 1, fontSize: 14 }}>{myHidden} show{myHidden > 1 ? 's' : ''} waiting to be revealed — your XP will update when you reveal {myHidden > 1 ? 'them' : 'it'}.</P>
           </Row>
         </Card>
       ) : null}
+      {showXpHelp ? (
+        <Card style={{ gap: space(2) }}>
+          {[
+            ['mic-outline', `+${XP_PER_SHOW} for every card you play`],
+            ['add-circle-outline', '+1 for every point you score (a bad night never costs XP)'],
+            ['flame-outline', `+${XP_PER_BOLD_CALL} for each Bold Call`],
+            ['briefcase-outline', `+${XP_PER_CORRECT_LOCK} when your Lock lands`],
+          ].map(([icon, text]) => (
+            <Row key={text} gap={3}><Ionicons name={icon as never} size={16} color={c.gold} /><P style={{ flex: 1, fontSize: 14 }}>{text}</P></Row>
+          ))}
+          <P faint style={{ fontSize: 12.5 }}>XP only counts confirmed results, so it never moves until a show is settled.</P>
+        </Card>
+      ) : null}
 
-      <Button title="Sign out" variant="ghost" icon="log-out-outline" onPress={signOut} />
-      <ErrorText error={error} />
+      {/* the numbers */}
+      <View style={{ gap: space(3) }}>
+        <SectionHeader title="Career" action={<Button small variant="ghost" icon="time-outline" title="History" onPress={() => router.push('/history')} />} />
+        {stats.shows === 0 ? (
+          <Card><P muted>Your stats start after your first confirmed show. Make picks on the next card to make your debut.</P></Card>
+        ) : (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
+            <Stat label="Shows" value={String(stats.shows)} />
+            <Stat label="Points" value={stats.points.toLocaleString()} />
+            <Stat label="Accuracy" value={`${Math.round(stats.accuracy * 100)}%`} sub={`${stats.correct} of ${stats.picks}`} />
+            <Stat label="Bold calls" value={String(stats.boldCalls)} icon="flame" />
+            <Stat label="Locks landed" value={`${stats.locksLanded}/${stats.locksPlayed}`} icon="lock-closed" />
+            <Stat label="Show wins" value={String(stats.showWins)} icon="star" />
+          </View>
+        )}
+      </View>
+
+      {/* badges */}
+      <View style={{ gap: space(3) }}>
+        <SectionHeader title="Badges" action={<P muted style={{ fontSize: 13 }}>{earned} of {badges.length}</P>} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
+          {badges.map((b) => (
+            <View key={b.key} style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: b.earned ? `${c.gold}66` : c.border, padding: space(3), gap: space(1.5), opacity: b.earned ? 1 : 0.6 }}>
+              <Row gap={2}>
+                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: b.earned ? c.goldSoft : c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name={(b.earned ? b.icon : 'lock-closed-outline') as never} size={16} color={b.earned ? c.gold : c.faint} />
+                </View>
+                <Strong style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>{b.name}</Strong>
+              </Row>
+              <P muted style={{ fontSize: 12.5, lineHeight: 17 }}>{b.how}{b.progress ? ` · ${b.progress}` : ''}</P>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* settings */}
+      <View style={{ gap: space(3) }}>
+        <SectionHeader title="Settings" />
+        <Card>
+          <Input label="Display name" value={name} onChangeText={setName} maxLength={30} placeholder="What your group calls you" />
+          <Button title="Save name" small variant="secondary" onPress={() => save({ display_name: name.trim(), name_set: true })} loading={saving} disabled={!name.trim() || name.trim() === profile?.display_name} />
+          <P faint style={{ fontSize: 12.5 }}>Signed in as {session?.user.email}</P>
+        </Card>
+        <Card>
+          <Row gap={3} style={{ alignItems: 'flex-start' }}>
+            <Ionicons name="eye-off-outline" size={22} color={c.primary} style={{ marginTop: 2 }} />
+            <View style={{ flex: 1, gap: space(1) }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Strong>Spoiler Shield</Strong>
+                <Switch value={profile?.spoiler_free !== false} onValueChange={(v) => save({ spoiler_free: v })} trackColor={{ true: c.primary, false: c.raised }} thumbColor="#fff" />
+              </Row>
+              <P muted style={{ fontSize: 14 }}>Results, scores, XP and tables stay hidden until you tap reveal on each show. Notifications never include results.</P>
+            </View>
+          </Row>
+        </Card>
+        {profile?.is_admin ? (
+          <Card onPress={() => router.push('/admin')} style={{ paddingVertical: space(3.5) }}>
+            <Row gap={3}>
+              <Ionicons name="construct-outline" size={20} color={c.gold} />
+              <View style={{ flex: 1 }}>
+                <Label color={c.gold}>Admin</Label>
+                <Strong>Cards, storyline & results</Strong>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={c.faint} />
+            </Row>
+          </Card>
+        ) : null}
+        <Button title="Sign out" variant="ghost" icon="log-out-outline" onPress={signOut} />
+        <ErrorText error={error} />
+      </View>
       <Disclaimer />
     </Screen>
+  );
+}
+
+function Stat({ label, value, sub, icon }: { label: string; value: string; sub?: string; icon?: string }) {
+  return (
+    <View style={{ flexBasis: '31%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space(3), gap: 2 }}>
+      <Row gap={1}>
+        {icon ? <Ionicons name={icon as never} size={12} color={icon === 'flame' || icon === 'star' ? c.gold : c.muted} /> : null}
+        <Label style={{ fontSize: 10.5 }}>{label}</Label>
+      </Row>
+      <Text style={{ fontFamily: font.displayHeavy, fontSize: 26, color: c.text }}>{value}</Text>
+      {sub ? <P faint style={{ fontSize: 11.5 }}>{sub}</P> : null}
+    </View>
   );
 }

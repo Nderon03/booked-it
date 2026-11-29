@@ -11,3 +11,12 @@ otp_length = 6
 
 [functions.settle-card]
 verify_jwt = false   # the function checks the caller itself (admin JWT or the service-role key)
+
+# Branded emails (need custom SMTP on the hosted project — see README → "Sign-in emails")
+[auth.email.template.magic_link]
+subject = "Your BOOKED IT sign-in link"
+content_path = "./supabase/templates/magic-link.html"
+
+[auth.email.template.confirmation]
+subject = "Confirm your BOOKED IT account"
+content_path = "./supabase/templates/confirm-signup.html"

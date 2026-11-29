@@ -2,7 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useMyPicks, useQuestions, useReveals, useShows } from '@/lib/data';
+import { useLeagueScores, useMyPicks, useQuestions, useReveals, useShows } from '@/lib/data';
+import { supabase } from '@/lib/supabase';
+import { hiddenShows } from '@/lib/leaderboard';
+import { levelFor, statsFor } from '@/lib/progress';
+import { LadderBar } from '@/components/Ladder';
+import { Input } from '@/components/ui';
 import { Button, Card, Disclaimer, Display, Empty, Label, Loading, P, Pill, ProgressBar, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
@@ -32,7 +37,11 @@ export default function Shows() {
         <Empty icon="tv-outline" title="No cards yet" body="The next Raw, SmackDown or PLE card shows up here as soon as matches are announced." />
       ) : null}
 
+      {profile && profile.name_set === false ? <PickName /> : null}
+
       {next ? <NextUp show={next} now={now} /> : null}
+
+      <LevelStrip />
 
       {later.length ? (
         <View style={{ gap: space(3) }}>
@@ -112,6 +121,52 @@ function ShowRow({ show, subtitle, right }: { show: Show; subtitle?: string; rig
         </View>
         {right}
       </Row>
+    </Card>
+  );
+}
+
+/** First visit: names come from email addresses ("jdoe84") — ask once for a proper one. */
+function PickName() {
+  const { profile, refreshProfile, userId } = useAuth();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save(n: string) {
+    setBusy(true);
+    await supabase.from('profiles').update({ display_name: n.trim() || profile!.display_name, name_set: true }).eq('id', userId!);
+    setBusy(false);
+    refreshProfile();
+  }
+  return (
+    <Card tone="gold" style={{ gap: space(3) }}>
+      <Row gap={2}><Ionicons name="mic-outline" size={18} color={c.gold} /><Label color={c.gold}>Your entrance</Label></Row>
+      <Strong style={{ fontSize: 17 }}>What should your group call you?</Strong>
+      <Input value={name} onChangeText={setName} placeholder={profile?.display_name} maxLength={30} onSubmitEditing={() => save(name)} />
+      <Row gap={2}>
+        <View style={{ flex: 1 }}><Button title="Save" onPress={() => save(name)} loading={busy} disabled={!name.trim()} /></View>
+        <Button variant="ghost" title={`Keep “${profile?.display_name}”`} small onPress={() => save('')} />
+      </Row>
+    </Card>
+  );
+}
+
+/** Your level as a ladder lying flat — tap for the full profile. */
+function LevelStrip() {
+  const { userId, profile } = useAuth();
+  const global = useLeagueScores('global');
+  const shows = useShows();
+  const reveals = useReveals();
+  const hidden = hiddenShows(shows.data ?? [], reveals.data ?? new Set(), profile?.spoiler_free !== false);
+  const level = levelFor(statsFor(userId ?? '', (global.data ?? []).filter((r) => !hidden.has(r.show_id))).xp);
+  return (
+    <Card onPress={() => router.push('/me')} style={{ paddingVertical: space(3.5), gap: space(2.5) }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Row gap={2}>
+          <Ionicons name="ribbon-outline" size={16} color={c.gold} />
+          <Strong style={{ fontSize: 14 }}>Level {level.level} · {level.title}</Strong>
+        </Row>
+        <P muted style={{ fontSize: 12.5 }}>{level.next === null ? 'Top of the ladder' : `${level.toNext} XP to the briefcase`}</P>
+      </Row>
+      <LadderBar rungs={level.rungs} />
     </Card>
   );
 }

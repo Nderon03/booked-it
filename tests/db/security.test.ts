@@ -182,3 +182,22 @@ describe('protected data', () => {
     expect(q).toEqual({ status: 'settled', correct_option_ids: [s.a] });
   });
 });
+
+describe('new accounts', () => {
+  it('email sign-ups are asked for a name; Google sign-ups use their real first name', async () => {
+    const a = randomUUID();
+    await sql('insert into auth.users (id, email) values ($1, $2)', [a, 'jdoe84@example.test']);
+    const b = randomUUID();
+    await sql(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, '{"full_name": "Sam Rivers"}')`, [b, 'sam@example.test']);
+    const { rows } = await sql('select id, display_name, name_set from profiles where id = any($1)', [[a, b]]);
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+    expect(byId[a]).toMatchObject({ display_name: 'jdoe84', name_set: false });
+    expect(byId[b]).toMatchObject({ display_name: 'Sam', name_set: true });
+  });
+
+  it('players can mark their own name as set, but still not make themselves admin', async () => {
+    const u = await user('n1');
+    await as(u, () => sql(`update profiles set display_name = 'Nia', name_set = true where id = $1`, [u]));
+    await expect(as(u, () => sql('update profiles set is_admin = true where id = $1', [u]))).rejects.toThrow(/permission denied/);
+  });
+});

@@ -96,8 +96,8 @@ npm run web             # or: npm run ios / npm run android
 ### Supabase setup
 
 1. Create a Supabase project.
-2. Apply the migrations, either with `supabase db push`, or by pasting
-   `supabase/migrations/*.sql` into the SQL editor in order.
+2. Apply the migrations, either with `supabase db push`, or by pasting each file in
+   `supabase/migrations/` into the SQL editor in date order.
 3. **Authentication → URL Configuration:** set Site URL to where the web app runs
    (`http://localhost:8081` while testing) and add `http://localhost:8081/**` to Redirect URLs.
    The sign-in email's link brings people back there signed in.
@@ -108,6 +108,34 @@ npm run web             # or: npm run ios / npm run android
 4. Deploy the function: `supabase functions deploy settle-card`.
 5. Make yourself admin (SQL editor): `update profiles set is_admin = true where id = '<your user id>';`
 6. Optional: run `supabase/cron.sql` to collect and settle results every 15 minutes.
+
+### Continue with Google (optional, recommended)
+
+1. [Google Cloud Console](https://console.cloud.google.com/) → APIs & Services → Credentials →
+   **Create credentials → OAuth client ID → Web application**.
+   - Authorised redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
+2. Supabase → **Authentication → Sign In / Providers → Google**: switch on, then paste the client
+   ID and secret.
+3. Supabase → **Authentication → URL Configuration → Redirect URLs**: add the addresses the app
+   runs at, e.g. `http://localhost:8081/**`, your web domain and `bookedit://**`.
+4. In `.env`, set `EXPO_PUBLIC_OAUTH_PROVIDERS=google` and restart. The button appears only once
+   this is set, so nobody ever sees a broken button.
+
+### Sign-in emails (branded)
+
+Supabase's built-in email sends the plain default template, only to members of your Supabase
+organisation, and only a few per hour. Before inviting friends:
+
+1. Create a free [Resend](https://resend.com) account and verify a domain (or use their test
+   sender while trying it out).
+2. Supabase → **Authentication → Emails → SMTP Settings**: turn on custom SMTP and use Resend's
+   host `smtp.resend.com`, port `465`, user `resend`, with your Resend API key as the password.
+3. **Authentication → Emails → Templates:**
+   - **Magic Link:** subject `Your BOOKED IT sign-in link`; paste `supabase/templates/magic-link.html`.
+   - **Confirm signup:** subject `Confirm your BOOKED IT account`; paste `supabase/templates/confirm-signup.html`.
+
+The templates use the logo from this public repo (`assets/brand/email-header.png`) and
+table-based layout so they look the same in Gmail, Outlook and Apple Mail.
 
 ### Running a show (admin)
 
