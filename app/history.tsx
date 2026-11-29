@@ -6,7 +6,7 @@ import { useLeagueScores, useReveals, useShows } from '@/lib/data';
 import { hiddenShows } from '@/lib/leaderboard';
 import { showXp } from '@/lib/progress';
 import { rankScores } from '@game/scoring.ts';
-import { Card, Empty, Label, Loading, P, Row, Screen, Strong } from '@/components/ui';
+import { Card, Empty, Label, LoadError, Loading, P, Row, Screen, Strong } from '@/components/ui';
 import { when } from '@/lib/format';
 import { SHOW_KIND_LABEL } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
@@ -34,6 +34,7 @@ export default function History() {
   }, [global.data, shows.data, reveals.data, profile?.spoiler_free, userId]);
 
   if (global.isLoading || shows.isLoading) return <Loading />;
+  if (global.isError || shows.isError) return <LoadError error={global.error ?? shows.error} onRetry={() => { global.refetch(); shows.refetch(); }} />;
   if (!rows.length) return <Screen><Empty icon="time-outline" title="No history yet" body="Shows you play appear here once their results are confirmed." /></Screen>;
 
   return (

@@ -7,7 +7,8 @@ import { useAuth } from '@/providers/AuthProvider';
 export function useShows() {
   return useQuery({
     queryKey: ['shows'],
-    queryFn: () => q<Show[]>(supabase.from('shows').select('*').order('starts_at', { ascending: true })),
+    // admins can read drafts and cancelled shows too — the player screens never show them
+    queryFn: async () => (await q<Show[]>(supabase.from('shows').select('*').order('starts_at', { ascending: true }))).filter((s) => !s.cancelled),
     refetchInterval: 60_000,
   });
 }

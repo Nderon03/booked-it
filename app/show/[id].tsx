@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAllPicks, useClearPick, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useSubmitPick } from '@/lib/data';
 import { rpc } from '@/lib/api';
-import { Button, Card, Chip, Disclaimer, Display, Empty, ErrorText, H2, Label, Loading, P, Pill, ProgressBar, Row, Screen, Strong } from '@/components/ui';
+import { Button, Card, Chip, Disclaimer, Display, Empty, ErrorText, H2, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, Strong } from '@/components/ui';
 import { Receipt } from '@/components/Receipt';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
@@ -69,6 +69,7 @@ export default function ShowScreen() {
   }, [questions.data, matches.data]);
 
   if (show.isLoading || questions.isLoading) return <Loading />;
+  if (show.isError || questions.isError) return <LoadError error={show.error ?? questions.error} onRetry={() => { show.refetch(); questions.refetch(); }} />;
   if (!s) return <Screen><Empty title="Card not found" icon="help-circle-outline" /></Screen>;
 
   const myPicks = new Map((mine.data ?? []).map((p) => [p.question_id, p]));

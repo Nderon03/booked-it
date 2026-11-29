@@ -228,3 +228,18 @@ const s = StyleSheet.create({
   pillText: { fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase' },
   track: { height: 6, borderRadius: 3, backgroundColor: c.surfaceAlt, overflow: 'hidden' },
 });
+
+/** A screen's data didn't load: say why, offer a retry (never an endless spinner). */
+export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const msg = (error as Error)?.name === 'AbortError' ? 'The server took too long to answer.' : (error as Error)?.message ?? String(error);
+  return (
+    <Screen>
+      <Card style={{ alignItems: 'center', gap: space(3), paddingVertical: space(8) }}>
+        <Ionicons name="cloud-offline-outline" size={30} color={c.muted} />
+        <H2 style={{ textAlign: 'center' }}>Couldn’t load this</H2>
+        <P muted style={{ textAlign: 'center', fontSize: 14 }}>{msg}</P>
+        <Button title="Try again" icon="refresh" onPress={onRetry} />
+      </Card>
+    </Screen>
+  );
+}

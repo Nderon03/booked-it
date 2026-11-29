@@ -21,9 +21,18 @@ notification twice. The app never guesses. Anything it can't be sure about goes 
 | 3 hours after it ends | Anything still unconfirmed (e.g. a Money in the Bank cash-in) goes to the admin | **Admin** — tap the answer |
 | After results | New champions are recorded; a used briefcase stops getting cash-in questions | Autopilot |
 
-**PLEs:** the admin creates each one once a month, with its date, time and WWE.com event page,
-e.g. `/shows/royalrumble/2027`. From there the autopilot reads its matches and Royal Rumble
-entrants, and handles results the same way as weekly shows.
+**PLEs are found automatically.** Every 6 hours the autopilot looks at WWE.com's `/shows` page.
+For each PLE series (Royal Rumble, Survivor Series, Wrestlepalooza …) it reads the next event's
+date from the series page; the 2027 Royal Rumble came out as 6 February. It then creates the PLE
+with that date and its WWE.com page. A Royal Rumble also gets its men's and women's Rumble
+matches, whose entrants fill in as WWE announces them.
+
+- **Start time:** taken from WWE's own preview text ("Saturday at 7 ET"). Until then it uses a
+  safe early placeholder (11am ET), and the admin gets a one-tap "confirm the start time".
+- **Going live:** the card stays hidden until the time is confirmed, or until 3 days before the
+  show, when it goes live anyway. Picks closing early is always the safe side.
+- **Anything ambiguous** (two upcoming dates, no year page): nothing is created, and the admin
+  can still add the PLE by hand.
 
 ## Where it reads from
 
@@ -47,6 +56,7 @@ entrants, and handles results the same way as weekly shows.
 | "CM Punk kicks off SmackDown", "… Party", "… returns" | Ignored (not a match) |
 | Anything else, or names it can't read cleanly | **Needs you** |
 | Someone in the new match is already on the card (WWE changed a match) | **Needs you** |
+| …unless their old match's preview has disappeared | Treated as the replacement: updated automatically |
 
 Tested on the five real WWE.com previews from SmackDown on 27 November 2026: all five were read
 correctly.
@@ -59,7 +69,10 @@ correctly.
 | A show starts at a different time ("tonight at 7 ET") | The start time is read from WWE.com and moved (changes of up to 3 hours) |
 | Pre-taped show | Locks as soon as spoilers are published, and the admin is told |
 | No show that week (pre-empted, holiday) | No matches are announced, so the draft is never shown and is hidden at the bell |
-| WWE changes a match after picks | Before the lock: the question is replaced and its picks cleared. After the lock: it's voided, with no points either way |
+| WWE changes a match's preview headline | Re-read. A clear change updates the match and tells everyone who picked it. An unclear one goes to the admin, and the old match stays |
+| WWE pulls a match (its preview disappears) | Removed only if it's still missing 45 minutes later and the page is clearly working. The admin and the players who picked it are told |
+| WWE.com is down or empty | Nothing is changed. A missing page never removes a match |
+| A match changes after the lock | Nothing is touched. If it didn't happen, the results sources void it, with no points either way |
 | A results site is down or changes its layout | The other sources carry on. If nothing agrees, it goes to the admin |
 | Sources disagree, or a page contradicts itself | Never settled automatically; goes to the admin with the evidence |
 | A results correction | The admin corrects it, the whole card is re-scored, and players get a notification without spoilers |
@@ -69,7 +82,7 @@ correctly.
 
 ## What still needs a person
 
-- Creating PLEs (about once a month: date, time, WWE.com page).
+- Confirming a PLE's start time if WWE's previews haven't said it (one tap).
 - Tapping **Add** or **Ignore** on unclear announcements.
 - Confirming a few hand-checked answers after a show: Money in the Bank cash-ins, the Rumble
   winner's entry number and the number of surprise entrants.

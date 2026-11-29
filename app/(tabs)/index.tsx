@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { hiddenShows } from '@/lib/leaderboard';
 import { levelFor, statsFor } from '@/lib/progress';
 import { LadderBar } from '@/components/Ladder';
-import { Input } from '@/components/ui';
+import { Input, LoadError } from '@/components/ui';
 import { Button, Card, Disclaimer, Display, Empty, Label, Loading, P, Pill, ProgressBar, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
@@ -24,6 +24,7 @@ export default function Shows() {
     return () => clearInterval(t);
   }, []);
   if (shows.isLoading) return <Loading />;
+  if (shows.isError) return <LoadError error={shows.error} onRetry={() => shows.refetch()} />;
 
   const all = shows.data ?? [];
   const open = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) > now);

@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMyGroups } from '@/lib/data';
 import { rpc } from '@/lib/api';
-import { Avatar, Button, Card, Empty, ErrorText, Input, Loading, P, Row, Screen, SectionHeader, Strong } from '@/components/ui';
+import { Avatar, Button, Card, Empty, ErrorText, Input, LoadError, Loading, P, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import type { Group } from '@/lib/types';
 import { c, space } from '@/theme/tokens';
 
@@ -32,6 +32,7 @@ export default function Groups() {
   }
 
   if (groups.isLoading) return <Loading />;
+  if (groups.isError) return <LoadError error={groups.error} onRetry={() => groups.refetch()} />;
   const list = groups.data ?? [];
   return (
     <Screen>

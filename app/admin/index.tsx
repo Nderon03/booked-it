@@ -126,15 +126,17 @@ function Inbox() {
     queryFn: async () => {
       const sugg = await q<{ show_id: string; shows: { title: string } }[]>(supabase.from('match_suggestions').select('show_id, shows(title)').eq('status', 'pending'));
       const ended = await q<{ id: string; title: string }[]>(supabase.from('shows').select('id, title').eq('status', 'published').eq('cancelled', false).lt('ends_at', new Date(Date.now() - 3 * 3600_000).toISOString()));
+      const times = await q<{ id: string; title: string }[]>(supabase.from('shows').select('id, title').eq('time_confirmed', false).eq('cancelled', false).gt('starts_at', new Date().toISOString()));
       const byShow = new Map<string, { title: string; n: number }>();
       for (const x of sugg) byShow.set(x.show_id, { title: x.shows?.title ?? 'Show', n: (byShow.get(x.show_id)?.n ?? 0) + 1 });
-      return { suggestions: [...byShow.entries()], awaiting: ended };
+      return { suggestions: [...byShow.entries()], awaiting: ended, times };
     },
     refetchInterval: 60_000,
   });
   const items = [
     ...(pending.data?.suggestions ?? []).map(([id, v]) => ({ id, text: `${v.title}: ${v.n} announcement${v.n > 1 ? 's' : ''} to check` })),
     ...(pending.data?.awaiting ?? []).map((s) => ({ id: s.id, text: `${s.title}: results waiting for you` })),
+    ...(pending.data?.times ?? []).map((s) => ({ id: s.id, text: `${s.title}: confirm the start time` })),
   ];
   return (
     <Card tone={items.length ? 'gold' : undefined}>

@@ -7,7 +7,7 @@ import { useGroup, useLeagueScores, useProfiles, useReveals, useSeasons, useShow
 import { rpc } from '@/lib/api';
 import { standings, hiddenShows } from '@/lib/leaderboard';
 import { shareInvite } from '@/lib/invite';
-import { Avatar, Button, Card, Display, Empty, Label, Loading, P, Pill, Row, Screen, Segmented, Strong } from '@/components/ui';
+import { Avatar, Button, Card, Display, Empty, Label, LoadError, Loading, P, Pill, Row, Screen, Segmented, Strong } from '@/components/ui';
 import { BeltMark } from '@/components/Logo';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -47,6 +47,7 @@ export default function GroupScreen() {
     isGlobal ? globalNames.data?.get(uid)?.display_name ?? '…' : group.data?.members.find((m) => m.user_id === uid)?.profiles?.display_name ?? 'Former member';
 
   if ((!isGlobal && group.isLoading) || scores.isLoading) return <Loading />;
+  if (group.isError || scores.isError) return <LoadError error={group.error ?? scores.error} onRetry={() => { group.refetch(); scores.refetch(); }} />;
   const g = group.data?.group;
   const members = group.data?.members ?? [];
 

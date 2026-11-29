@@ -115,3 +115,11 @@ describe('admin input parsing', () => {
     expect(spec.mitbHolders).toEqual([{ name: 'Holder', briefcase: "men's briefcase" }]);
   });
 });
+
+describe('rumbles waiting for entrants', () => {
+  it('a Rumble match with fewer than two entrants asks nothing yet', () => {
+    const row = (sides: string[]) => ({ key: 'mrr', sort: 0, stipulation: 'rumble', name: "Men's Royal Rumble", sides: sides.map((n) => ({ label: n, names: [n] })), title_name: null, is_title_match: false, is_kickoff: false });
+    expect(specFromRows('ple', [row([])], []).matches).toHaveLength(0);
+    expect(specFromRows('ple', [row(['A1', 'B1'])], []).matches).toHaveLength(1);
+  });
+});

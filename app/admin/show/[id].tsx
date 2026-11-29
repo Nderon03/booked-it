@@ -59,6 +59,12 @@ export default function AdminShow() {
         <P muted>Locks {when(s.locks_at)}{s.taping_starts_at ? ' (taping)' : ''}</P>
       </View>
 
+      {(s as Show & { time_confirmed?: boolean }).time_confirmed === false ? (
+        <Card tone="gold">
+          <H2>Confirm the start time</H2>
+          <P muted style={{ fontSize: 14 }}>The app found this PLE on WWE.com but WWE hasn’t said what time it starts. It’s set to a safe early placeholder ({when(s.starts_at)}) — set the real bell time below and save. It also updates itself if a WWE.com preview mentions the time.</P>
+        </Card>
+      ) : null}
       <ShowDetails show={s} onSaved={refresh} />
 
       <Card>
@@ -119,7 +125,7 @@ function ShowDetails({ show, onSaved }: { show: Show; onSaved: () => void }) {
     const a = parseLocal(start), b = parseLocal(end), t = taping.trim() ? parseLocal(taping) : null;
     if (!a || !b || (taping.trim() && !t)) return setError(new Error('Times must look like 2027-01-31 19:00'));
     try {
-      await q(supabase.from('shows').update({ title: title.trim(), starts_at: a, ends_at: b, taping_starts_at: t, source_page: page.trim() ? page.trim().replace(/^https?:\/\/(www\.)?wwe\.com/, '') : null }).eq('id', show.id));
+      await q(supabase.from('shows').update({ title: title.trim(), starts_at: a, ends_at: b, taping_starts_at: t, time_confirmed: true, source_page: page.trim() ? page.trim().replace(/^https?:\/\/(www\.)?wwe\.com/, '') : null }).eq('id', show.id));
       onSaved();
     } catch (e) { setError(e); }
   }
