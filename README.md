@@ -98,8 +98,13 @@ npm run web             # or: npm run ios / npm run android
 1. Create a Supabase project.
 2. Apply the migrations, either with `supabase db push`, or by pasting
    `supabase/migrations/*.sql` into the SQL editor in order.
-3. **Auth → Email:** turn on email sign-in. In the "Magic Link" email template, include
-   `{{ .Token }}` so users get a 6-digit code.
+3. **Authentication → URL Configuration:** set Site URL to where the web app runs
+   (`http://localhost:8081` while testing) and add `http://localhost:8081/**` to Redirect URLs.
+   The sign-in email's link brings people back there signed in.
+   - Supabase's built-in email only sends to members of your Supabase organisation and is heavily
+     rate-limited. Before inviting friends, set up custom SMTP (Authentication → Emails → SMTP, e.g.
+     Resend's free tier). That also unlocks editing the template: add `{{ .Token }}` to the
+     Magic Link email, so phone users can type a 6-digit code.
 4. Deploy the function: `supabase functions deploy settle-card`.
 5. Make yourself admin (SQL editor): `update profiles set is_admin = true where id = '<your user id>';`
 6. Optional: run `supabase/cron.sql` to collect and settle results every 15 minutes.
