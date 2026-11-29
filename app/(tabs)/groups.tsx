@@ -45,7 +45,7 @@ export default function Groups() {
               <Avatar name={g.name} size={42} />
               <View style={{ flex: 1 }}>
                 <Strong style={{ fontSize: 16 }}>{g.name}</Strong>
-                <P muted style={{ fontSize: 13 }}>{g.members} {g.members === 1 ? 'member' : 'members'}</P>
+                <P muted style={{ fontSize: 13 }}>{g.members} {g.members === 1 ? 'member' : 'members'}{g.isHost ? ' · ★ You host' : ''}</P>
               </View>
               <Ionicons name="chevron-forward" size={18} color={c.faint} />
             </Row>

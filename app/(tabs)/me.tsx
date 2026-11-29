@@ -49,6 +49,19 @@ export default function Me() {
         </View>
       </Row>
 
+      {profile?.is_admin ? (
+        <Card tone="gold" onPress={() => router.push('/admin')} style={{ paddingVertical: space(3.5) }}>
+          <Row gap={3}>
+            <Ionicons name="construct-outline" size={22} color={c.gold} />
+            <View style={{ flex: 1 }}>
+              <Label color={c.gold}>Admin</Label>
+              <Strong>Cards, autopilot, results & storyline</Strong>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.faint} />
+          </Row>
+        </Card>
+      ) : null}
+
       {/* the ladder */}
       <Card style={{ flexDirection: 'row', gap: space(4), alignItems: 'center', paddingVertical: space(5) }}>
         <Ladder rungs={level.rungs} />
@@ -57,7 +70,7 @@ export default function Me() {
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 34, lineHeight: 36, color: c.text }}>{level.xp.toLocaleString()} <Text style={{ fontSize: 18, color: c.muted }}>XP</Text></Text>
           {level.next !== null ? (
             <P muted style={{ fontSize: 14 }}>
-              <Strong style={{ fontSize: 14 }}>{level.toNext} XP</Strong> to grab the briefcase and become a <Strong style={{ fontSize: 14, color: c.gold }}>{level.nextTitle}</Strong>.
+              <Strong style={{ fontSize: 14 }}>{level.toNext} XP</Strong> to grab the briefcase and reach <Strong style={{ fontSize: 14, color: c.gold }}>{level.nextTitle}</Strong>.
             </P>
           ) : (
             <P muted style={{ fontSize: 14 }}>You’ve reached the top of the ladder. Hall of Famer.</P>
@@ -143,18 +156,7 @@ export default function Me() {
             </View>
           </Row>
         </Card>
-        {profile?.is_admin ? (
-          <Card onPress={() => router.push('/admin')} style={{ paddingVertical: space(3.5) }}>
-            <Row gap={3}>
-              <Ionicons name="construct-outline" size={20} color={c.gold} />
-              <View style={{ flex: 1 }}>
-                <Label color={c.gold}>Admin</Label>
-                <Strong>Cards, storyline & results</Strong>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={c.faint} />
-            </Row>
-          </Card>
-        ) : null}
+
         <Button title="Sign out" variant="ghost" icon="log-out-outline" onPress={signOut} />
         <ErrorText error={error} />
       </View>

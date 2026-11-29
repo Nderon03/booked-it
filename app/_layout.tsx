@@ -7,6 +7,7 @@ import { useFonts, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold } from 
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { H1, Loading, P, Screen } from '@/components/ui';
+import { BackButton } from '@/components/BackButton';
 import { c, font } from '@/theme/tokens';
 import { isConfigured } from '@/lib/env';
 import { registerForPush } from '@/lib/push';
@@ -59,13 +60,13 @@ function Gate() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-      <Stack.Screen name="show/[id]" options={{ title: 'Card' }} />
-      <Stack.Screen name="group/[id]" options={{ title: 'Group' }} />
-      <Stack.Screen name="join/[code]" options={{ title: 'Join group' }} />
-      <Stack.Screen name="admin/index" options={{ title: 'Admin' }} />
-      <Stack.Screen name="admin/show/[id]" options={{ title: 'Edit card' }} />
-      <Stack.Screen name="admin/storyline" options={{ title: 'Storyline' }} />
-      <Stack.Screen name="history" options={{ title: 'History' }} />
+      <Stack.Screen name="show/[id]" options={{ title: 'Card', headerLeft: () => <BackButton fallback="/" /> }} />
+      <Stack.Screen name="group/[id]" options={{ title: 'Group', headerLeft: () => <BackButton fallback="/groups" /> }} />
+      <Stack.Screen name="join/[code]" options={{ title: 'Join group', headerLeft: () => <BackButton fallback="/groups" /> }} />
+      <Stack.Screen name="admin/index" options={{ title: 'Admin', headerLeft: () => <BackButton fallback="/me" /> }} />
+      <Stack.Screen name="admin/show/[id]" options={{ title: 'Edit card', headerLeft: () => <BackButton fallback="/admin" /> }} />
+      <Stack.Screen name="admin/storyline" options={{ title: 'Storyline', headerLeft: () => <BackButton fallback="/admin" /> }} />
+      <Stack.Screen name="history" options={{ title: 'History', headerLeft: () => <BackButton fallback="/me" /> }} />
     </Stack>
   );
 }

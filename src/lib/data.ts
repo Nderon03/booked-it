@@ -95,6 +95,7 @@ export function useReveal() {
 
 export interface MyGroup extends Group {
   members: number;
+  isHost: boolean;
 }
 
 export function useMyGroups() {
@@ -103,10 +104,10 @@ export function useMyGroups() {
     queryKey: ['groups', userId],
     enabled: !!userId,
     queryFn: async () => {
-      const ms = await q<{ group_id: string; groups: Group }[]>(supabase.from('memberships').select('group_id, groups(*)').eq('user_id', userId!).is('left_at', null));
+      const ms = await q<{ group_id: string; role: string; groups: Group }[]>(supabase.from('memberships').select('group_id, role, groups(*)').eq('user_id', userId!).is('left_at', null));
       const ids = ms.map((m) => m.group_id);
       const counts = ids.length ? await q<{ group_id: string }[]>(supabase.from('memberships').select('group_id').in('group_id', ids).is('left_at', null)) : [];
-      return ms.map((m) => ({ ...m.groups, members: counts.filter((c) => c.group_id === m.group_id).length })) as MyGroup[];
+      return ms.map((m) => ({ ...m.groups, isHost: m.role === 'owner', members: counts.filter((c) => c.group_id === m.group_id).length })) as MyGroup[];
     },
   });
 }

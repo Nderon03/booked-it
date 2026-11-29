@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Platform, Text, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Platform, Share, Text, View } from 'react-native';
+import { supabase } from '@/lib/supabase';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -7,7 +9,10 @@ import { useGroup, useLeagueScores, useProfiles, useReveals, useSeasons, useShow
 import { rpc } from '@/lib/api';
 import { standings, hiddenShows } from '@/lib/leaderboard';
 import { shareInvite } from '@/lib/invite';
-import { Avatar, Button, Card, Display, Empty, Label, LoadError, Loading, P, Pill, Row, Screen, Segmented, Strong } from '@/components/ui';
+import { Avatar, Button, Card, Display, Empty, ErrorText, Input, Label, LoadError, Loading, P, Pill, Row, Screen, SectionHeader, Segmented, Strong } from '@/components/ui';
+import { countdown } from '@/lib/format';
+import { inviteUrl } from '@/lib/invite';
+import type { Show } from '@/lib/types';
 import { BeltMark } from '@/components/Logo';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -81,6 +86,8 @@ export default function GroupScreen() {
         </Card>
       ) : null}
 
+      {!isGlobal && g ? <NextCard groupId={g.id} groupName={g.name} code={g.invite_code} members={members} /> : null}
+
       <Segmented value={range} onChange={setRange} options={[{ value: 'last', label: 'Last show' }, { value: 'season', label: season?.name ?? 'Season' }, { value: 'all', label: 'All time' }]} />
       {range === 'last' && lastShow ? <P muted style={{ fontSize: 13, marginTop: -space(2) }}>{lastShow.title}</P> : null}
 
@@ -125,18 +132,99 @@ export default function GroupScreen() {
 
       {!isGlobal && members.length ? (
         <View style={{ gap: space(3) }}>
-          <Label>Members</Label>
+          <SectionHeader title="Members" />
           <Row style={{ flexWrap: 'wrap' }} gap={2}>
             {members.map((mm) => (
-              <Row key={mm.user_id} gap={2} style={{ backgroundColor: c.surface, borderRadius: radius.pill, paddingRight: space(3), borderWidth: 1, borderColor: c.border }}>
+              <Row key={mm.user_id} gap={2} style={{ backgroundColor: c.surface, borderRadius: radius.pill, paddingRight: space(3), borderWidth: 1, borderColor: mm.role === 'owner' ? `${c.gold}66` : c.border }}>
                 <Avatar name={mm.profiles?.display_name ?? '?'} size={28} />
                 <P style={{ fontSize: 13 }}>{mm.profiles?.display_name}</P>
+                {mm.role === 'owner' ? <Ionicons name="star" size={12} color={c.gold} /> : null}
               </Row>
             ))}
           </Row>
+          {members.find((mm) => mm.role === 'owner') ? <P faint style={{ fontSize: 12.5 }}>★ Host: {members.find((mm) => mm.role === 'owner')?.profiles?.display_name}</P> : null}
+          {g && members.some((mm) => mm.user_id === userId && mm.role === 'owner') ? <HostTools group={g} members={members} me={userId!} /> : null}
           <Button title="Leave group" variant="ghost" small onPress={leave} />
         </View>
       ) : null}
     </Screen>
+  );
+}
+
+type Member = { user_id: string; role: string; profiles: { id: string; display_name: string } | null };
+
+/** The next card: who in the group has picked (counts only — picks stay secret until the bell). */
+function NextCard({ groupId, groupName, code, members }: { groupId: string; groupName: string; code: string; members: Member[] }) {
+  const shows = useShows();
+  const next = (shows.data ?? []).find((s: Show) => s.status === 'published' && Date.parse(s.locks_at) > Date.now());
+  const questions = useQuery({ queryKey: ['qcount', next?.id], enabled: !!next, queryFn: async () => (await supabase.from('questions').select('id', { count: 'exact', head: true }).eq('show_id', next!.id).eq('status', 'open')).count ?? 0 });
+  const progress = useQuery({ queryKey: ['progress', groupId, next?.id], enabled: !!next, refetchInterval: 60_000, queryFn: () => rpc<{ user_id: string; picks: number; has_lock: boolean }[]>('group_pick_progress', { p_group: groupId, p_show: next!.id }) });
+  if (!next) return null;
+  const total = questions.data ?? 0;
+  const rows = progress.data ?? [];
+  const done = rows.filter((r) => total > 0 && r.picks >= total).length;
+  const nameOf = (uid: string) => members.find((m) => m.user_id === uid)?.profiles?.display_name ?? 'Someone';
+  async function nudge() {
+    const text = `${next!.title} locks in ${countdown(next!.locks_at)} — ${members.length - done} of us still to pick in ${groupName}. ${inviteUrl(code).replace(/\/join\/.*/, '')}`;
+    if (Platform.OS === 'web') {
+      const nav = navigator as Navigator & { share?: (d: object) => Promise<void> };
+      if (nav.share) await nav.share({ text }).catch(() => {}); else await nav.clipboard?.writeText(text);
+    } else await Share.share({ message: text });
+  }
+  return (
+    <View style={{ gap: space(3) }}>
+      <SectionHeader title="Next card" action={<Button small variant="ghost" icon="megaphone-outline" title="Nudge" onPress={nudge} />} />
+      <Card onPress={() => router.push(`/show/${next.id}`)} style={{ gap: space(3) }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Strong style={{ fontSize: 16, flex: 1 }}>{next.title}</Strong>
+          <Pill label={`Locks in ${countdown(next.locks_at)}`} icon="time-outline" color={c.primary} />
+        </Row>
+        <P muted style={{ fontSize: 13 }}>{done} of {members.length} have made all their picks</P>
+        {rows.sort((a, b) => b.picks - a.picks).map((r) => (
+          <Row key={r.user_id} gap={3}>
+            <Avatar name={nameOf(r.user_id)} size={28} />
+            <P style={{ flex: 1, fontSize: 14 }}>{nameOf(r.user_id)}</P>
+            {r.has_lock ? <Ionicons name="lock-closed" size={13} color={c.gold} /> : null}
+            <P style={{ fontSize: 13, color: total && r.picks >= total ? c.good : r.picks ? c.text : c.faint }}>{total && r.picks >= total ? '✓ done' : r.picks ? (total ? `${r.picks}/${total}` : `${r.picks} pick${r.picks === 1 ? '' : 's'}`) : 'not started'}</P>
+          </Row>
+        ))}
+      </Card>
+    </View>
+  );
+}
+
+/** Host only: rename, new invite code, remove members, hand over, delete. */
+function HostTools({ group, members, me }: { group: { id: string; name: string; invite_code: string }; members: Member[]; me: string }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState(group.name);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['group', group.id] }), qc.invalidateQueries({ queryKey: ['groups'] })]);
+  const confirm = (msg: string) => new Promise<boolean>((resolve) => {
+    if (Platform.OS === 'web') return resolve(window.confirm(msg));
+    Alert.alert('Are you sure?', msg, [{ text: 'Cancel', style: 'cancel', onPress: () => resolve(false) }, { text: 'Yes', style: 'destructive', onPress: () => resolve(true) }]);
+  });
+  async function act(label: string, fn: () => Promise<unknown>, question?: string) {
+    if (question && !(await confirm(question))) return;
+    setBusy(label); setError(null);
+    try { await fn(); await refresh(); } catch (e) { setError(e); } finally { setBusy(null); }
+  }
+  return (
+    <Card tone="gold" style={{ gap: space(3) }}>
+      <Row gap={2}><Ionicons name="star" size={16} color={c.gold} /><Label color={c.gold}>Host tools</Label></Row>
+      <Input label="Group name" value={name} onChangeText={setName} maxLength={40} />
+      <Button small variant="secondary" title="Rename" loading={busy === 'rename'} disabled={!name.trim() || name.trim() === group.name} onPress={() => act('rename', () => rpc('rename_group', { p_group: group.id, p_name: name }))} />
+      <Button small variant="secondary" icon="refresh" title="New invite code (old one stops working)" loading={busy === 'code'} onPress={() => act('code', () => rpc('reset_invite_code', { p_group: group.id }), 'Make a new invite code? Links already shared will stop working.')} />
+      {members.filter((m) => m.user_id !== me).map((m) => (
+        <Row key={m.user_id} gap={2}>
+          <Avatar name={m.profiles?.display_name ?? '?'} size={28} />
+          <P style={{ flex: 1, fontSize: 14 }}>{m.profiles?.display_name}</P>
+          <Button small variant="ghost" title="Make host" onPress={() => act(`host-${m.user_id}`, () => rpc('make_host', { p_group: group.id, p_user: m.user_id }), `Make ${m.profiles?.display_name} the host? You'll become a normal member.`)} />
+          <Button small variant="danger" title="Remove" onPress={() => act(`rm-${m.user_id}`, () => rpc('remove_member', { p_group: group.id, p_user: m.user_id }), `Remove ${m.profiles?.display_name} from ${group.name}?`)} />
+        </Row>
+      ))}
+      <Button small variant="danger" icon="trash-outline" title="Delete group" loading={busy === 'delete'} onPress={() => act('delete', async () => { await rpc('delete_group', { p_group: group.id }); router.replace('/groups'); }, `Delete ${group.name} for everyone? Picks and personal scores are kept.`)} />
+      <ErrorText error={error} />
+    </Card>
   );
 }
