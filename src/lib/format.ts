@@ -1,7 +1,11 @@
 /** Dates are stored in UTC and shown in the viewer's local time. */
+/** Local time, plus US Eastern when that's a different day/time (WWE schedules everything in ET). */
 export function when(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const local = d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const et = d.toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(' ', ' ').replace(/ ([AP]M)$/, (_, p) => p.toLowerCase());
+  const sameZone = new Intl.DateTimeFormat(undefined).resolvedOptions().timeZone === 'America/New_York';
+  return sameZone ? local : `${local} · ${et} ET`;
 }
 
 export function countdown(iso: string, now = Date.now()): string {
