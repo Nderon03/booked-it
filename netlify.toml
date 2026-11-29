@@ -1,0 +1,41 @@
+# Web version of BOOKED IT. Netlify rebuilds it automatically on every push to main.
+# Set these in Netlify → Site configuration → Environment variables:
+#   EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY, EXPO_PUBLIC_APP_URL
+#   (optional) EXPO_PUBLIC_OAUTH_PROVIDERS=google once Google sign-in is switched on
+[build]
+  command = "npx expo export --platform web"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# single-page app: every path (/show/…, /group/…, /join/CODE) loads the app, which routes it
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# built files have content hashes in their names, so they can be cached forever
+[[headers]]
+  for = "/_expo/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# the page itself is always re-checked, so a new version shows up straight away
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
