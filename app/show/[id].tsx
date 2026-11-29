@@ -98,9 +98,9 @@ export default function ShowScreen() {
           {kickoffClose ? <Pill label="Closes at the Kickoff" icon="alarm-outline" color={c.gold} /> : null}
           {locked && !settled ? <Pill label="Picks locked" icon="lock-closed" color={c.muted} /> : null}
           {settled ? <Pill label="Results confirmed" icon="checkmark-circle" color={c.good} /> : null}
-          {!locked ? <Pill label={myLock ? 'Lock placed' : 'Lock unused'} icon={myLock ? 'lock-closed' : 'lock-open-outline'} color={myLock ? c.gold : c.faint} /> : null}
+          {!locked && openQs.length ? <Pill label={myLock ? 'Lock placed' : 'Lock unused'} icon={myLock ? 'lock-closed' : 'lock-open-outline'} color={myLock ? c.gold : c.faint} /> : null}
         </Row>
-        {!locked ? (
+        {!locked && openQs.length ? (
           <View style={{ gap: space(1.5) }}>
             <ProgressBar value={openQs.length ? picked / openQs.length : 0} />
             <Row style={{ justifyContent: 'space-between' }}>
@@ -141,7 +141,7 @@ export default function ShowScreen() {
 
       {settled && !shielded && myScore ? <MyResult score={myScore} rank={showScores.findIndex((r) => r.user_id === userId) + 1} of={showScores.length} questions={qs} showTitle={s.title} /> : null}
 
-      {qs.length === 0 ? <Empty icon="construct-outline" title="Card coming soon" body="Questions appear as matches are confirmed." /> : null}
+      {qs.length === 0 ? <Empty icon="hourglass-outline" title="Card coming soon" body="The card fills in automatically as WWE announces matches — usually 1–3 days before the show. Check back, or watch for the “New card” notification." /> : null}
 
       {sections.map((sec) => (
         <View key={sec.key} style={{ gap: space(2.5) }}>
