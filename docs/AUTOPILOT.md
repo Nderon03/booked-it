@@ -27,10 +27,18 @@ date from the series page; the 2027 Royal Rumble came out as 6 February. It then
 with that date and its WWE.com page. A Royal Rumble also gets its men's and women's Rumble
 matches, whose entrants fill in as WWE announces them.
 
-- **Start time:** taken from WWE's own preview text ("Saturday at 7 ET"). Until then it uses a
-  safe early placeholder (11am ET), and the admin gets a one-tap "confirm the start time".
-- **Going live:** the card stays hidden until the time is confirmed, or until 3 days before the
-  show, when it goes live anyway. Picks closing early is always the safe side.
+- **Start time:** from two official WWE sources, checked every run until the bell:
+  - WWE.com's "where to watch" listing, which is on every page ("Royal Rumble · Saturday Feb. 6
+    at 6 ET", "Wrestlepalooza · Saturday Dec. 12 at 6 a.m. ET").
+  - The event's own timestamp on its series page.
+
+  Both agree → set. One → set from it. They disagree → the earlier time (picks closing early is
+  the safe side), and the admin is told. Nothing listed yet → a safe early placeholder, and the
+  admin hears about it only if there's still no time 3 days out.
+
+  On today's pages: Royal Rumble 2027 = 6pm ET (both sources agree). Wrestlepalooza 2026 is in
+  Perth = **6am ET**, which shows why guessing "usual evening" would be wrong.
+- **Going live:** never waits for a person. The card goes live once it has matches.
 - **Anything ambiguous** (two upcoming dates, no year page): nothing is created, and the admin
   can still add the PLE by hand.
 
@@ -66,7 +74,9 @@ correctly.
 | Problem | What happens |
 |---|---|
 | Daylight saving changes | Times are stored as US Eastern, so 8pm stays 8pm |
-| A show starts at a different time ("tonight at 7 ET") | The start time is read from WWE.com and moved (changes of up to 3 hours) |
+| A show starts at a different time ("tonight at 7 ET", or a dated listing for that night) | The start time is read from WWE.com and moved |
+| Raw or SmackDown changes slot permanently ("Monday at 7 ET", a new night) | The schedule follows WWE's listing; upcoming shows move with it |
+| PLE start time | From WWE's schedule listing and the event page; see above |
 | Pre-taped show | Locks as soon as spoilers are published, and the admin is told |
 | No show that week (pre-empted, holiday) | No matches are announced, so the draft is never shown and is hidden at the bell |
 | WWE changes a match's preview headline | Re-read. A clear change updates the match and tells everyone who picked it. An unclear one goes to the admin, and the old match stays |
@@ -82,7 +92,6 @@ correctly.
 
 ## What still needs a person
 
-- Confirming a PLE's start time if WWE's previews haven't said it (one tap).
 - Tapping **Add** or **Ignore** on unclear announcements.
 - Confirming a few hand-checked answers after a show: Money in the Bank cash-ins, the Rumble
   winner's entry number and the number of surprise entrants.

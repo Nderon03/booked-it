@@ -136,7 +136,7 @@ function Inbox() {
   const items = [
     ...(pending.data?.suggestions ?? []).map(([id, v]) => ({ id, text: `${v.title}: ${v.n} announcement${v.n > 1 ? 's' : ''} to check` })),
     ...(pending.data?.awaiting ?? []).map((s) => ({ id: s.id, text: `${s.title}: results waiting for you` })),
-    ...(pending.data?.times ?? []).map((s) => ({ id: s.id, text: `${s.title}: confirm the start time` })),
+
   ];
   return (
     <Card tone={items.length ? 'gold' : undefined}>

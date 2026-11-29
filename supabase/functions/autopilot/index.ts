@@ -20,9 +20,9 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { collect, fetchText, matchKeyFor, once, push, settle, syncCard } from '../_shared/io.ts';
 import { parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
-import { easternDate, findResultsArticle, findSpoilers, linksUnder, pageMeta, parseFeed, previewLinks, type FeedItem } from '../_shared/auto/discovery.ts';
+import { easternDate, findResultsArticle, findSpoilers, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
-import { isRumbleSeries, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, type CardMatch } from '../_shared/auto/ple.ts';
+import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -63,9 +63,17 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
     if (made) log.push(`planned ${made} new show(s)`);
   }
 
+  // WWE.com's "where to watch" listing — the official start times (it's on every page)
+  const listingHtml = await fetchText(`${WWE}/shows/raw`).catch(() => null);
+  const listing: WatchEntry[] = listingHtml ? parseWatchSchedule(listingHtml) : [];
+  if (!listing.length) log.push('WWE.com schedule listing not found this run — times unchanged');
+
   // 0. PLEs (every 6 hours)
   const slot = `ple-scan:${new Date(now).toISOString().slice(0, 10)}-${Math.floor(new Date(now).getUTCHours() / 6)}`;
-  if (dry || (await once(db, slot))) await scanPles(db, log, dry, now);
+  if (dry || (await once(db, slot))) await scanPles(db, log, dry, now, listing);
+
+  // 0b. Weekly slots follow WWE (e.g. Raw moving to 7 ET or to another night)
+  if (listing.length && !dry) await followWeeklySlots(db, listing, log, now);
 
   const { data: shows } = await db.from('shows').select('*').eq('cancelled', false).neq('status', 'settled').gte('ends_at', new Date(now - 36 * HOUR).toISOString()).lte('starts_at', new Date(now + 8 * 24 * HOUR).toISOString()).order('starts_at');
   const pages = new Map<string, string | null>();
@@ -92,6 +100,14 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
     const usDate = easternDate(s.starts_at);
     const ref = { kind: s.kind, title: s.title, date: usDate, startsAt: s.starts_at };
 
+    // 1b. Start time from WWE's listing (+ event page for PLEs), until the bell
+    if (!locked && s.kind === 'ple' && !dry) await syncPleStart(db, s, listing, log, now);
+    if (!locked && (s.kind === 'raw' || s.kind === 'smackdown') && !dry) {
+      // a one-off listing for this exact night ("SmackDown Friday Dec. 4 at 7 ET") beats the weekly slot
+      const special = listingFor(s.kind === 'raw' ? 'Raw' : 'SmackDown', easternDate(s.starts_at), listing, 0);
+      if (special) await maybeMoveStart(db, s, { hour: special.entry.hour, minute: special.entry.minute }, log);
+    }
+
     // 2. Announce (until the bell)
     if (!locked && s.source_page) {
       const added = await importAnnouncements(db, s, page, log, dry);
@@ -105,8 +121,10 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
     //    when it goes live anyway: an early placeholder lock is always the safe side)
     if (!locked && s.status === 'draft' && s.auto_managed && !dry) {
       const { count } = await db.from('questions').select('*', { count: 'exact', head: true }).eq('show_id', s.id);
-      const timeOk = s.time_confirmed !== false || Date.parse(s.starts_at) - now < 72 * HOUR;
-      if (s.time_confirmed === false && (count ?? 0) > 0) await notifyAdminsOnce(db, `confirm-time:${s.id}`, `${s.title}: confirm the start time`, 'WWE hasn’t said yet — set it so picks close at the right moment.', `/admin/show/${s.id}`);
+      // never waits for a person: without an official time the safe early placeholder applies,
+      // and the admin only hears about it if WWE still hasn't listed a time 3 days out
+      const timeOk = true;
+      if (s.time_confirmed === false && Date.parse(s.starts_at) - now < 72 * HOUR) await notifyAdminsOnce(db, `no-time:${s.id}`, `${s.title}: WWE hasn’t listed a start time`, 'Picks close at a safe early placeholder until it does. You can set it by hand if you know it.', `/admin/show/${s.id}`);
       if ((count ?? 0) > 0 && timeOk && Date.parse(s.starts_at) - now < 7 * 24 * HOUR) {
         await db.from('shows').update({ status: 'published' }).eq('id', s.id);
         log.push(`${s.title}: published`);
@@ -298,7 +316,7 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
 }
 
 /** Every 6 hours: upcoming PLEs on WWE.com → created as drafts (with Rumble matches for a Rumble). */
-async function scanPles(db: SupabaseClient, log: string[], dry: boolean, now: number) {
+async function scanPles(db: SupabaseClient, log: string[], dry: boolean, now: number, listing: WatchEntry[]) {
   const index = await fetchText(`${WWE}/shows`).catch(() => null);
   if (!index) return log.push('PLE scan: WWE.com /shows unavailable');
   for (const series of pleSeries(index)) {
@@ -309,14 +327,16 @@ async function scanPles(db: SupabaseClient, log: string[], dry: boolean, now: nu
     if (exists?.length) continue;
     const pageHtml = await fetchText(WWE + found.page).catch(() => '');
     const title = pleTitle(pageHtml ? pageMeta(pageHtml).title : '', series, found.year);
-    // placeholder start: 11am Eastern on the day — early is the safe side until WWE gives the time
-    const start = easternWallClock(found.date, 11, 0);
-    log.push(`PLE found: ${title} on ${found.date}`);
+    // start time from WWE's listing + the event page; if neither has it yet, a safe early
+    // placeholder (7am Eastern) until they do
+    const decision = decideStart(listingFor(title, found.date, listing), found.startsAt);
+    const start = decision.type === 'unknown' ? easternWallClock(found.date, 7, 0) : decision.startsAt;
+    log.push(`PLE found: ${title} on ${found.date} — ${decision.type === 'unknown' ? 'start time not listed yet (placeholder)' : `starts ${start} (${decision.sources.join(' + ')})`}`);
     if (dry) continue;
     const { data: show, error } = await db.from('shows').insert({
       kind: 'ple', title, starts_at: start, ends_at: new Date(Date.parse(start) + 5 * HOUR).toISOString(),
       auto_key: `ple-${series}-${found.year}`, auto_managed: true, source_page: found.page, ple_series: series,
-      time_confirmed: false, status: 'draft', result_source_urls: [`${WWE}${found.page}/results`],
+      time_confirmed: decision.type !== 'unknown', status: 'draft', result_source_urls: [`${WWE}${found.page}/results`],
     }).select('id').single();
     if (error || !show) { log.push(`PLE create failed: ${error?.message}`); continue; }
     if (isRumbleSeries(series)) {
@@ -325,7 +345,7 @@ async function scanPles(db: SupabaseClient, log: string[], dry: boolean, now: nu
         { show_id: show.id, key: 'womens-royal-rumble', sort: 1, stipulation: 'rumble', name: "Women's Royal Rumble", sides: [], auto: true },
       ]);
     }
-    await notifyAdminsOnce(db, `ple-found:${show.id}`, `Found ${title}`, `Created for ${found.date}. Its card fills in from WWE.com — confirm the start time when you can.`, `/admin/show/${show.id}`);
+    if (decision.type === 'conflict') await notifyAdminsOnce(db, `start-conflict:${show.id}`, `${title}: WWE lists two start times`, `${decision.detail}. Using the earlier one.`, `/admin/show/${show.id}`);
   }
 }
 
@@ -348,6 +368,59 @@ async function maybeMoveStart(db: SupabaseClient, s: any, t: { hour: number; min
   s.starts_at = new Date(start).toISOString();
   s.time_confirmed = true;
   log.push(`${s.title}: start time set to ${t.hour}:${String(t.minute).padStart(2, '0')} ET (from WWE.com)`);
+}
+
+/** A PLE's start follows WWE's own listing and event page (both checked every run until the bell). */
+async function syncPleStart(db: SupabaseClient, s: any, listing: WatchEntry[], log: string[], now: number) {
+  let seriesStart: string | null = null;
+  if (s.ple_series) {
+    const html = await fetchText(`${WWE}/shows/${s.ple_series}`).catch(() => null);
+    const found = html ? upcomingFromSeriesPage(html, s.ple_series, new Date(now)) : null;
+    if (found && found.date === easternDate(s.starts_at)) seriesStart = found.startsAt;
+    else if (found && Math.abs(Date.parse(`${found.date}T12:00:00Z`) - Date.parse(s.starts_at)) <= 10 * 86400_000) seriesStart = found.startsAt;
+  }
+  const d = decideStart(listingFor(s.title, easternDate(s.starts_at), listing), seriesStart);
+  if (d.type === 'unknown') return;
+  const diff = Date.parse(d.startsAt) - Date.parse(s.starts_at);
+  if (Math.abs(diff) < 60_000 && s.time_confirmed !== false) return;
+  const length = Date.parse(s.ends_at) - Date.parse(s.starts_at);
+  await db.from('shows').update({ starts_at: d.startsAt, ends_at: new Date(Date.parse(d.startsAt) + length).toISOString(), time_confirmed: true }).eq('id', s.id);
+  log.push(`${s.title}: start time ${d.startsAt} (${d.sources.join(' + ')})${d.type === 'conflict' ? ' — sources disagree, using the earlier' : ''}`);
+  if (d.type === 'conflict') await notifyAdminsOnce(db, `start-conflict:${s.id}:${d.startsAt}`, `${s.title}: WWE lists two start times`, `${d.detail}. Using the earlier one.`, `/admin/show/${s.id}`);
+  if (s.status === 'published' && s.time_confirmed !== false && Math.abs(diff) >= 60_000) {
+    const { data: picks } = await db.from('picks').select('user_id').eq('show_id', s.id);
+    const users = [...new Set((picks ?? []).map((p) => p.user_id))];
+    if (users.length && (await once(db, `time-moved:${s.id}:${d.startsAt}`))) await push(db, { users }, `${s.title} has a new start time`, 'Picks now close at the new bell time.', `/show/${s.id}`);
+  }
+  s.starts_at = d.startsAt;
+  s.time_confirmed = true;
+}
+
+/** Raw / SmackDown slots follow WWE's listing ("Monday at 8 ET"); upcoming shows on the old slot move with it. */
+async function followWeeklySlots(db: SupabaseClient, listing: WatchEntry[], log: string[], now: number) {
+  const { data: rows } = await db.from('show_schedule').select('*').eq('active', true);
+  for (const r of rows ?? []) {
+    const slot = weeklySlot(r.kind, listing);
+    if (!slot) continue;
+    const time = `${String(slot.hour).padStart(2, '0')}:${String(slot.minute).padStart(2, '0')}`;
+    if (slot.weekday === r.weekday && r.start_local.slice(0, 5) === time) continue;
+    await db.from('show_schedule').update({ weekday: slot.weekday, start_local: time }).eq('id', r.id);
+    log.push(`${r.kind}: WWE now lists it ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][slot.weekday!]} ${time} ET — schedule updated`);
+    // upcoming auto shows still on the old slot: same night → new time; different night → hidden (the planner makes the new nights)
+    const { data: shows } = await db.from('shows').select('*').eq('kind', r.kind).eq('auto_managed', true).eq('cancelled', false).gt('locks_at', new Date(now).toISOString());
+    for (const s of shows ?? []) {
+      const usDate = easternDate(s.starts_at);
+      if (new Date(`${usDate}T12:00:00Z`).getUTCDay() === slot.weekday) {
+        const start = easternWallClock(usDate, slot.hour, slot.minute);
+        const length = Date.parse(s.ends_at) - Date.parse(s.starts_at);
+        await db.from('shows').update({ starts_at: start, ends_at: new Date(Date.parse(start) + length).toISOString() }).eq('id', s.id);
+      } else if (s.status === 'draft') {
+        await db.from('shows').update({ cancelled: true, cancel_reason: 'WWE moved this show to another night' }).eq('id', s.id);
+      }
+    }
+    await db.rpc('plan_shows', { p_days: 14 });
+    await notifyAdminsOnce(db, `slot:${r.kind}:${slot.weekday}:${time}`, `${r.kind === 'raw' ? 'Raw' : 'SmackDown'} moved`, `WWE now lists it at ${time} ET — upcoming shows updated.`);
+  }
 }
 
 async function playersWithPicksLeft(db: SupabaseClient, showId: string): Promise<string[]> {

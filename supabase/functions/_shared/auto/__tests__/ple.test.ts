@@ -11,7 +11,7 @@ describe('spotting PLEs on WWE.com', () => {
   it('reads the next event from the series page (year link + the one short date)', () => {
     const html = `<a href="/shows/royalrumble/2024">2024</a><a href="/shows/royalrumble/2025">2025</a><a href="/shows/royalrumble/2027">2027</a>
       <time datetime="2026-01-31T19:00:00+00:00">31 January</time><time class="d">02/06</time>`;
-    expect(upcomingFromSeriesPage(html, 'royalrumble', NOW)).toEqual({ series: 'royalrumble', year: 2027, page: '/shows/royalrumble/2027', date: '2027-02-06' });
+    expect(upcomingFromSeriesPage(html, 'royalrumble', NOW)).toEqual({ series: 'royalrumble', year: 2027, page: '/shows/royalrumble/2027', date: '2027-02-06', startsAt: null });
   });
 
   it('gives up when it is not clear-cut', () => {

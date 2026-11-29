@@ -137,3 +137,49 @@ export function linksUnder(html: string, basePath: string): { path: string; text
   }
   return [...out.values()];
 }
+
+// ── WWE.com's "where to watch" listing (on every page) ──────────────────────────────────────
+export interface WatchEntry {
+  name: string; // "Royal Rumble", "Raw"
+  weekday: number | null; // 0 = Sunday
+  month: number | null; // 1–12 (one-off events)
+  day: number | null;
+  hour: number; // Eastern, 24h
+  minute: number;
+  recurring: boolean; // "Monday at 8 ET" / "Fridays at 8 ET" (weekly) vs "Saturday Feb. 6 at 6 ET"
+}
+
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const MONTH_ABBR = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * "Royal Rumble ⏎ Saturday Feb. 6 at 6 ET / 3 PT on ⏎ ESPN", "Wrestlepalooza ⏎ Saturday Dec. 12 at
+ * 6 a.m. ET", "Raw ⏎ Monday at 8 ET/5 PT on ⏎ Netflix". Hours without a.m./p.m. are evening, the
+ * way WWE writes them; WWE always says "a.m." for morning shows.
+ */
+export function parseWatchSchedule(html: string): WatchEntry[] {
+  const text = decode(html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, '\n'));
+  const lines = text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const out: WatchEntry[] = [];
+  const seen = new Set<string>();
+  const re = /^(Sundays?|Mondays?|Tuesdays?|Wednesdays?|Thursdays?|Fridays?|Saturdays?),?\s*(?:([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\s+)?at\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\s*ET\b/i;
+  for (let i = 1; i < lines.length; i++) {
+    const m = lines[i].match(re);
+    if (!m) continue;
+    const name = lines[i - 1];
+    if (!name || name.length > 40 || /\bat\b.*\bET\b/i.test(name)) continue;
+    const weekday = WEEKDAYS.indexOf(m[1].toLowerCase().replace(/s$/, ''));
+    const month = m[2] ? MONTH_ABBR.indexOf(m[2].slice(0, 3).toLowerCase()) + 1 : 0;
+    let hour = Number(m[4]);
+    const minute = Number(m[5] ?? 0);
+    const ap = (m[6] ?? '').toLowerCase();
+    if (ap.startsWith('a')) { if (hour === 12) hour = 0; } else if (hour < 12) hour += 12;
+    if (hour > 23 || minute > 59 || (m[2] && month < 1)) continue;
+    const entry: WatchEntry = { name, weekday, month: month || null, day: m[3] ? Number(m[3]) : null, hour, minute, recurring: !m[2] };
+    const k = `${slugName(name)}|${entry.month}|${entry.day}`;
+    if (!seen.has(k)) { seen.add(k); out.push(entry); }
+  }
+  return out;
+}
+
+export const slugName = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');

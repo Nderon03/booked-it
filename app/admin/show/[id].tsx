@@ -61,8 +61,8 @@ export default function AdminShow() {
 
       {(s as Show & { time_confirmed?: boolean }).time_confirmed === false ? (
         <Card tone="gold">
-          <H2>Confirm the start time</H2>
-          <P muted style={{ fontSize: 14 }}>The app found this PLE on WWE.com but WWE hasn’t said what time it starts. It’s set to a safe early placeholder ({when(s.starts_at)}) — set the real bell time below and save. It also updates itself if a WWE.com preview mentions the time.</P>
+          <H2>Start time not listed yet</H2>
+          <P muted style={{ fontSize: 14 }}>WWE hasn’t published this PLE’s start time yet, so picks close at a safe early placeholder ({when(s.starts_at)}). The autopilot checks WWE.com’s schedule and event page every 15 minutes and sets it automatically as soon as it appears — nothing to do unless you want to set it by hand.</P>
         </Card>
       ) : null}
       <ShowDetails show={s} onSaved={refresh} />
