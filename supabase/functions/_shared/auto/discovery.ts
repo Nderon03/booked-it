@@ -1,0 +1,139 @@
+/**
+ * Finding pages without anyone pasting links:
+ *  - WWE.com show index → the next episode's match previews (/shows/raw/2026-11-30/<slug>)
+ *  - WWE.com results page for a date (/shows/raw/2026-11-30/results)
+ *  - news feeds (RSS) → that night's live-results article, and "spoilers"/"taping" articles
+ * Pure parsing only; the Edge Function does the fetching.
+ */
+
+export interface PreviewLink {
+  date: string; // YYYY-MM-DD as WWE.com writes it (US Eastern date)
+  path: string;
+  text: string;
+}
+
+const decode = (s: string) =>
+  s
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;|&rsquo;/g, '’')
+    .replace(/&nbsp;/g, ' ');
+
+/** Links like /shows/raw/2026-11-30/chelsea-green-battles-blake-monroe with their headline text. */
+export function previewLinks(html: string, show: 'raw' | 'smackdown' | string): PreviewLink[] {
+  const out = new Map<string, PreviewLink>();
+  const re = new RegExp(`<a[^>]+href="((?:https://www\\.wwe\\.com)?/shows/${show}/(\\d{4}-\\d{2}-\\d{2})/([a-z0-9-]+))"[^>]*>([\\s\\S]*?)</a>`, 'gi');
+  for (const m of html.matchAll(re)) {
+    const path = m[1].replace('https://www.wwe.com', '');
+    if (/\/results$/.test(path)) continue;
+    const text = decode(m[4].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const prev = out.get(path);
+    if (!prev || (!prev.text && text)) out.set(path, { date: m[2], path, text });
+  }
+  return [...out.values()];
+}
+
+/** <title> and description of a preview page. */
+export function pageMeta(html: string): { title: string; description: string } {
+  const t = html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? '';
+  const d = html.match(/<meta[^>]+(?:name="description"|property="og:description")[^>]+content="([^"]*)"/i)?.[1] ?? '';
+  return { title: decode(t).replace(/\s*\|\s*WWE\s*$/i, '').trim(), description: decode(d).trim() };
+}
+
+export interface FeedItem {
+  title: string;
+  link: string;
+  published: string | null; // ISO
+}
+
+export function parseFeed(xml: string): FeedItem[] {
+  const items: FeedItem[] = [];
+  for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>|<entry\b[\s\S]*?<\/entry>/gi)) {
+    const block = m[0];
+    const title = decode((block.match(/<title[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i)?.[1] ?? '').trim());
+    const link = (block.match(/<link>([^<]+)<\/link>/i)?.[1] ?? block.match(/<link[^>]+href="([^"]+)"/i)?.[1] ?? '').trim();
+    const pub = block.match(/<(?:pubDate|published|updated)>([^<]+)</i)?.[1];
+    const t = pub ? Date.parse(pub) : NaN;
+    if (title && link) items.push({ title, link, published: isNaN(t) ? null : new Date(t).toISOString() });
+  }
+  return items;
+}
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+/** Ways a headline writes the show's (US) date: 11/30/26, 11/30/2026, Nov. 30, November 30, 2026 … */
+export function dateForms(isoDate: string): RegExp {
+  const [y, mo, d] = isoDate.split('-').map(Number);
+  const yy = String(y).slice(2);
+  const month = MONTHS[mo - 1];
+  const short = month.slice(0, 3);
+  return new RegExp(
+    `\\b0?${mo}/0?${d}/(?:${yy}|${y})\\b|\\b(?:${month}|${short}\\.?|${month.slice(0, 4)}\\.?)\\s+0?${d}(?:st|nd|rd|th)?\\b(?!\\d)`,
+    'i',
+  );
+}
+
+export interface ShowRef {
+  kind: string; // raw | smackdown | ple
+  title: string; // "Royal Rumble 2027"
+  date: string; // US date YYYY-MM-DD
+}
+
+const kindWord = (s: ShowRef) =>
+  s.kind === 'raw' ? /\braw\b/i : s.kind === 'smackdown' ? /\bsmack ?down\b/i : new RegExp(`\\b${s.title.replace(/\s*\d{4}$/, '').split(/\s+/).slice(0, 2).map((w) => w.replace(/[^\w]/g, '')).join('\\W+')}\\b`, 'i');
+
+/** That night's results article in a feed ("WWE Raw Results 11/30/26 W/ Live Updates"). */
+export function findResultsArticle(items: FeedItem[], show: ShowRef): FeedItem | null {
+  const when = dateForms(show.date);
+  const hits = items.filter((i) => kindWord(show).test(i.title) && /\bresults?\b|live updates|live coverage/i.test(i.title) && !/\bspoiler|taping|preview|predictions?|card\b|lineup/i.test(i.title) && (when.test(i.title) || sameShowDay(i.published, show.date)));
+  // prefer one that names the date explicitly
+  return hits.find((i) => when.test(i.title)) ?? hits[0] ?? null;
+}
+
+/**
+ * A spoilers / taping-results article for this show = results are already public, so lock now.
+ * It must name the show's date, or (undated) have been published in the 6 days before the bell.
+ */
+export function findSpoilers(items: FeedItem[], show: ShowRef & { startsAt: string }): FeedItem | null {
+  const when = dateForms(show.date);
+  const start = Date.parse(show.startsAt);
+  return items.find((i) => {
+    if (!kindWord(show).test(i.title) || !/\bspoilers?\b|\btaping\b|\btaped\b/i.test(i.title)) return false;
+    if (when.test(i.title)) return true;
+    const hasOtherDate = /\b\d{1,2}\/\d{1,2}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/i.test(i.title);
+    const t = i.published ? Date.parse(i.published) : NaN;
+    return !hasOtherDate && !isNaN(t) && t <= start && t >= start - 6 * 86400_000;
+  }) ?? null;
+}
+
+/** Was the article published on the show's US date (or early the next morning UTC)? */
+function sameShowDay(iso: string | null, usDate: string): boolean {
+  if (!iso) return false;
+  const t = Date.parse(iso);
+  const start = Date.parse(`${usDate}T12:00:00Z`);
+  return t >= start && t <= start + 24 * 3600_000;
+}
+
+/** US Eastern calendar date of an instant (shows are dated in US time). */
+export function easternDate(iso: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+  return parts; // en-CA formats as YYYY-MM-DD
+}
+
+/** Links one level under a page, e.g. a PLE's previews under "/shows/royalrumble/2027". */
+export function linksUnder(html: string, basePath: string): { path: string; text: string }[] {
+  const base = basePath.replace(/\/+$/, '');
+  const esc = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const out = new Map<string, { path: string; text: string }>();
+  const re = new RegExp(`<a[^>]+href="((?:https://www\\.wwe\\.com)?${esc}/([a-z0-9-]+))"[^>]*>([\\s\\S]*?)</a>`, 'gi');
+  for (const m of html.matchAll(re)) {
+    const path = m[1].replace('https://www.wwe.com', '');
+    if (/\/(results|tickets|watch|highlights|photos|videos?)$/.test(path)) continue;
+    const text = decode(m[3].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const prev = out.get(path);
+    if (!prev || (!prev.text && text)) out.set(path, { path, text });
+  }
+  return [...out.values()];
+}

@@ -1,17 +1,34 @@
--- Run once in the Supabase SQL editor (after deploying settle-card) to collect + settle results
--- automatically every 15 minutes for shows that ended in the last 24 hours.
--- Replace <PROJECT_REF> and <SERVICE_ROLE_KEY>. Keep the key out of git.
+-- Run ONCE in the Supabase SQL editor, after deploying the functions:
+--   npx supabase functions deploy autopilot
+--   npx supabase functions deploy settle-card
+--
+-- 1) Store your service-role key in the encrypted Vault (Project Settings → API Keys → secret /
+--    service_role). Replace the placeholder, run this line once, then delete it from the editor.
+select vault.create_secret('PASTE_SERVICE_ROLE_KEY_HERE', 'booked_it_service_key');
+
+-- 2) Your project URL (Project Settings → API). Replace <PROJECT_REF>.
+select vault.create_secret('https://<PROJECT_REF>.supabase.co', 'booked_it_url');
+
+-- 3) Run the autopilot every 15 minutes.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
+select cron.unschedule(jobname) from cron.job where jobname in ('booked-it-autopilot', 'booked-it-auto-settle');
+
 select cron.schedule(
-  'booked-it-auto-settle',
+  'booked-it-autopilot',
   '*/15 * * * *',
   $$
   select net.http_post(
-    url := 'https://<PROJECT_REF>.supabase.co/functions/v1/settle-card',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer <SERVICE_ROLE_KEY>'),
-    body := '{"action":"auto"}'::jsonb
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'booked_it_url') || '/functions/v1/autopilot',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'booked_it_service_key')
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
   );
   $$
 );
+
+-- Check it's running:  select * from cron.job_run_details order by start_time desc limit 5;

@@ -1,0 +1,83 @@
+# Autopilot — how BOOKED IT runs itself
+
+Every 15 minutes the `autopilot` function runs the steps below. Each step is safe to repeat: it
+never creates a show twice, never adds the same announcement twice and never sends the same
+notification twice. The app never guesses. Anything it can't be sure about goes to the admin's
+**Needs you** inbox and sends the admin a push notification.
+
+## A week on autopilot
+
+| When | What happens | Who does it |
+|---|---|---|
+| 2 weeks ahead | Raw (Mon 8pm ET) and SmackDown (Fri 8pm ET) are created as hidden drafts | Autopilot |
+| Days before | WWE.com posts match previews; clear ones go straight onto the card | Autopilot |
+| First match added | The card goes live and players get a "New card" notification | Autopilot |
+| Any time before the bell | A preview the app can't read clearly goes to **Needs you** | **Admin** — one tap: add or ignore |
+| Before a taped show airs | A "spoilers" or "taping results" article appears, so picks lock immediately | Autopilot |
+| 1 hour before the lock | Players with picks left get a reminder | Autopilot |
+| Bell | Picks lock (on the server clock) | Automatic |
+| After the show | That night's results pages are found, read and cross-checked | Autopilot |
+| 45 min after it ends | When two sources agree on everything, results and scores publish | Autopilot |
+| 3 hours after it ends | Anything still unconfirmed (e.g. a Money in the Bank cash-in) goes to the admin | **Admin** — tap the answer |
+| After results | New champions are recorded; a used briefcase stops getting cash-in questions | Autopilot |
+
+**PLEs:** the admin creates each one once a month, with its date, time and WWE.com event page,
+e.g. `/shows/royalrumble/2027`. From there the autopilot reads its matches and Royal Rumble
+entrants, and handles results the same way as weekly shows.
+
+## Where it reads from
+
+- **WWE.com show pages:** `/shows/raw` and `/shows/smackdown` list the next episode's match
+  previews ("Chelsea Green battles Blake Monroe"). Each episode has `/shows/<show>/<date>/results`.
+- **Wrestling Inc and Fightful feeds:** used to find that night's results article (the second
+  source) and any spoilers or taping articles.
+- All of it is fetched politely: one page per show per run, and only around show nights.
+
+## How it reads a match announcement
+
+| Headline shape | Result |
+|---|---|
+| "A battles B", "A vs. B", "A faces B", "A goes one-on-one with B" | Singles match, added |
+| "A & B join forces against C & D" | Tag match, added |
+| "A & B challenge Women's Tag Team **Champions** C & D" | Title match, champions known, added |
+| "A defends the X Championship against B", "A challenges B for the X Title" | Title match, added |
+| "A, B and C collide in a Triple Threat Match" | Multi-person match, added |
+| "Ladder Match", "Steel Cage", "Street Fight" … in the headline or description | Correct stipulation |
+| "X declares for the Men's Royal Rumble" | Added to that Rumble's entrants |
+| "CM Punk kicks off SmackDown", "… Party", "… returns" | Ignored (not a match) |
+| Anything else, or names it can't read cleanly | **Needs you** |
+| Someone in the new match is already on the card (WWE changed a match) | **Needs you** |
+
+Tested on the five real WWE.com previews from SmackDown on 27 November 2026: all five were read
+correctly.
+
+## Problems it handles
+
+| Problem | What happens |
+|---|---|
+| Daylight saving changes | Times are stored as US Eastern, so 8pm stays 8pm |
+| A show starts at a different time ("tonight at 7 ET") | The start time is read from WWE.com and moved (changes of up to 3 hours) |
+| Pre-taped show | Locks as soon as spoilers are published, and the admin is told |
+| No show that week (pre-empted, holiday) | No matches are announced, so the draft is never shown and is hidden at the bell |
+| WWE changes a match after picks | Before the lock: the question is replaced and its picks cleared. After the lock: it's voided, with no points either way |
+| A results site is down or changes its layout | The other sources carry on. If nothing agrees, it goes to the admin |
+| Sources disagree, or a page contradicts itself | Never settled automatically; goes to the admin with the evidence |
+| A results correction | The admin corrects it, the whole card is re-scored, and players get a notification without spoilers |
+| A cash-in, new champion or vacated title | The storyline updates from settled results only |
+| Duplicate runs, retries or overlapping schedules | Each step is safe to repeat (unique keys, a "send once" log) |
+| Autopilot itself fails | The admin gets one alert per hour, with the error |
+
+## What still needs a person
+
+- Creating PLEs (about once a month: date, time, WWE.com page).
+- Tapping **Add** or **Ignore** on unclear announcements.
+- Confirming a few hand-checked answers after a show: Money in the Bank cash-ins, the Rumble
+  winner's entry number and the number of surprise entrants.
+- Anything sources disagree on.
+
+## Setup (once)
+
+1. `npx supabase functions deploy autopilot` (and `settle-card`).
+2. Run `supabase/cron.sql` in the SQL editor. It stores the key in Vault and schedules the run
+   every 15 minutes.
+3. **Admin → Autopilot → Run now** to see it work immediately.

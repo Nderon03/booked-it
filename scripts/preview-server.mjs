@@ -10,4 +10,4 @@ http.createServer((req, res) => {
   if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(root, 'index.html');
   res.writeHead(200, { 'Content-Type': types[path.extname(p)] ?? 'application/octet-stream' });
   fs.createReadStream(p).pipe(res);
-}).listen(port, () => console.log(`serving ${root} on http://localhost:${port}`));
+}).listen(port, () => console.log(`BOOKED IT ready → http://localhost:${port}`));

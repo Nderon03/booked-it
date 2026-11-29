@@ -5,7 +5,7 @@ export type ShowKind = 'raw' | 'smackdown' | 'ple' | 'futures';
 export interface Show {
   id: string; kind: ShowKind; title: string; starts_at: string; ends_at: string; taping_starts_at: string | null;
   locked_early_at: string | null; locks_at: string; opens_at: string | null; status: 'draft' | 'published' | 'settled';
-  settled_at: string | null; result_source_urls: string[];
+  settled_at: string | null; result_source_urls: string[]; source_page?: string | null; auto_managed?: boolean; cancelled?: boolean;
 }
 export interface MatchRow {
   id: string; show_id: string; key: string; sort: number; stipulation: string; name: string | null; sides: Side[];

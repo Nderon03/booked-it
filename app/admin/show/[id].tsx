@@ -98,6 +98,8 @@ export default function AdminShow() {
         </Row>
       </Card>
 
+      <Suggestions showId={s.id} onChanged={refresh} />
+
       {s.status !== 'draft' ? <Results show={s} questions={questions.data ?? []} /> : null}
       <ErrorText error={error} />
     </Screen>
@@ -109,6 +111,7 @@ function ShowDetails({ show, onSaved }: { show: Show; onSaved: () => void }) {
   const [start, setStart] = useState(toLocalInput(show.starts_at));
   const [end, setEnd] = useState(toLocalInput(show.ends_at));
   const [taping, setTaping] = useState(toLocalInput(show.taping_starts_at));
+  const [page, setPage] = useState((show as Show & { source_page?: string | null }).source_page ?? '');
   const [error, setError] = useState<unknown>(null);
   useEffect(() => { setTitle(show.title); setStart(toLocalInput(show.starts_at)); setEnd(toLocalInput(show.ends_at)); setTaping(toLocalInput(show.taping_starts_at)); }, [show]);
   async function save() {
@@ -116,7 +119,7 @@ function ShowDetails({ show, onSaved }: { show: Show; onSaved: () => void }) {
     const a = parseLocal(start), b = parseLocal(end), t = taping.trim() ? parseLocal(taping) : null;
     if (!a || !b || (taping.trim() && !t)) return setError(new Error('Times must look like 2027-01-31 19:00'));
     try {
-      await q(supabase.from('shows').update({ title: title.trim(), starts_at: a, ends_at: b, taping_starts_at: t }).eq('id', show.id));
+      await q(supabase.from('shows').update({ title: title.trim(), starts_at: a, ends_at: b, taping_starts_at: t, source_page: page.trim() ? page.trim().replace(/^https?:\/\/(www\.)?wwe\.com/, '') : null }).eq('id', show.id));
       onSaved();
     } catch (e) { setError(e); }
   }
@@ -127,6 +130,7 @@ function ShowDetails({ show, onSaved }: { show: Show; onSaved: () => void }) {
       <Input label="Bell (local)" value={start} onChangeText={setStart} />
       <Input label="Ends (local) — results are checked after this" value={end} onChangeText={setEnd} />
       <Input label="Taping starts (pre-taped only; picks lock then)" value={taping} onChangeText={setTaping} placeholder="leave empty for live" />
+      <Input label="WWE.com page (announcements are read from here)" value={page} onChangeText={setPage} placeholder="/shows/raw/2026-11-30" autoCapitalize="none" />
       <Button small variant="secondary" title="Save details" onPress={save} />
       <ErrorText error={error} />
     </Card>
@@ -289,6 +293,56 @@ function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) 
           <Button title={show.status === 'settled' ? 'Publish correction (rescores everything)' : 'Publish results & scores'} loading={busy === 'settle'} disabled={!result.complete} onPress={() => call('settle')} />
         </>
       ) : null}
+      <ErrorText error={error} />
+    </Card>
+  );
+}
+
+interface Suggestion { id: string; headline: string; source_url: string; kind: string; status: string; reason: string | null; parsed: { type: string; sides?: { label: string; names: string[] }[]; stipulation?: string; titleName?: string | null; championSide?: number | null } | null }
+
+/** Announcements read from WWE.com: what was added automatically, and what needs a tap. */
+function Suggestions({ showId, onChanged }: { showId: string; onChanged: () => void }) {
+  const list = useQuery({ queryKey: ['suggestions', showId], queryFn: () => q<Suggestion[]>(supabase.from('match_suggestions').select('*').eq('show_id', showId).order('created_at')) });
+  const [error, setError] = useState<unknown>(null);
+  const items = (list.data ?? []).filter((x) => x.status !== 'ignored');
+  if (!items.length) return null;
+
+  async function decide(sg: Suggestion, accept: boolean) {
+    setError(null);
+    try {
+      if (accept && sg.parsed?.type === 'match' && sg.parsed.sides) {
+        const { data: ms } = await supabase.from('matches').select('key').eq('show_id', showId);
+        const keys = (ms ?? []).map((m) => m.key);
+        let key = slug(sg.parsed.sides.map((x) => x.label).join(' vs ')).slice(0, 40) || 'match';
+        while (keys.includes(key)) key = `${key}-2`;
+        await q(supabase.from('matches').insert({ show_id: showId, key, sort: keys.length, stipulation: sg.parsed.stipulation ?? 'standard', sides: sg.parsed.sides, title_name: sg.parsed.titleName ?? null, is_title_match: !!sg.parsed.titleName, champion_side: sg.parsed.championSide ?? null, source_url: sg.source_url }));
+        await syncCard(showId);
+      }
+      await q(supabase.from('match_suggestions').update({ status: accept ? 'accepted' : 'rejected', decided_at: new Date().toISOString() }).eq('id', sg.id));
+      list.refetch();
+      onChanged();
+    } catch (e) { setError(e); }
+  }
+
+  return (
+    <Card>
+      <H2>From WWE.com</H2>
+      {items.map((sg) => (
+        <View key={sg.id} style={{ gap: space(1.5), borderTopWidth: 1, borderTopColor: c.border, paddingTop: space(3) }}>
+          <P style={{ fontFamily: font.bodySemi }}>{sg.headline}</P>
+          <Label color={sg.status === 'pending' ? c.gold : sg.status === 'rejected' ? c.muted : c.good}>
+            {sg.status === 'auto_added' ? 'Added automatically' : sg.status === 'accepted' ? 'Added by you' : sg.status === 'rejected' ? 'Ignored' : `Needs you — ${sg.reason ?? 'check it'}`}
+          </Label>
+          {sg.parsed?.type === 'match' && sg.parsed.sides ? <P muted style={{ fontSize: 13 }}>Read as: {sg.parsed.sides.map((x) => x.label).join(' vs ')}{sg.parsed.titleName ? ` · ${sg.parsed.titleName}` : ''}</P> : null}
+          {sg.status === 'pending' ? (
+            <Row>
+              {sg.parsed?.type === 'match' ? <Button small title="Add to card" onPress={() => decide(sg, true)} /> : null}
+              <Button small variant="secondary" title={sg.parsed?.type === 'match' ? 'Ignore' : 'Not a match — ignore'} onPress={() => decide(sg, false)} />
+            </Row>
+          ) : null}
+        </View>
+      ))}
+      <P faint style={{ fontSize: 12.5 }}>Anything unclear can also be added by hand with “Add a confirmed match” above.</P>
       <ErrorText error={error} />
     </Card>
   );

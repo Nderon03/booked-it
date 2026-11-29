@@ -4,9 +4,28 @@
     "strict": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "paths": { "@/*": ["./src/*"], "@game/*": ["./supabase/functions/_shared/game/*"] },
-    "types": ["jest"]
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@game/*": [
+        "./supabase/functions/_shared/game/*"
+      ]
+    },
+    "types": [
+      "jest"
+    ]
   },
-  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  "exclude": ["node_modules", "supabase/functions/settle-card", "supabase/functions/send-push"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "supabase/functions/settle-card",
+    "supabase/functions/autopilot",
+    "supabase/functions/_shared/io.ts"
+  ]
 }

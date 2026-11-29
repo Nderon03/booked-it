@@ -20,3 +20,6 @@ content_path = "./supabase/templates/magic-link.html"
 [auth.email.template.confirmation]
 subject = "Confirm your BOOKED IT account"
 content_path = "./supabase/templates/confirm-signup.html"
+
+[functions.autopilot]
+verify_jwt = false   # checks the caller itself (service-role key from the scheduler, or an admin)

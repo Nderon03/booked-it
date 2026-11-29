@@ -3,7 +3,7 @@ import { Switch } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { q } from '@/lib/api';
+import { invoke, q } from '@/lib/api';
 import { Button, Card, Chip, ErrorText, H2, Input, Label, Loading, P, Row, Screen } from '@/components/ui';
 import { parseLocal, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type Show, type ShowKind, type Season } from '@/lib/types';
@@ -21,6 +21,7 @@ export default function Admin() {
   const [taped, setTaped] = useState(false);
   const [taping, setTaping] = useState('');
   const [opens, setOpens] = useState('');
+  const [page, setPage] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -37,7 +38,7 @@ export default function Admin() {
     setBusy(true);
     try {
       const ends = new Date(Date.parse(starts) + Number(hours || 3) * 3600_000).toISOString();
-      const row = await q<Show>(supabase.from('shows').insert({ kind, title: title.trim(), starts_at: starts, ends_at: ends, taping_starts_at: tapingAt, opens_at: opensAt }).select('*').single());
+      const row = await q<Show>(supabase.from('shows').insert({ kind, title: title.trim(), starts_at: starts, ends_at: ends, taping_starts_at: tapingAt, opens_at: opensAt, source_page: page.trim() ? page.trim().replace(/^https?:\/\/(www\.)?wwe\.com/, '') : null }).select('*').single());
       await qc.invalidateQueries({ queryKey: ['admin-shows'] });
       router.push(`/admin/show/${row.id}`);
     } catch (e) {
@@ -49,6 +50,8 @@ export default function Admin() {
 
   return (
     <Screen>
+      <Inbox />
+      <Autopilot />
       <Row>
         <Button small variant="secondary" title="Storyline (champions, briefcases)" onPress={() => router.push('/admin/storyline')} />
       </Row>
@@ -61,6 +64,8 @@ export default function Admin() {
         <Input label="Title" value={title} onChangeText={setTitle} placeholder={kind === 'futures' ? 'Road to the Royal Rumble — Futures' : kind === 'ple' ? 'Royal Rumble 2027' : 'Raw — 5 Jan'} />
         <Input label={kind === 'futures' ? 'Locks at (the event start), your local time' : 'Bell time, your local time'} value={start} onChangeText={setStart} placeholder="2027-01-31 19:00" />
         <Input label="Length (hours)" value={hours} onChangeText={setHours} keyboardType="numeric" />
+        {kind === 'ple' ? <Input label="WWE.com event page (matches are read from here)" value={page} onChangeText={setPage} placeholder="/shows/royalrumble/2027" autoCapitalize="none" /> : null}
+        {kind === 'raw' || kind === 'smackdown' ? <P muted style={{ fontSize: 13 }}>Weekly Raw and SmackDown are created automatically — only add one here for a special date.</P> : null}
         {kind === 'futures' ? <Input label="Picks open at (early-call bonus counts from here)" value={opens} onChangeText={setOpens} placeholder="2027-01-01 12:00" /> : null}
         <Row style={{ justifyContent: 'space-between' }}>
           <P>Pre-taped?</P>
@@ -109,6 +114,70 @@ function Seasons() {
       <Row><Input value={from} onChangeText={setFrom} placeholder="From 2027-01-01 00:00" /></Row>
       <Row><Input value={to} onChangeText={setTo} placeholder="To 2027-04-20 00:00" /></Row>
       <Button small variant="secondary" title="Add season" onPress={add} disabled={!name.trim()} />
+      <ErrorText error={error} />
+    </Card>
+  );
+}
+
+/** Everything that needs a person, in one place. */
+function Inbox() {
+  const pending = useQuery({
+    queryKey: ['admin-inbox'],
+    queryFn: async () => {
+      const sugg = await q<{ show_id: string; shows: { title: string } }[]>(supabase.from('match_suggestions').select('show_id, shows(title)').eq('status', 'pending'));
+      const ended = await q<{ id: string; title: string }[]>(supabase.from('shows').select('id, title').eq('status', 'published').eq('cancelled', false).lt('ends_at', new Date(Date.now() - 3 * 3600_000).toISOString()));
+      const byShow = new Map<string, { title: string; n: number }>();
+      for (const x of sugg) byShow.set(x.show_id, { title: x.shows?.title ?? 'Show', n: (byShow.get(x.show_id)?.n ?? 0) + 1 });
+      return { suggestions: [...byShow.entries()], awaiting: ended };
+    },
+    refetchInterval: 60_000,
+  });
+  const items = [
+    ...(pending.data?.suggestions ?? []).map(([id, v]) => ({ id, text: `${v.title}: ${v.n} announcement${v.n > 1 ? 's' : ''} to check` })),
+    ...(pending.data?.awaiting ?? []).map((s) => ({ id: s.id, text: `${s.title}: results waiting for you` })),
+  ];
+  return (
+    <Card tone={items.length ? 'gold' : undefined}>
+      <H2>Needs you</H2>
+      {items.length === 0 ? <P muted>Nothing — autopilot has it covered.</P> : items.map((i) => (
+        <Button key={i.id + i.text} small variant="secondary" title={i.text} onPress={() => router.push(`/admin/show/${i.id}`)} />
+      ))}
+    </Card>
+  );
+}
+
+/** Run the autopilot now (it also runs every 15 minutes) and see what it did. */
+function Autopilot() {
+  const qc = useQueryClient();
+  const [log, setLog] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const schedule = useQuery({ queryKey: ['schedule'], queryFn: () => q<{ id: string; kind: string; weekday: number; start_local: string; active: boolean }[]>(supabase.from('show_schedule').select('*').order('weekday')) });
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  async function go() {
+    setBusy(true); setError(null);
+    try {
+      const r = await invoke<{ log: string[] }>('autopilot', { run: true });
+      setLog(r.log.length ? r.log : ['Nothing to do right now.']);
+      qc.invalidateQueries();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  }
+  async function toggle(id: string, active: boolean) {
+    await q(supabase.from('show_schedule').update({ active }).eq('id', id));
+    schedule.refetch();
+  }
+  return (
+    <Card>
+      <H2>Autopilot</H2>
+      <P muted style={{ fontSize: 14 }}>Every 15 minutes: creates weekly shows, reads WWE.com announcements onto cards, publishes them, locks early if spoilers appear, reminds players, then collects and publishes results.</P>
+      {(schedule.data ?? []).map((r) => (
+        <Row key={r.id} style={{ justifyContent: 'space-between' }}>
+          <P>{r.kind === 'raw' ? 'Raw' : 'SmackDown'} · {days[r.weekday]} {r.start_local.slice(0, 5)} ET</P>
+          <Switch value={r.active} onValueChange={(v) => toggle(r.id, v)} trackColor={{ true: c.primary, false: c.surfaceAlt }} />
+        </Row>
+      ))}
+      <Button small title="Run now" icon="play" onPress={go} loading={busy} />
+      {log ? log.map((l, i) => <P key={i} muted style={{ fontSize: 12.5 }}>• {l}</P>) : null}
       <ErrorText error={error} />
     </Card>
   );
