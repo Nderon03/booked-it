@@ -7,7 +7,7 @@ const q = (id: string, correct: string[] | 'void', opts: [string, number, number
   id,
   status: correct === 'void' ? 'void' : 'settled',
   correctOptionIds: correct === 'void' ? [] : correct,
-  options: opts.map(([oid, points, pen]) => ({ id: oid, points, lockPenalty: pen ?? 5 })),
+  options: opts.map(([oid, points, pen]) => ({ id: oid, points, lockPenalty: pen ?? 0 })),
   lockable: true,
   locksAt: LOCK,
   ...extra,
@@ -68,7 +68,7 @@ describe('Lock', () => {
     expect(r.u2.points).toBe(10);
   });
 
-  it('wrong → loses the option penalty (min 5)', () => {
+  it('wrong on a safe bet → loses that answer’s penalty', () => {
     const cash = q('cash', ['yes'], [['yes', 30, 5], ['no', 3, 25]]);
     const picks = [p('farmer', 'cash', 'no', true), p('brave', 'cash', 'yes', true), p('u3', 'cash', 'no')];
     const r = byUser(scoreCard({ questions: [cash], allPicks: picks, members: members('farmer', 'brave', 'u3') }));
@@ -76,9 +76,9 @@ describe('Lock', () => {
     expect(r.brave.points).toBeGreaterThan(60);
   });
 
-  it('a wrong Lock with a tiny penalty still costs at least 5', () => {
+  it('a wrong Lock on a normal pick costs nothing', () => {
     const r = byUser(scoreCard({ questions: [q('q1', ['a'], [['a', 10, 0], ['b', 10, 0]])], allPicks: [p('u1', 'q1', 'b', true)], members: null }));
-    expect(r.u1.points).toBe(-5);
+    expect(r.u1.points).toBe(0);
   });
 
   it('a Lock on a voided question is refunded (0, not negative)', () => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Platform, Switch, View } from 'react-native';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { invoke, q } from '@/lib/api';
@@ -107,6 +107,18 @@ export default function AdminShow() {
       <Suggestions showId={s.id} onChanged={refresh} />
 
       {s.status !== 'draft' ? <Results show={s} questions={questions.data ?? []} /> : null}
+
+      <Card>
+        <H2>Delete this show</H2>
+        <P muted style={{ fontSize: 14 }}>Removes the show, its card, everyone’s picks and its scores (for test shows, or anything created by mistake). Weekly shows deleted this way aren’t recreated.</P>
+        <Button small variant="danger" icon="trash-outline" title="Delete show" loading={busy === 'delete'} onPress={() => run('delete', async () => {
+          const ok = Platform.OS === 'web' ? window.confirm(`Delete “${s.title}” and all its picks and scores? This can’t be undone.`) : true;
+          if (!ok) return;
+          if ((s as Show & { auto_managed?: boolean }).auto_managed) await q(supabase.from('shows').update({ cancelled: true, cancel_reason: 'Deleted by admin' }).eq('id', s.id));
+          else await q(supabase.from('shows').delete().eq('id', s.id));
+          router.replace('/admin');
+        })} />
+      </Card>
       <ErrorText error={error} />
     </Screen>
   );

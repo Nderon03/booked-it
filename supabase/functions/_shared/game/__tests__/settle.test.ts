@@ -74,7 +74,7 @@ describe('settling a show', () => {
     const corrected = [...fullReports, { questionId: 'a:winner', source: 'admin', answer: ['a:winner/a1'], isAdmin: true, createdAt: '2027-02-02T00:00:00Z' }];
     const out = settleShow(input(corrected));
     const u1 = out.scores.find((s) => s.groupId === null && s.userId === 'u1')!;
-    expect(u1.points).toBe(-5); // the Lock was on A2, which is now wrong
+    expect(u1.points).toBe(0); // the Lock was on A2, now wrong — a normal pick, so nothing lost
   });
 
   it('questions voided by a card change stay void', () => {

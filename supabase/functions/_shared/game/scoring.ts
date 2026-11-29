@@ -161,7 +161,7 @@ export function scoreCard({ questions, allPicks, members }: ScoreCardInput): Use
         const bold = correct ? boldMultiplier(share, sole) : 1;
         const early = correct ? earlyMultiplier(q, p.pickedAt) : 1;
         let points = correct ? Math.round(option.points * bold * early) : 0;
-        if (isLock) points = correct ? points * 2 : -Math.max(LOCK_MIN_PENALTY, option.lockPenalty);
+        if (isLock) points = correct ? points * 2 : -Math.max(LOCK_MIN_PENALTY, option.lockPenalty ?? 0);
         score = { questionId: q.id, optionId: p.optionId, correct, isLock, void: false, share, boldMultiplier: bold, earlyMultiplier: early, points };
       }
       const u = results.get(p.userId) ?? { userId: p.userId, points: 0, correct: 0, boldCorrect: 0, firstPickAt: p.pickedAt, picks: [] };

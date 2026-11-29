@@ -43,7 +43,7 @@ export interface OptionDef {
   label: string;
   /** points for a correct pick before multipliers */
   points: number;
-  /** points lost when this option is Locked and wrong (at least LOCK_MIN_PENALTY) */
+  /** points lost when this option is Locked and wrong (0 = nothing lost; only safe-bet answers cost) */
   lockPenalty: number;
   /** the catch-all "surprise / someone else" option */
   isCatchAll?: boolean;
@@ -84,4 +84,4 @@ export interface QuestionDef {
   derived?: 'title_changes_count' | 'any_dq' | 'mirror' | null;
 }
 
-export const LOCK_MIN_PENALTY = 5;
+export const LOCK_MIN_PENALTY = 0;

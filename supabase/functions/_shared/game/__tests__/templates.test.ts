@@ -123,3 +123,18 @@ describe('rumbles waiting for entrants', () => {
     expect(specFromRows('ple', [row(['A1', 'B1'])], []).matches).toHaveLength(1);
   });
 });
+
+describe('Lock penalties', () => {
+  it('only the safe-bet answers cost anything when a Lock misses', () => {
+    const qs = showQuestions({
+      kind: 'ple',
+      matches: [
+        { key: 'a', stipulation: 'standard', isTitleMatch: true, sides: [{ label: 'A1', names: ['A1'] }, { label: 'A2', names: ['A2'] }] },
+        { key: 'b', stipulation: 'standard', isTitleMatch: true, sides: [{ label: 'B1', names: ['B1'] }, { label: 'B2', names: ['B2'] }] },
+      ],
+      mitbHolders: [{ name: 'Case Holder' }],
+    });
+    const penalised = qs.flatMap((q) => q.options.filter((o) => o.lockPenalty > 0).map((o) => `${q.kind}:${o.key}=${o.lockPenalty}`)).sort();
+    expect(penalised).toEqual(['any_dq:no=15', 'mitb_cash_in:no=25', 'title_change:no=15', 'title_change:no=15', 'title_changes_count:0=10'].sort());
+  });
+});

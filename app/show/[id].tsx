@@ -172,7 +172,7 @@ function HowItWorks() {
   const rows: [string, string, string][] = [
     ['hand-left-outline', 'Pick', 'Tap an answer. Nobody sees your picks until the bell.'],
     ['trending-up-outline', 'Bold Call', 'The fewer of your group who get it right, the more it’s worth — up to ×2.5.'],
-    ['lock-closed-outline', 'Lock', 'One per card: ×2 if right. Wrong costs points — “safe” picks cost the most.'],
+    ['lock-closed-outline', 'Lock', 'One per card: ×2 if right, nothing lost if wrong — except on “safe bets” like “no cash-in tonight”, which cost points if they miss.'],
   ];
   return (
     <Card style={{ gap: space(3.5) }}>
@@ -254,7 +254,8 @@ function QuestionBlock({ showId, q, match, first, pick, myLockQuestion, locked, 
   const isLock = !!pick?.is_lock;
   const voided = revealResults && q.status === 'void';
   const pickedOption = q.options.find((o) => o.id === pick?.option_id);
-  const penalty = Math.max(5, pickedOption?.lock_penalty ?? 5);
+  const penalty = pickedOption?.lock_penalty ?? 0;
+  const ifWrong = penalty > 0 ? `−${penalty} if wrong (a safe bet costs if it misses)` : 'nothing lost if wrong';
 
   function choose(o: OptionRow) {
     if (locked) return;
@@ -319,7 +320,7 @@ function QuestionBlock({ showId, q, match, first, pick, myLockQuestion, locked, 
       {!locked && pick && q.lockable ? (
         <Row style={{ justifyContent: 'space-between' }} gap={3}>
           <P muted style={{ fontSize: 12.5, flex: 1 }}>
-            {isLock ? `Locked in: ×2 if right, −${penalty} if wrong.` : myLockQuestion ? `Move your Lock here? ×2 if right, −${penalty} if wrong.` : `Lock it: ×2 if right, −${penalty} if wrong.`}
+            {isLock ? `Locked in: ×2 if right, ${ifWrong}.` : myLockQuestion ? `Move your Lock here? ×2 if right, ${ifWrong}.` : `Lock it: ×2 if right, ${ifWrong}.`}
           </P>
           <Button small variant={isLock ? 'secondary' : 'gold'} icon={isLock ? 'lock-open-outline' : 'lock-closed'} title={isLock ? 'Unlock' : 'Lock it'} onPress={() => submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock })} />
         </Row>
