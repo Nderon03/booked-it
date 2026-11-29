@@ -34,6 +34,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Shows', headerTitle: () => <Logo size={22} />, headerRight: adminButton, tabBarIcon: icon('flash', 'flash-outline') as never }} />
+      <Tabs.Screen name="deep-cut" options={{ title: 'Deep Cut', headerTitle: 'DEEP CUT', headerShown: false, tabBarIcon: icon('diamond', 'diamond-outline') as never }} />
       <Tabs.Screen name="groups" options={{ title: 'Groups', headerTitle: 'GROUPS', tabBarIcon: icon('people', 'people-outline') as never }} />
       <Tabs.Screen name="me" options={{ title: 'Me', headerTitle: 'ME', tabBarIcon: icon('person-circle', 'person-circle-outline') as never }} />
     </Tabs>

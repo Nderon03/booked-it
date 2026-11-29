@@ -1,0 +1,144 @@
+/** DEEP CUT: the daily set, answer checking on the server, rarity scoring and what players can see. */
+import { Client } from 'pg';
+import { randomUUID } from 'crypto';
+import fs from 'fs';
+import path from 'path';
+
+const db = new Client({ connectionString: process.env.DATABASE_URL });
+const sql = (text: string, params: unknown[] = []) => db.query(text, params);
+async function as<T>(uid: string | null, fn: () => Promise<T>): Promise<T> {
+  await sql('begin');
+  try {
+    await sql(`set local role ${uid ? 'authenticated' : 'anon'}`);
+    if (uid) await sql(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]);
+    const out = await fn();
+    await sql('commit');
+    return out;
+  } catch (e) {
+    await sql('rollback');
+    throw e;
+  }
+}
+async function user(name: string) {
+  const id = randomUUID();
+  await sql('insert into auth.users (id, email) values ($1, $2)', [id, `${name}-${id.slice(0, 5)}@example.test`]);
+  return id;
+}
+const today = async (u: string) => (await as(u, () => sql('select deepcut_today() as t'))).rows[0].t;
+const submit = async (u: string, slot: number, answer: string | null) => (await as(u, () => sql('select deepcut_submit($1, $2) as r', [slot, answer]))).rows[0].r;
+const results = async (u: string) => (await as(u, () => sql('select deepcut_results() as r'))).rows[0].r;
+/** Correct answers for a slot today, most famous first (test helper, run as the database owner). */
+async function answers(slot: number) {
+  const { rows } = await sql(
+    `select p.id, p.name, p.aliases from deepcut_days d join deepcut_questions q on q.id = d.question_id join deepcut_people p on p.id = any (q.answers)
+     where d.day = deepcut_today_date() and d.slot = $1 order by p.fame desc, p.id`, [slot]);
+  return rows as { id: string; name: string; aliases: string[] }[];
+}
+
+beforeAll(async () => {
+  await db.connect();
+  await sql(fs.readFileSync(path.join(__dirname, '../../supabase/deepcut_bank.sql'), 'utf8'));
+});
+afterAll(() => db.end());
+
+test('the bank loads, and every stored name matches the server’s own normalising', async () => {
+  const { rows: [c] } = await sql('select (select count(*) from deepcut_people)::int as people, (select count(*) from deepcut_questions where active)::int as qs');
+  expect(c.people).toBeGreaterThan(300);
+  expect(c.qs).toBeGreaterThan(60);
+  const { rows: [bad] } = await sql('select count(*)::int as n from deepcut_people, unnest(aliases) a where deepcut_norm(a) <> a');
+  expect(bad.n).toBe(0);
+  const { rows: [missing] } = await sql('select count(*)::int as n from deepcut_questions q, unnest(q.answers) a where not exists (select 1 from deepcut_people p where p.id = a)');
+  expect(missing.n).toBe(0);
+  // running the bank again changes nothing
+  await sql(fs.readFileSync(path.join(__dirname, '../../supabase/deepcut_bank.sql'), 'utf8'));
+  const { rows: [c2] } = await sql('select count(*)::int as qs from deepcut_questions');
+  expect(c2.qs).toBe(c.qs);
+});
+
+test('everyone gets the same seven questions: 2 easy, 2 medium, 3 hard (the last one doubled), no answers included', async () => {
+  const [a, b] = [await user('dc-a'), await user('dc-b')];
+  const ta = await today(a);
+  const tb = await today(b);
+  expect(ta.questions.map((q: { difficulty: string }) => q.difficulty)).toEqual(['easy', 'easy', 'medium', 'medium', 'hard', 'hard', 'hard']);
+  expect(tb.questions.map((q: { prompt: string }) => q.prompt)).toEqual(ta.questions.map((q: { prompt: string }) => q.prompt));
+  expect(ta.questions[6].bonus).toBe(true);
+  expect(JSON.stringify(ta)).not.toMatch(/answers|source/);
+  expect(new Set(ta.questions.map((q: { prompt: string }) => q.prompt)).size).toBe(7);
+});
+
+test('players cannot read the questions, answers or other players’ answers directly', async () => {
+  const u = await user('dc-snoop');
+  await expect(as(u, () => sql('select answers from deepcut_questions'))).rejects.toThrow(/permission denied/);
+  await expect(as(u, () => sql('select * from deepcut_days'))).rejects.toThrow(/permission denied/);
+  await expect(as(u, () => sql('select * from deepcut_scored(deepcut_today_date())'))).rejects.toThrow(/permission denied/);
+  await expect(as(u, () => sql(`insert into deepcut_answers (user_id, day, slot, question_id, correct) select $1, day, slot, question_id, true from deepcut_days limit 1`, [u]))).rejects.toThrow(/permission denied/);
+  await expect(as(null, () => sql('select deepcut_today()'))).rejects.toThrow(/permission denied/);
+  const other = await user('dc-other');
+  await submit(other, 1, (await answers(1))[0].name);
+  const { rows } = await as(u, () => sql('select * from deepcut_answers'));
+  expect(rows).toHaveLength(0);
+  // names list is readable (it's the type-ahead), but it's every wrestler, not today's answers
+  const { rows: names } = await as(u, () => sql('select count(*)::int as n from deepcut_people'));
+  expect(names[0].n).toBeGreaterThan(300);
+});
+
+test('answers are checked on the server: ring names and spelling variants count, wrong and pass score 0, one go each', async () => {
+  const u = await user('dc-play');
+  const [first] = await answers(2);
+  const typed = first.name.toUpperCase().replace(/ /g, '  ') + '!';
+  const r = await submit(u, 2, typed);
+  expect(r).toMatchObject({ correct: true, name: first.name });
+  expect(r.points).toBeGreaterThanOrEqual(10);
+  await expect(submit(u, 2, first.name)).rejects.toThrow(/already_answered/);
+
+  const wrong = await submit(u, 3, 'Definitely Not A Wrestler');
+  expect(wrong).toMatchObject({ correct: false, points: 0 });
+  expect(typeof wrong.example).toBe('string'); // shows one answer that would have counted
+  const pass = await submit(u, 4, null);
+  expect(pass).toMatchObject({ correct: false, points: 0 });
+  await expect(submit(u, 9, 'x')).rejects.toThrow(/question_not_found/);
+});
+
+test('rarer answers score more, and the Deep Cut (question 7) is worth double', async () => {
+  const pool = await answers(5);
+  const [common, rare] = [pool[0], pool[pool.length - 1]];
+  const players: string[] = [];
+  for (const i of [1, 2, 3, 4]) players.push(await user(`dc-r${i}`));
+  for (const p of players.slice(0, 3)) await submit(p, 5, common.name);
+  const rareResult = await submit(players[3], 5, rare.name);
+  const commonNow = (await today(players[0])).questions[4].mine;
+  expect(rareResult.points).toBeGreaterThan(commonNow.points);
+  expect(rareResult.share).toBeLessThan(commonNow.share);
+  expect(rareResult.top[0]).toMatchObject({ name: common.name, count: 3 });
+
+  const seven = await answers(7);
+  const p = await user('dc-seven');
+  const r7 = await submit(p, 7, seven[seven.length - 1].name);
+  expect(r7.points % 2).toBe(0);
+  expect(r7.points).toBeGreaterThanOrEqual(20);
+});
+
+test('results: total, how many players you beat, the leaderboard and your streak', async () => {
+  const [hi, lo] = [await user('dc-hi'), await user('dc-lo')];
+  const pool = await answers(1);
+  await submit(hi, 1, pool[pool.length - 1].name);
+  await submit(lo, 1, 'nobody at all');
+  const r = await results(hi);
+  expect(r.total).toBeGreaterThan(0);
+  expect(r.beaten).toBeGreaterThanOrEqual(1);
+  expect(r.players).toBeGreaterThanOrEqual(2);
+  expect(r.streak).toBe(1);
+  expect(r.leaders.find((l: { me: boolean }) => l.me)).toBeTruthy();
+  expect(r.questions[0].top.length).toBeGreaterThan(0); // answered → you see what others said
+  expect(r.questions[5].top).toBeNull(); // not answered yet → still hidden
+  // yesterday too → streak 2
+  const { rows: [d] } = await sql(`insert into deepcut_days (day, slot, question_id) select deepcut_today_date() - 1, 1, question_id from deepcut_days where day = deepcut_today_date() and slot = 1 returning day`);
+  await sql(`insert into deepcut_answers (user_id, day, slot, question_id, correct) select $1, $2, 1, question_id, false from deepcut_days where day = $2 and slot = 1`, [hi, d.day]);
+  expect((await results(hi)).streak).toBe(2);
+});
+
+test('a new day picks different questions where it can', async () => {
+  await sql(`select deepcut_ensure_day(deepcut_today_date() + 1)`);
+  const { rows } = await sql(`select count(*)::int as n from deepcut_days a join deepcut_days b on a.question_id = b.question_id where a.day = deepcut_today_date() and b.day = deepcut_today_date() + 1`);
+  expect(rows[0].n).toBe(0);
+});

@@ -170,6 +170,19 @@ table-based layout so they look the same in Gmail, Outlook and Apple Mail.
    key (shown on the event's admin page, e.g. `mens-royal-rumble:winner`).
 3. Once the event is settled, settle the futures card. Earlier picks earn up to +50%.
 
+## DEEP CUT (daily trivia)
+
+Seven "name one…" WWE questions a day at `/deep-cut` (2 easy, 2 medium, 3 hard; question 7 is the Deep Cut, worth double).
+Any correct answer scores; the fewer players who gave the same name, the more it's worth (`100 × (1 − share)²`, at least 10).
+While few people have played, famous answers are nudged down so the first "Hulk Hogan" isn't worth 100.
+
+- **Answers come from Wikipedia tables, never typed by hand.** `scripts/deepcut/fetch.sh <dir>` downloads the champion lists,
+  Royal Rumble, Money in the Bank and Hall of Fame pages; `node scripts/deepcut/build.mjs <dir>` turns them into
+  `supabase/deepcut_bank.sql` (people with ring-name aliases + questions). If a table changes shape the builder stops rather than guess.
+- **Answers are checked on the server.** Players only ever get the prompt; `deepcut_submit` checks the name and returns the result.
+- Code lives in `src/deepcut/` (logic, data, the ladder-splash animation) and `app/(tabs)/deep-cut.tsx`, so it can be split into its own app later.
+- To refresh the bank: run both scripts, then paste `supabase/deepcut_bank.sql` into the SQL editor (safe to re-run).
+
 ## Tests
 
 ```bash

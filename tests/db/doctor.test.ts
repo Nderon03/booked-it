@@ -21,5 +21,7 @@ test('doctor repairs and reports', async () => {
   expect(byName['accounts have profiles']).toBe('✅');
   expect(byName['at least one admin']).toBe('✅');
   expect(byName['update 6: group host tools']).toBe('✅');
+  expect(byName['DEEP CUT']).toBe('✅');
+  expect(byName['DEEP CUT questions loaded']).toMatch(/✅|❌ run supabase\/deepcut_bank.sql/);
   expect(byName['autopilot scheduler installed']).toMatch(/❌/); // no pg_cron in the test database — reported, not crashed
 });

@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useGroup, useLeagueScores, useMyGroups, useMyPicks, useMyProgress, useQuestions, useReveals, useShows } from '@/lib/data';
 import { weeklyStreak } from '@/lib/engagement';
+import { useDeepCutToday } from '@/deepcut/api';
 import { Intro } from '@/components/Intro';
 import { supabase } from '@/lib/supabase';
 import { hiddenShows } from '@/lib/leaderboard';
@@ -50,6 +51,7 @@ export default function Shows() {
 
       {next ? <NextUp show={next} now={now} /> : null}
 
+      <DeepCutPromo />
       <QuickTiles />
       <LevelStrip />
 
@@ -195,6 +197,35 @@ function Welcome() {
 }
 
 /** Quick doors: groups, your rank, your history. */
+/** Today's DEEP CUT: how far you've got, or a nudge to play. */
+function DeepCutPromo() {
+  const today = useDeepCutToday();
+  const qs = today.data?.questions ?? [];
+  if (!qs.length) return null;
+  const done = qs.filter((q) => q.mine).length;
+  const points = qs.reduce((n, q) => n + (q.mine?.points ?? 0), 0);
+  const finished = done === qs.length;
+  return (
+    <Card onPress={() => router.push('/deep-cut')} style={{ padding: space(4), gap: space(2), borderColor: 'rgba(168,139,250,0.35)' }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Row gap={2}>
+          <Ionicons name="diamond" size={16} color={c.futures} />
+          <Label color={c.futures}>Daily trivia</Label>
+        </Row>
+        <Label>{today.data?.players ?? 0} playing today</Label>
+      </Row>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 28, color: c.text, letterSpacing: 0.6 }}>DEEP CUT</Text>
+          <P muted style={{ fontSize: 13.5 }}>{finished ? `Done for today · ${points} pts — see how you ranked` : done ? `${done} of ${qs.length} answered · ${points} pts so far` : '7 questions. Name the answer nobody else will.'}</P>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={c.muted} />
+      </Row>
+      {done && !finished ? <ProgressBar value={done / qs.length} color={c.futures} /> : null}
+    </Card>
+  );
+}
+
 function QuickTiles() {
   const { userId } = useAuth();
   const groups = useMyGroups();
