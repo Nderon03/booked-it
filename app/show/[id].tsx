@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -77,6 +78,9 @@ export default function ShowScreen() {
   const openQs = qs.filter((q) => q.status !== 'void');
   const picked = openQs.filter((q) => myPicks.has(q.id)).length;
   const myLock = [...myPicks.values()].find((p) => p.is_lock);
+  // questions added after you started picking get a NEW tag
+  const firstPickAt = [...myPicks.values()].reduce<string | null>((min, p) => (!min || p.picked_at < min ? p.picked_at : min), null);
+  const kickoffClose = !locked && !!s.locked_early_at && Date.parse(s.locked_early_at) < Date.parse(s.starts_at) && (matches.data ?? []).some((m) => m.is_kickoff);
   const taped = !!s.taping_starts_at && s.taping_starts_at < s.starts_at;
   const showScores = (scores.data ?? []).filter((r) => r.show_id === s.id);
   const myScore = showScores.find((r) => r.user_id === userId);
@@ -93,6 +97,7 @@ export default function ShowScreen() {
         <Row style={{ flexWrap: 'wrap' }}>
           {!locked ? <Pill label={`${taped ? 'Closes' : 'Bell'} in ${countdown(s.locks_at, now)}`} icon="notifications-outline" color={c.primary} /> : null}
           {taped && !locked ? <Pill label="Pre-taped" icon="videocam-outline" color={c.gold} /> : null}
+          {kickoffClose ? <Pill label="Closes at the Kickoff" icon="alarm-outline" color={c.gold} /> : null}
           {locked && !settled ? <Pill label="Picks locked" icon="lock-closed" color={c.muted} /> : null}
           {settled ? <Pill label="Results confirmed" icon="checkmark-circle" color={c.good} /> : null}
           {!locked ? <Pill label={myLock ? 'Lock placed' : 'Lock unused'} icon={myLock ? 'lock-closed' : 'lock-open-outline'} color={myLock ? c.gold : c.faint} /> : null}
@@ -112,6 +117,7 @@ export default function ShowScreen() {
           </View>
         ) : null}
         {taped && !locked ? <P muted style={{ fontSize: 13 }}>This show is taped ahead of time, so picks close when taping starts ({when(s.locks_at)}), not when it airs.</P> : null}
+        {kickoffClose ? <P muted style={{ fontSize: 13 }}>There’s a Kickoff match before the main show, so the whole card closes when the Kickoff starts ({when(s.locks_at)}).</P> : null}
         {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results are confirmed after the show, once two independent sources agree.</P> : null}
       </View>
 
@@ -151,6 +157,7 @@ export default function ShowScreen() {
                 q={q}
                 match={sec.match}
                 pick={myPicks.get(q.id)}
+                isNew={!locked && !!firstPickAt && !!q.created_at && q.created_at > firstPickAt && !myPicks.has(q.id)}
                 myLockQuestion={myLock?.question_id}
                 locked={locked}
                 revealResults={settled && !shielded}
@@ -234,12 +241,13 @@ function shortPrompt(q: QuestionRow, match?: MatchRow): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-function QuestionBlock({ showId, q, match, first, pick, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown }: {
+function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown }: {
   showId: string;
   q: QuestionRow;
   match?: MatchRow;
   first: boolean;
   pick?: PickRow;
+  isNew?: boolean;
   myLockQuestion?: string;
   locked: boolean;
   revealResults: boolean;
@@ -257,8 +265,12 @@ function QuestionBlock({ showId, q, match, first, pick, myLockQuestion, locked, 
   const penalty = pickedOption?.lock_penalty ?? 0;
   const ifWrong = penalty > 0 ? `−${penalty} if wrong (a safe bet costs if it misses)` : 'nothing lost if wrong';
 
+  const buzz = (strong = false) => {
+    if (Platform.OS !== 'web') (strong ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium) : Haptics.selectionAsync()).catch(() => {});
+  };
   function choose(o: OptionRow) {
     if (locked) return;
+    buzz();
     if (pick?.option_id === o.id) clear.mutate(q.id);
     else submit.mutate({ questionId: q.id, optionId: o.id, isLock });
   }
@@ -287,6 +299,7 @@ function QuestionBlock({ showId, q, match, first, pick, myLockQuestion, locked, 
           <Strong style={{ fontSize: 15.5 }}>{shortPrompt(q, match)}</Strong>
           {grid && !locked ? <P faint style={{ fontSize: 12.5 }}>+{q.options.find((o) => !o.is_catch_all)?.points} each · surprise +{q.options.find((o) => o.is_catch_all)?.points ?? 0}</P> : null}
         </View>
+        {isNew ? <Pill label="New" icon="sparkles" color={c.primary} solid /> : null}
         {isLock ? <Pill label="Lock" icon="lock-closed" color={c.gold} solid /> : null}
         {revealResults && breakdown ? <Points value={breakdown.points} /> : null}
       </Row>
@@ -322,7 +335,7 @@ function QuestionBlock({ showId, q, match, first, pick, myLockQuestion, locked, 
           <P muted style={{ fontSize: 12.5, flex: 1 }}>
             {isLock ? `Locked in: ×2 if right, ${ifWrong}.` : myLockQuestion ? `Move your Lock here? ×2 if right, ${ifWrong}.` : `Lock it: ×2 if right, ${ifWrong}.`}
           </P>
-          <Button small variant={isLock ? 'secondary' : 'gold'} icon={isLock ? 'lock-open-outline' : 'lock-closed'} title={isLock ? 'Unlock' : 'Lock it'} onPress={() => submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock })} />
+          <Button small variant={isLock ? 'secondary' : 'gold'} icon={isLock ? 'lock-open-outline' : 'lock-closed'} title={isLock ? 'Unlock' : 'Lock it'} onPress={() => { buzz(true); submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock }); }} />
         </Row>
       ) : null}
       {revealResults && breakdown?.correct && breakdown.share <= 0.25 ? (

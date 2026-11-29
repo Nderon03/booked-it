@@ -6,7 +6,7 @@
 import type { Side, Stipulation } from '../game/types.ts';
 
 export type Announcement =
-  | { type: 'match'; sides: Side[]; stipulation: Stipulation; titleName: string | null; championSide: number | null; confident: boolean }
+  | { type: 'match'; sides: Side[]; stipulation: Stipulation; titleName: string | null; championSide: number | null; confident: boolean; kickoff?: boolean }
   | { type: 'entrants'; names: string[]; rumble: 'men' | 'women' | null }
   | { type: 'segment' }
   | { type: 'unknown'; reason: string };
@@ -78,7 +78,16 @@ function toMultiSides(raw: string): Side[] | null {
 
 const SEGMENT = /\b(kicks? off|addresses|address|speaks|returns|to appear|appearance|contract signing|celebrat|party|press conference|promo|interview|sits down|confrontation|answers|responds|reveals|announces|update|exclusive|photos|video|watch|highlights|results|preview|recap|tickets|how to)\b/i;
 
+/** Kickoff / pre-show matches happen before the main bell — the card must close when they start. */
+export const KICKOFF = /\bkick-?off\b|\bpre-?show\b/i;
+
 export function parseAnnouncement(headlineRaw: string, description = ''): Announcement {
+  const a = parseAnnouncementInner(headlineRaw, description);
+  if (a.type === 'match' && KICKOFF.test(`${headlineRaw} ${description}`) && !/\bkicks? off\b/i.test(headlineRaw)) return { ...a, kickoff: true };
+  return a;
+}
+
+function parseAnnouncementInner(headlineRaw: string, description = ''): Announcement {
   const headline = headlineRaw.replace(/\s*\|\s*WWE\s*$/i, '').replace(/\s+/g, ' ').trim();
   const stip = stipulationOf(`${headline} ${description}`);
 
@@ -158,4 +167,10 @@ export function startTimeET(description: string): { hour: number; minute: number
   if (ampm.startsWith('a')) { if (hour === 12) hour = 0; } else if (hour < 12) hour += 12; // shows are evening unless "a.m." is said
   if (hour > 23 || minute > 59) return null;
   return { hour, minute };
+}
+
+/** When a card with Kickoff matches must close: the Kickoff start (default an hour before the bell). */
+export const KICKOFF_LEAD_MINUTES = 60;
+export function kickoffLock(startsAt: string, leadMinutes = KICKOFF_LEAD_MINUTES): string {
+  return new Date(Date.parse(startsAt) - leadMinutes * 60_000).toISOString();
 }

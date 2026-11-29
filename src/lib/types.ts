@@ -15,7 +15,7 @@ export interface OptionRow { id: string; question_id: string; key: string; label
 export interface QuestionRow {
   id: string; show_id: string; key: string; match_key: string | null; kind: string; prompt: string; sort: number; lockable: boolean;
   admin_confirm_only: boolean; multi_correct: boolean; early_bonus: boolean; derived: string | null; mirror_of: string | null;
-  status: 'open' | 'settled' | 'void'; correct_option_ids: string[]; void_reason: string | null; resolved_by: string | null;
+  status: 'open' | 'settled' | 'void'; correct_option_ids: string[]; void_reason: string | null; resolved_by: string | null; created_at?: string;
   options: OptionRow[];
 }
 export interface PickRow { user_id: string; question_id: string; option_id: string; show_id: string; is_lock: boolean; picked_at: string }

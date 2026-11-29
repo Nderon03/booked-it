@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useLeagueScores, useReveals, useShows } from '@/lib/data';
 import { hiddenShows } from '@/lib/leaderboard';
 import { badgesFor, levelFor, statsFor, RUNGS, XP_PER_BOLD_CALL, XP_PER_CORRECT_LOCK, XP_PER_SHOW } from '@/lib/progress';
+import { weeklyStreak } from '@/lib/engagement';
 import { Avatar, Button, Card, Disclaimer, ErrorText, Input, Label, P, Pill, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { Ladder } from '@/components/Ladder';
 import { useAuth } from '@/providers/AuthProvider';
@@ -30,6 +31,7 @@ export default function Me() {
   const level = levelFor(stats.xp);
   const badges = useMemo(() => badgesFor(userId ?? '', global.data ?? []), [userId, global.data]);
   const earned = badges.filter((b) => b.earned).length;
+  const streak = weeklyStreak(userId ?? '', global.data, shows.data ?? [], new Date());
 
   async function save(patch: { display_name?: string; spoiler_free?: boolean; name_set?: boolean }) {
     setSaving(true); setError(null);
@@ -124,6 +126,7 @@ export default function Me() {
             <Stat label="Bold calls" value={String(stats.boldCalls)} icon="flame" />
             <Stat label="Locks landed" value={`${stats.locksLanded}/${stats.locksPlayed}`} icon="lock-closed" />
             <Stat label="Show wins" value={String(stats.showWins)} icon="star" />
+            <Stat label="Week streak" value={String(streak.current)} sub={`best ${streak.best}`} icon="flame" />
           </View>
         )}
       </View>

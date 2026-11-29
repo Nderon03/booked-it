@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useGroup, useLeagueScores, useProfiles, useReveals, useSeasons, useShows } from '@/lib/data';
 import { rpc } from '@/lib/api';
 import { standings, hiddenShows } from '@/lib/leaderboard';
+import { rivalries, rivalryLine } from '@/lib/engagement';
 import { shareInvite } from '@/lib/invite';
 import { Avatar, Button, Card, Display, Empty, ErrorText, Input, Label, LoadError, Loading, P, Pill, Row, Screen, SectionHeader, Segmented, Strong } from '@/components/ui';
 import { countdown } from '@/lib/format';
@@ -129,6 +130,30 @@ export default function GroupScreen() {
           })}
         </Card>
       )}
+
+      {!isGlobal && userId ? (() => {
+        const rv = rivalries(userId, (scores.data ?? []).filter((r) => !hidden.has(r.show_id)));
+        if (!rv.length) return null;
+        return (
+          <View style={{ gap: space(3) }}>
+            <SectionHeader title="Rivalries" />
+            <Card style={{ gap: 0, padding: 0 }}>
+              {rv.map((r, i) => {
+                const name = nameOf(r.userId);
+                const color = r.wins > r.losses ? c.good : r.losses > r.wins ? c.bad : c.muted;
+                return (
+                  <Row key={r.userId} gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
+                    <Avatar name={name} size={30} />
+                    <P style={{ flex: 1, fontSize: 14 }}>{rivalryLine(r, name)}</P>
+                    <Text style={{ fontFamily: font.displayHeavy, fontSize: 18, color }}>{r.wins}–{r.losses}{r.draws ? `–${r.draws}` : ''}</Text>
+                  </Row>
+                );
+              })}
+            </Card>
+            <P faint style={{ fontSize: 12.5 }}>Head-to-head on every show you’ve both played: whoever scored more takes the win.</P>
+          </View>
+        );
+      })() : null}
 
       {!isGlobal && members.length ? (
         <View style={{ gap: space(3) }}>

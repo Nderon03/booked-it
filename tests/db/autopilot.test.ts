@@ -55,3 +55,19 @@ test('players cannot run the planner or read suggestions', async () => {
   await db.query('rollback');
   expect(rows).toHaveLength(0);
 });
+
+test('players see upcoming auto shows ("card coming soon") but never a draft card, or manual drafts', async () => {
+  const u = randomUUID();
+  await db.query('insert into auth.users (id, email) values ($1, $2)', [u, `v${u.slice(0, 6)}@example.test`]);
+  const { rows: [auto] } = await db.query(`insert into shows (kind, title, starts_at, ends_at, status, auto_managed, auto_key) values ('raw', 'Auto', now() + interval '3 days', now() + interval '3 days 2 hours', 'draft', true, $1) returning id`, [`raw-vis-${u.slice(0, 6)}`]);
+  const { rows: [manual] } = await db.query(`insert into shows (kind, title, starts_at, ends_at, status) values ('ple', 'Manual draft', now() + interval '3 days', now() + interval '3 days 2 hours', 'draft') returning id`);
+  await db.query(`insert into questions (show_id, key, kind, prompt) values ($1, 'k', 'winner', 'Q')`, [auto.id]);
+  await db.query('begin');
+  await db.query('set local role authenticated');
+  await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [u]);
+  const shows = await db.query('select id from shows where id = any($1)', [[auto.id, manual.id]]);
+  const qs = await db.query('select id from questions where show_id = $1', [auto.id]);
+  await db.query('rollback');
+  expect(shows.rows.map((r) => r.id)).toEqual([auto.id]);
+  expect(qs.rows).toHaveLength(0);
+});

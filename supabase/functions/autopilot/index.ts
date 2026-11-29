@@ -19,7 +19,7 @@
 // POST { run: true }         (admin JWT: run now)
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { collect, fetchText, matchKeyFor, once, push, settle, syncCard } from '../_shared/io.ts';
-import { parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
+import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
 import { easternDate, findResultsArticle, findSpoilers, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
@@ -44,12 +44,15 @@ Deno.serve(async (req) => {
     if (!p?.is_admin) return json({ error: { code: 'forbidden', message: 'Admins only' } }, 403);
   }
   const log: string[] = [];
+  const dry = !!body.dry_run;
   try {
-    await run(db, log, !!body.dry_run);
+    await run(db, log, dry);
+    if (!dry) await recordRun(db, true, log);
     return json({ ok: true, log });
   } catch (e) {
     log.push(`FAILED: ${String((e as Error).message ?? e)}`);
     await notifyAdminsOnce(db, `autopilot-failed:${new Date().toISOString().slice(0, 13)}`, 'Autopilot hit a problem', log.at(-1)!);
+    if (!dry) await recordRun(db, false, log);
     return json({ ok: false, log }, 500);
   }
 });
@@ -114,6 +117,26 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
       if (added && !dry) {
         const r = await syncCard(db, s.id);
         if (r.changed) log.push(`${s.title}: card updated (${r.changed} change(s))`);
+        // a match announced after people picked: tell them there's something new to call
+        if (r.inserted && s.status === 'published') {
+          const { count } = await db.from('questions').select('*', { count: 'exact', head: true }).eq('show_id', s.id);
+          const { data: picks } = await db.from('picks').select('user_id').eq('show_id', s.id);
+          const users = [...new Set((picks ?? []).map((p) => p.user_id))];
+          if (users.length && (await once(db, `new-questions:${s.id}:${count}`))) await push(db, { users }, `New match added to ${s.title}`, 'WWE just announced another match — make your call before the bell.', `/show/${s.id}`);
+        }
+      }
+    }
+
+    // 2c. Kickoff / pre-show matches happen before the bell → the whole card closes when the Kickoff starts
+    if (!locked && !dry) {
+      const { data: ko } = await db.from('matches').select('id').eq('show_id', s.id).eq('is_kickoff', true).limit(1);
+      const want = ko?.length ? kickoffLock(s.starts_at) : null;
+      const have = s.locked_early_at && Date.parse(s.locked_early_at) > now ? s.locked_early_at : null;
+      if (want && (!have || Math.abs(Date.parse(have) - Date.parse(want)) > 60_000)) {
+        await db.from('shows').update({ locked_early_at: want }).eq('id', s.id);
+        log.push(`${s.title}: has a Kickoff match — picks close when the Kickoff starts`);
+      } else if (!want && have) {
+        await db.from('shows').update({ locked_early_at: null }).eq('id', s.id); // the Kickoff match was dropped
       }
     }
 
@@ -271,7 +294,7 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
         log.push(`${s.title}: "${headline}" replaces "${replaces.headline}"`);
         if (!dry) {
           affected.push(replaces.key);
-          await db.from('matches').update({ sides: a.sides, stipulation: a.stipulation, title_name: a.titleName, is_title_match: !!a.titleName, champion_side: a.championSide, source_url: src, headline, missing_since: null }).eq('id', replaces.id);
+          await db.from('matches').update({ sides: a.sides, stipulation: a.stipulation, title_name: a.titleName, is_title_match: !!a.titleName, champion_side: a.championSide, is_kickoff: !!a.kickoff, source_url: src, headline, missing_since: null }).eq('id', replaces.id);
         }
         Object.assign(replaces, { sides: a.sides, sourceUrl: src, headline, missingSince: null });
         changed = true;
@@ -280,7 +303,7 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
         status = 'auto_added';
         const key = matchKeyFor(a.sides, keys);
         keys.push(key);
-        if (!dry) await db.from('matches').insert({ show_id: s.id, key, sort: keys.length, stipulation: a.stipulation, sides: a.sides, title_name: a.titleName, is_title_match: !!a.titleName, champion_side: a.championSide, source_url: src, headline, auto: true });
+        if (!dry) await db.from('matches').insert({ show_id: s.id, key, sort: keys.length, stipulation: a.stipulation, sides: a.sides, title_name: a.titleName, is_title_match: !!a.titleName, champion_side: a.championSide, is_kickoff: !!a.kickoff, source_url: src, headline, auto: true });
         card.push({ id: key, key, sourceUrl: src, headline, missingSince: null, sides: a.sides, stipulation: a.stipulation, titleName: a.titleName });
         changed = true;
         log.push(`${s.title}: added "${headline}"`);
@@ -421,6 +444,17 @@ async function followWeeklySlots(db: SupabaseClient, listing: WatchEntry[], log:
     await db.rpc('plan_shows', { p_days: 14 });
     await notifyAdminsOnce(db, `slot:${r.kind}:${slot.weekday}:${time}`, `${r.kind === 'raw' ? 'Raw' : 'SmackDown'} moved`, `WWE now lists it at ${time} ET — upcoming shows updated.`);
   }
+}
+
+/** Keep a short history of runs (admin health panel) and raise the alarm if WWE.com goes quiet for a day. */
+async function recordRun(db: SupabaseClient, ok: boolean, log: string[]) {
+  await db.from('autopilot_runs').insert({ ok, log });
+  const { data: old } = await db.from('autopilot_runs').select('id').order('ran_at', { ascending: false }).range(500, 600);
+  if (old?.length) await db.from('autopilot_runs').delete().in('id', old.map((r) => r.id));
+  const { data: recent } = await db.from('autopilot_runs').select('log, ran_at').gte('ran_at', new Date(Date.now() - 24 * HOUR).toISOString());
+  const runs = recent ?? [];
+  const silent = runs.length >= 60 && runs.every((r) => (r.log as string[]).some((l) => l.startsWith('WWE.com schedule listing not found')));
+  if (silent) await notifyAdminsOnce(db, `silent-source:${new Date().toISOString().slice(0, 10)}`, 'WWE.com can’t be read', 'For 24 hours the app couldn’t read WWE.com’s schedule — WWE may have changed its site. Cards and times won’t update until it’s fixed.');
 }
 
 async function playersWithPicksLeft(db: SupabaseClient, showId: string): Promise<string[]> {

@@ -78,3 +78,16 @@ describe('start time from the description', () => {
     expect(startTimeET('No time given')).toBeNull();
   });
 });
+
+import { kickoffLock } from '../announcements.ts';
+describe('Kickoff matches', () => {
+  it('are spotted from the headline or description', () => {
+    const a = parseAnnouncement('Ace Hart battles Bo Malo', 'The two collide on the Royal Rumble Kickoff, streaming before the show.');
+    expect(a).toMatchObject({ type: 'match', kickoff: true });
+    expect(parseAnnouncement('Ace Hart battles Bo Malo on the pre-show')).toMatchObject({ kickoff: true });
+    expect(parseAnnouncement('Ace Hart battles Bo Malo')).not.toHaveProperty('kickoff');
+  });
+  it('a card with a Kickoff match closes when the Kickoff starts', () => {
+    expect(kickoffLock('2027-02-06T23:00:00.000Z')).toBe('2027-02-06T22:00:00.000Z');
+  });
+});

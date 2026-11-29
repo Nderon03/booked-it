@@ -157,7 +157,7 @@ export async function syncCard(db: SupabaseClient, showId: string) {
     if (a.type === 'void') await db.from('questions').update({ status: 'void', void_reason: a.reason, resolved_by: 'card-change', correct_option_ids: [] }).eq('id', a.id);
     if (a.type === 'delete') await db.from('questions').delete().eq('id', a.id);
   }
-  return { changed: changed.length, replaced: changed.filter((t) => t === 'replace').length };
+  return { changed: changed.length, replaced: changed.filter((t) => t === 'replace').length, inserted: changed.filter((t) => t === 'insert').length };
 }
 
 async function insertQuestion(db: SupabaseClient, showId: string, d: QuestionDef, sort: number) {

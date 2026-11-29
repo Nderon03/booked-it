@@ -42,6 +42,24 @@ matches, whose entrants fill in as WWE announces them.
 - **Anything ambiguous** (two upcoming dates, no year page): nothing is created, and the admin
   can still add the PLE by hand.
 
+## Fair-play rules
+
+- **Kickoff / pre-show matches** happen before the main bell, so a card with one closes when the
+  Kickoff starts (an hour early). Otherwise people could pick after watching it.
+- **Matches made on the night** (a GM books "that match is next") are deliberately never added.
+  Live viewers and spoiler readers would know the context before everyone else could pick. The
+  results reader ignores anything that isn't on the card, so they can't affect scores.
+- **Matches announced on show day** are added within 15 minutes. Players who already picked get a
+  "New match added" notification, and the question shows a **NEW** tag.
+- **Taped shows** lock as soon as spoilers appear. **Time changes** follow WWE's listing.
+  **Changed or pulled matches** update before the bell and are frozen after it.
+
+## Health
+
+Every run is recorded. Admin → Autopilot shows when it last ran and what it did, with a warning if
+it hasn't run for 40 minutes. If WWE.com's schedule can't be read for 24 hours (e.g. WWE changes
+its site), the admin gets one alert.
+
 ## Where it reads from
 
 - **WWE.com show pages:** `/shows/raw` and `/shows/smackdown` list the next episode's match

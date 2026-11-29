@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Switch } from 'react-native';
+import { Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
@@ -178,9 +178,33 @@ function Autopilot() {
           <Switch value={r.active} onValueChange={(v) => toggle(r.id, v)} trackColor={{ true: c.primary, false: c.surfaceAlt }} />
         </Row>
       ))}
+      <Health />
       <Button small title="Run now" icon="play" onPress={go} loading={busy} />
       {log ? log.map((l, i) => <P key={i} muted style={{ fontSize: 12.5 }}>• {l}</P>) : null}
       <ErrorText error={error} />
     </Card>
+  );
+}
+
+/** When the autopilot last ran and what it did — a warning if it has stopped. */
+function Health() {
+  const runs = useQuery({ queryKey: ['runs'], refetchInterval: 60_000, queryFn: () => q<{ id: number; ran_at: string; ok: boolean; log: string[] }[]>(supabase.from('autopilot_runs').select('*').order('ran_at', { ascending: false }).limit(8)) });
+  const [open, setOpen] = useState(false);
+  const last = runs.data?.[0];
+  const mins = last ? Math.round((Date.now() - Date.parse(last.ran_at)) / 60_000) : null;
+  const stale = mins === null || mins > 40;
+  return (
+    <View style={{ gap: 6, borderWidth: 1, borderColor: stale ? c.bad : !last?.ok ? c.gold : c.border, borderRadius: 12, padding: 12 }}>
+      <P style={{ color: stale ? c.bad : last?.ok ? c.good : c.gold, fontSize: 14 }}>
+        {mins === null ? '⚠ No runs recorded yet — check the schedule (cron) is set up.' : stale ? `⚠ Last run ${mins} min ago — the 15-minute schedule may have stopped.` : last?.ok ? `✓ Healthy — last run ${mins} min ago` : `⚠ Last run ${mins} min ago had a problem`}
+      </P>
+      {runs.data?.length ? <Button small variant="ghost" title={open ? 'Hide recent runs' : 'Show recent runs'} onPress={() => setOpen((v) => !v)} /> : null}
+      {open ? runs.data!.map((r) => (
+        <View key={r.id} style={{ gap: 2 }}>
+          <P muted style={{ fontSize: 12 }}>{new Date(r.ran_at).toLocaleString()} {r.ok ? '✓' : '✗'}</P>
+          {(r.log.length ? r.log : ['nothing to do']).slice(0, 6).map((l, i) => <P key={i} faint style={{ fontSize: 12 }}>• {l}</P>)}
+        </View>
+      )) : null}
+    </View>
   );
 }

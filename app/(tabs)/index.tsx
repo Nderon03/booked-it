@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useLeagueScores, useMyPicks, useQuestions, useReveals, useShows } from '@/lib/data';
+import { useLeagueScores, useMyPicks, useMyProgress, useQuestions, useReveals, useShows } from '@/lib/data';
+import { weeklyStreak } from '@/lib/engagement';
+import { Intro } from '@/components/Intro';
 import { supabase } from '@/lib/supabase';
 import { hiddenShows } from '@/lib/leaderboard';
 import { levelFor, statsFor } from '@/lib/progress';
@@ -30,15 +32,18 @@ export default function Shows() {
   const open = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) > now);
   const live = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) <= now);
   const done = all.filter((s) => s.status === 'settled').reverse().slice(0, 12);
+  // auto-created shows with no card yet: shown so you know what's coming
+  const soon = all.filter((s) => s.status === 'draft' && s.auto_managed && Date.parse(s.starts_at) > now).slice(0, 4);
   const [next, ...later] = open;
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={shows.isRefetching} onRefresh={() => { shows.refetch(); }} tintColor={c.primary} />}>
-      {!next && !live.length && !done.length ? (
+      {profile && profile.name_set === false ? <PickName /> : null}
+      <Intro />
+
+      {!next && !live.length && !done.length && !soon.length ? (
         <Empty icon="tv-outline" title="No cards yet" body="The next Raw, SmackDown or PLE card shows up here as soon as matches are announced." />
       ) : null}
-
-      {profile && profile.name_set === false ? <PickName /> : null}
 
       {next ? <NextUp show={next} now={now} /> : null}
 
@@ -47,7 +52,15 @@ export default function Shows() {
       {later.length ? (
         <View style={{ gap: space(3) }}>
           <SectionHeader title="Also open" />
-          {later.map((s) => <ShowRow key={s.id} show={s} right={<Pill label={countdown(s.locks_at, now)} icon="time-outline" color={c.primary} />} />)}
+          {later.map((s) => <OpenRow key={s.id} show={s} now={now} />)}
+        </View>
+      ) : null}
+
+      {soon.length ? (
+        <View style={{ gap: space(3) }}>
+          <SectionHeader title="Coming up" />
+          {soon.map((s) => <ShowRow key={s.id} show={s} subtitle={`${when(s.starts_at)} · card coming soon`} right={<Pill label="Soon" icon="hourglass-outline" color={c.muted} />} />)}
+          <P faint style={{ fontSize: 12.5 }}>Cards fill in automatically as WWE announces matches — you’ll get a notification when one is ready.</P>
         </View>
       ) : null}
 
@@ -157,7 +170,9 @@ function LevelStrip() {
   const shows = useShows();
   const reveals = useReveals();
   const hidden = hiddenShows(shows.data ?? [], reveals.data ?? new Set(), profile?.spoiler_free !== false);
-  const level = levelFor(statsFor(userId ?? '', (global.data ?? []).filter((r) => !hidden.has(r.show_id))).xp);
+  const visible = (global.data ?? []).filter((r) => !hidden.has(r.show_id));
+  const level = levelFor(statsFor(userId ?? '', visible).xp);
+  const streak = weeklyStreak(userId ?? '', visible, shows.data ?? [], new Date());
   return (
     <Card onPress={() => router.push('/me')} style={{ paddingVertical: space(3.5), gap: space(2.5) }}>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -168,6 +183,20 @@ function LevelStrip() {
         <P muted style={{ fontSize: 12.5 }}>{level.next === null ? 'Top of the ladder' : `${level.toNext} XP to the briefcase`}</P>
       </Row>
       <LadderBar rungs={level.rungs} />
+      {streak.current > 0 ? (
+        <Row gap={1.5}>
+          <Ionicons name="flame" size={14} color={c.gold} />
+          <P style={{ fontSize: 13, color: c.gold }}>{streak.current}-week streak{streak.playedThisWeek ? '' : ' — play a card this week to keep it'}</P>
+        </Row>
+      ) : null}
     </Card>
   );
+}
+
+/** An open card in the list, with your progress on it. */
+function OpenRow({ show, now }: { show: Show; now: number }) {
+  const progress = useMyProgress([show.id]);
+  const p = progress.data?.get(show.id);
+  const sub = p ? (p.total === 0 ? when(show.starts_at) : p.picked >= p.total ? `All ${p.total} picked${p.lock ? ' · Lock placed' : ' · no Lock yet'}` : `${p.picked}/${p.total} picked${p.lock ? ' · Lock placed' : ''}`) : when(show.starts_at);
+  return <ShowRow show={show} subtitle={sub} right={<Pill label={countdown(show.locks_at, now)} icon="time-outline" color={c.primary} />} />;
 }

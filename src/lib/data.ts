@@ -154,3 +154,28 @@ export function useSeasons() {
 export function useStoryline() {
   return useQuery({ queryKey: ['storyline'], queryFn: () => q<StorylineRow[]>(supabase.from('storyline').select('*').order('kind').order('title')) });
 }
+
+/** Your progress on several cards at once: picks made / questions, and whether your Lock is placed. */
+export function useMyProgress(showIds: string[]) {
+  const { userId } = useAuth();
+  const key = [...showIds].sort().join(',');
+  return useQuery({
+    queryKey: ['progress-mine', userId, key],
+    enabled: !!userId && showIds.length > 0,
+    queryFn: async () => {
+      const [picks, qs] = await Promise.all([
+        q<{ show_id: string; is_lock: boolean }[]>(supabase.from('picks').select('show_id, is_lock').eq('user_id', userId!).in('show_id', showIds)),
+        q<{ show_id: string }[]>(supabase.from('questions').select('show_id').in('show_id', showIds).eq('status', 'open')),
+      ]);
+      const out = new Map<string, { picked: number; total: number; lock: boolean }>();
+      for (const id of showIds) out.set(id, { picked: 0, total: 0, lock: false });
+      for (const x of qs) out.get(x.show_id)!.total++;
+      for (const p of picks) {
+        const o = out.get(p.show_id)!;
+        o.picked++;
+        if (p.is_lock) o.lock = true;
+      }
+      return out;
+    },
+  });
+}
