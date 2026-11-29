@@ -37,7 +37,7 @@ export function specFromRows(kind: ShowKind, matches: MatchRow[], storyline: Sto
     };
   }
   // a Rumble with fewer than two announced entrants has nothing to ask yet
-  const usable = sorted.filter((m) => m.stipulation !== 'rumble' || m.sides.length >= 2);
+  const usable = sorted.filter((m) => m.sides.length >= 2 || (m.stipulation !== 'rumble' && m.sides.length >= 2));
   const defs: MatchDef[] = usable.map((m) => ({
     key: m.key,
     stipulation: m.stipulation as Stipulation,

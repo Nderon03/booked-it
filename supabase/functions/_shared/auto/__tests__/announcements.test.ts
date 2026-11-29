@@ -91,3 +91,16 @@ describe('Kickoff matches', () => {
     expect(kickoffLock('2027-02-06T23:00:00.000Z')).toBe('2027-02-06T22:00:00.000Z');
   });
 });
+
+describe('field matches from announcements', () => {
+  it('"A, B, C, D, E and F compete in the Money in the Bank Ladder Match"', () => {
+    const a = parseAnnouncement('Ace Hart, Bo Malo, Cy Moss, Dan Pratt, Eli Vane and Finn Ross compete in the Men’s Money in the Bank Ladder Match');
+    expect(a).toMatchObject({ type: 'match', stipulation: 'mitb_ladder' });
+    if (a.type === 'match') expect(a.sides.map((s) => s.label)).toEqual(['Ace Hart', 'Bo Malo', 'Cy Moss', 'Dan Pratt', 'Eli Vane', 'Finn Ross']);
+  });
+  it('"Elimination Chamber: A vs. B vs. C vs. D vs. E vs. F"', () => {
+    const a = parseAnnouncement('Elimination Chamber: Ace Hart vs. Bo Malo vs. Cy Moss vs. Dan Pratt vs. Eli Vane vs. Finn Ross');
+    expect(a).toMatchObject({ type: 'match', stipulation: 'elimination_chamber' });
+    if (a.type === 'match') expect(a.sides).toHaveLength(6);
+  });
+});

@@ -408,6 +408,58 @@ function rumbleEntrant(lines: string[], q: ParsableQuestion, n: number): ParsedA
   return collect(q, hits);
 }
 
+// ── elimination matches (Survivor Series, Chamber, battle royals) ───────────────────────────
+/** Named eliminations in report order: "A eliminated B", "B was eliminated". Pronouns are never guessed. */
+function eliminationOrder(lines: string[], q: ParsableQuestion): { opt: ParsableOption; line: string }[] {
+  const out: { opt: ParsableOption; line: string }[] = [];
+  for (const line of lines.filter((x) => !NOT_A_RESULT.test(x))) {
+    const l = lite(line);
+    const found = findPeople(l, q.options);
+    const hits: { at: number; opt: ParsableOption }[] = [];
+    for (const mm of l.matchAll(/\beliminat(?:ed|es|e|ing)\s+/g)) {
+      const who = personAfter(l, found, mm.index! + mm[0].length, 1);
+      if (who) hits.push({ at: mm.index!, opt: who });
+    }
+    for (const mm of l.matchAll(/\s(?:was|is|gets|got|were)\s+(?:quickly\s+|first\s+|then\s+)?eliminated\b/g)) {
+      const who = subjectBefore(l, found, mm.index!, 1);
+      if (who) hits.push({ at: mm.index!, opt: who });
+    }
+    for (const h of hits.sort((a, b) => a.at - b.at)) if (!out.some((o) => o.opt.id === h.opt.id)) out.push({ opt: h.opt, line });
+  }
+  return out;
+}
+
+/** "Is there a sole survivor?" — "Yes — X" only if X is clearly the last one standing for the winners. */
+function soleSurvivor(lines: string[], q: ParsableQuestion, winnerNames: string[] | null): ParsedAnswer | null {
+  const people = q.options.filter((o) => o.key !== 'no').map((o) => ({ ...o, label: o.label.replace(/^Yes — /, '') }));
+  const no = q.options.find((o) => o.key === 'no');
+  const elim = eliminationOrder(lines, { ...q, options: people });
+  const hits: { id: string; line: string }[] = [];
+  for (const line of lines.filter((x) => !NOT_A_RESULT.test(x))) {
+    const l = lite(line);
+    const found = findPeople(l, people);
+    for (const mm of l.matchAll(/\b(?:was|remained|stood as|emerged as|ended as)\s+(?:the\s+)?(?:sole survivor|last (?:one|man|woman|member|person) standing)/g)) {
+      const who = subjectBefore(l, found, mm.index!, 2);
+      if (!who) continue;
+      const onWinners = !winnerNames || winnerNames.some((n) => lite(n) === lite(who.label));
+      const laterOut = elim.some((e) => e.opt.id === who.id);
+      if (onWinners && !laterOut) hits.push({ id: who.id, line });
+    }
+    for (const mm of l.matchAll(/\bsole survivor\s*(?:was|:|–|-)\s*/g)) {
+      const who = personAfter(l, found, mm.index! + mm[0].length, 2);
+      if (who) hits.push({ id: who.id, line });
+    }
+    if (no && /\b(?:survivors? (?:were|was)|survived|were the survivors|remained)\b/.test(l)) {
+      const named = found;
+      const both = /\b(and|&)\b/.test(l) && new Set(named.map((f) => f.opt.id)).size >= 2 && /\b(?:both|survived|survivors)\b/.test(l) && !/\bsole\b/.test(l);
+      if (both) hits.push({ id: no.id, line });
+    }
+  }
+  if (!hits.length) return null;
+  const ids = [...new Set(hits.map((h) => h.id))];
+  return ids.length === 1 ? { questionId: q.id, answer: ids, evidence: hits[0].line } : { questionId: q.id, answer: null, evidence: hits.map((h) => h.line).join(' ⟂ ') };
+}
+
 // ── main ────────────────────────────────────────────────────────────────────────────────────
 export function parseResults(text: string, questions: ParsableQuestion[], matches: ParsableMatch[], opts: ParseOptions = {}): ParsedAnswer[] {
   const lines = splitSentences(text).filter((l) => !aboutAnotherShow(l, opts.showDate));
@@ -425,6 +477,25 @@ export function parseResults(text: string, questions: ParsableQuestion[], matche
   for (const q of questions) {
     const m = q.matchKey ? mByKey.get(q.matchKey) : undefined;
     if (!m) continue;
+
+    if (m.stipulation !== 'rumble' && ['first_eliminated', 'most_eliminations', 'iron_man', 'sole_survivor'].includes(q.kind)) {
+      let r: ParsedAnswer | null = null;
+      if (q.kind === 'first_eliminated') {
+        r = rumblePhrase(lines, q, /\b(?:was|were|became) the first (?:one |person |superstar |competitor |entrant )?(?:to be |to get )?eliminated|\bwas eliminated first/g, false, /\bfirst (?:eliminated|elimination|out)\s*(?:was|went to|[:–-])\s*/g);
+        if (!r) {
+          const order = eliminationOrder(lines, q);
+          if (order.length) r = { questionId: q.id, answer: [order[0].opt.id], evidence: order[0].line };
+        }
+      } else if (q.kind === 'most_eliminations') r = rumblePhrase(lines, q, /\b(?:had|recorded|finished with|led with|tied for|scored) (?:the )?most eliminations/g, true, /\bmost eliminations\s*(?:\(\d+\))?\s*[:–-]\s*/g);
+      else if (q.kind === 'iron_man') r = rumblePhrase(lines, q, /\b(?:lasted (?:the )?longest|was in the match the longest)/g);
+      else if (q.kind === 'sole_survivor') {
+        const rd = reading(m);
+        const winnerNames = typeof rd.winner === 'number' ? m.sides[rd.winner].names : null;
+        r = soleSurvivor(lines, q, winnerNames);
+      }
+      if (r) out.push(r);
+      continue;
+    }
 
     if (m.stipulation === 'rumble') {
       let r: ParsedAnswer | null = null;

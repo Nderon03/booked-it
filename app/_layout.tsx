@@ -9,6 +9,7 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-goog
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { H1, Loading, P, Screen } from '@/components/ui';
 import { BackButton } from '@/components/BackButton';
+import { ConfirmProvider } from '@/components/Confirm';
 import { c, font } from '@/theme/tokens';
 import { isConfigured } from '@/lib/env';
 import { registerForPush } from '@/lib/push';
@@ -98,8 +99,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <StatusBar style="light" />
-          {isConfigured ? <Gate /> : <NotConfigured />}
+          <ConfirmProvider>
+            <StatusBar style="light" />
+            {isConfigured ? <Gate /> : <NotConfigured />}
+          </ConfirmProvider>
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

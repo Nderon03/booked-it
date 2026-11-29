@@ -5,6 +5,7 @@
  * so picks survive updates (see cardPlan.ts).
  */
 import type { MatchDef, OptionDef, QuestionDef, ShowKind, Stipulation } from './types.ts';
+import { isFieldMatch, isTeamElimination, matchType } from './matchTypes.ts';
 
 export const SURPRISE_LABEL = 'Unannounced / surprise entrant';
 export const SOMEONE_ELSE_LABEL = 'Someone else';
@@ -30,21 +31,21 @@ const opt = (label: string, points: number, lockPenalty = 0, extra: Partial<Opti
   ...extra,
 });
 
-/** Finish options depend on the stipulation. null = no finish question for this match type. */
+/** Finish options depend on the match type. null = no finish question (one way to win). */
 export function finishOptions(stip: Stipulation): OptionDef[] | null {
-  switch (stip) {
+  switch (matchType(stip).finish) {
     case 'standard':
       return [opt('Pinfall', 10), opt('Submission', 20), opt('DQ / count-out', 30, 0, { key: 'dq' }), opt('Referee stoppage / other', 35, 0, { key: 'other' }), opt('No contest / draw', 40, 0, { key: 'nc' })];
     case 'no_dq':
       return [opt('Pinfall', 10), opt('Submission', 20), opt('Other', 35)];
     case 'cage':
       return [opt('Pinfall', 12), opt('Submission', 20), opt('Escape', 20)];
+    case 'pin_sub':
+      return [opt('Pinfall', 10), opt('Submission', 20), opt('Other', 35)];
     default:
-      return null; // ladder, I Quit, Last Man Standing, submission matches, eliminations, Rumble
+      return null;
   }
 }
-
-const allowsNoWinner = (s: Stipulation) => s === 'standard' || s === 'no_dq' || s === 'cage';
 
 function matchTitle(m: MatchDef): string {
   if (m.name) return m.name;
@@ -56,7 +57,7 @@ function rumblePack(m: MatchDef): QuestionDef[] {
   const entrants = m.sides.flatMap((s) => s.names);
   const people = (points: number, surprise: number) => [
     ...entrants.map((n) => opt(n, points)),
-    opt(SURPRISE_LABEL, surprise, 5, { key: 'surprise', isCatchAll: true }),
+    opt(SURPRISE_LABEL, surprise, 0, { key: 'surprise', isCatchAll: true }),
   ];
   const q = (kind: QuestionDef['kind'], prompt: string, options: OptionDef[], extra: Partial<QuestionDef> = {}): QuestionDef => ({
     key: `${m.key}:${kind}`,
@@ -71,7 +72,7 @@ function rumblePack(m: MatchDef): QuestionDef[] {
   return [
     q('winner', `Who wins the ${t}?`, people(15, 40)),
     q('first_eliminated', `${t}: who is eliminated first?`, people(15, 25)),
-    q('iron_man', `${t}: who lasts the longest?`, people(20, 30)),
+    q('iron_man', `${t}: who lasts the longest? (Iron Man of the match)`, people(20, 30)),
     q('most_eliminations', `${t}: who gets the most eliminations? (ties: all leaders count)`, people(20, 30), { multiCorrect: true }),
     q('entrant_1', `${t}: who enters at #1?`, people(15, 25)),
     q('entrant_30', `${t}: who enters at #30?`, people(20, 30)),
@@ -80,40 +81,51 @@ function rumblePack(m: MatchDef): QuestionDef[] {
   ];
 }
 
+/**
+ * The questions a match asks, from its type (see matchTypes.ts):
+ * every match → who wins (+ title change if a title is on the line); then the type's own extras —
+ * how it ends, who scores the fall, first eliminated, most eliminations, Iron Man, sole survivor.
+ */
 export function matchQuestions(m: MatchDef): QuestionDef[] {
-  if (m.stipulation === 'rumble') return rumblePack(m);
+  const type = matchType(m.stipulation);
+  if (type.rumblePack) return rumblePack(m);
   const title = matchTitle(m);
   const multi = m.sides.length >= 3;
+  const people = [...new Set(m.sides.flatMap((s) => s.names))];
+  const teamsKnown = !isTeamElimination(m.stipulation) || m.sides.every((s) => s.names.length >= 2);
+  const q = (kind: QuestionDef['kind'], prompt: string, options: OptionDef[], extra: Partial<QuestionDef> = {}): QuestionDef => ({ key: `${m.key}:${kind}`, matchKey: m.key, kind, prompt, options, lockable: true, adminConfirmOnly: false, ...extra });
+  const personOptions = (points: number) => [...people.map((n) => opt(n, points)), ...(type.surprise ? [opt('Someone unannounced', points * 2, 0, { key: 'surprise', isCatchAll: true })] : [])];
   const out: QuestionDef[] = [];
 
-  const winnerOptions = m.sides.map((s) => opt(s.label, multi ? 15 : 10));
-  if (allowsNoWinner(m.stipulation)) winnerOptions.push(opt(NO_WINNER_LABEL, 30, 0, { key: 'no-winner' }));
-  out.push({ key: `${m.key}:winner`, matchKey: m.key, kind: 'winner', prompt: `${title}: who wins?`, options: winnerOptions, lockable: true, adminConfirmOnly: false });
+  // who wins
+  const field = isFieldMatch(m.stipulation);
+  const winnerOptions = field ? personOptions(multi ? 15 : 10) : m.sides.map((s) => opt(s.label, multi ? 15 : 10));
+  if (type.noWinner) winnerOptions.push(opt(NO_WINNER_LABEL, 30, 0, { key: 'no-winner' }));
+  const winPrompt = m.stipulation === 'mitb_ladder' ? `${title}: who grabs the briefcase?` : isTeamElimination(m.stipulation) ? `${title}: which team wins?` : `${title}: who wins?`;
+  out.push(q('winner', winPrompt, winnerOptions));
 
+  // how it ends
   const finish = finishOptions(m.stipulation);
-  if (finish) out.push({ key: `${m.key}:finish`, matchKey: m.key, kind: 'finish', prompt: `${title}: how does it end?`, options: finish, lockable: true, adminConfirmOnly: false });
+  if (finish) out.push(q('finish', `${title}: how does it end?`, finish));
 
+  // who scores the fall (tag / multi-person / WarGames)
   const tagOrMulti = multi || m.sides.some((s) => s.names.length > 1);
-  if (tagOrMulti && (m.stipulation === 'standard' || m.stipulation === 'no_dq')) {
-    const names = [...new Set(m.sides.flatMap((s) => s.names))];
-    out.push({ key: `${m.key}:fall`, matchKey: m.key, kind: 'fall', prompt: `${title}: who scores the winning pin or submission? (void if there isn't one)`, options: names.map((n) => opt(n, 15)), lockable: true, adminConfirmOnly: false });
+  if ((type.extras.includes('fall') || (tagOrMulti && (m.stipulation === 'standard' || m.stipulation === 'no_dq' || m.stipulation === 'hell_in_a_cell'))) && people.length >= 2 && teamsKnown) {
+    out.push(q('fall', `${title}: who scores the winning pin or submission? (void if there isn't one)`, people.map((n) => opt(n, 15))));
   }
 
-  if (m.stipulation === 'elimination') {
-    const names = [...new Set(m.sides.flatMap((s) => s.names))];
-    out.push({ key: `${m.key}:first_eliminated`, matchKey: m.key, kind: 'first_eliminated', prompt: `${title}: who is eliminated first?`, options: names.map((n) => opt(n, 15)), lockable: true, adminConfirmOnly: false });
+  if (teamsKnown && people.length >= 2) {
+    if (type.extras.includes('first_eliminated')) out.push(q('first_eliminated', `${title}: who is eliminated first?`, personOptions(15)));
+    if (type.extras.includes('most_eliminations')) out.push(q('most_eliminations', `${title}: who gets the most eliminations? (ties: all leaders count)`, personOptions(20), { multiCorrect: true }));
+    if (type.extras.includes('iron_man')) out.push(q('iron_man', `${title}: who lasts the longest?`, personOptions(20)));
+    if (type.extras.includes('sole_survivor')) {
+      // "Sole survivor? Yes — who, or No — more than one survives"
+      out.push(q('sole_survivor', `${title}: is there a sole survivor?`, [...people.map((n) => opt(`Yes — ${n}`, 30, 0, { key: slug(n) })), opt('No — more than one survives', 10, 10, { key: 'no' })]));
+    }
   }
 
   if (m.isTitleMatch) {
-    out.push({
-      key: `${m.key}:title_change`,
-      matchKey: m.key,
-      kind: 'title_change',
-      prompt: `Does the ${m.titleName ?? 'title'} change hands?`,
-      options: [opt('Yes — new champion', 20, 0, { key: 'yes' }), opt('No — champion retains', 5, 15, { key: 'no' })],
-      lockable: true,
-      adminConfirmOnly: false,
-    });
+    out.push(q('title_change', `Does the ${m.titleName ?? 'title'} change hands?`, [opt('Yes — new champion', 20, 0, { key: 'yes' }), opt('No — champion retains', 5, 15, { key: 'no' })]));
   }
   return out;
 }

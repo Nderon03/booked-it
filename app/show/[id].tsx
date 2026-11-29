@@ -11,12 +11,10 @@ import { Receipt } from '@/components/Receipt';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
+import { MATCH_TYPES, isFieldMatch } from '@game/matchTypes.ts';
 import { brandColor, c, font, radius, space } from '@/theme/tokens';
 
-const STIP_LABEL: Record<string, string> = {
-  no_dq: 'No DQ', ladder: 'Ladder', cage: 'Steel cage', i_quit: 'I Quit', last_man_standing: 'Last Man Standing',
-  submission_match: 'Submission match', elimination: 'Elimination', rumble: 'Battle royal',
-};
+const STIP_LABEL: Record<string, string> = Object.fromEntries(MATCH_TYPES.filter((t) => t.key !== 'standard').map((t) => [t.key, t.label]));
 
 export default function ShowScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -198,7 +196,7 @@ function HowItWorks() {
 
 /** Fight-card header: "A  vs  B" with title / stipulation tags. */
 function MatchHeader({ match }: { match: MatchRow }) {
-  const rumble = match.stipulation === 'rumble';
+  const rumble = isFieldMatch(match.stipulation);
   return (
     <View style={{ gap: space(1.5), paddingHorizontal: space(1) }}>
       <Row style={{ flexWrap: 'wrap' }} gap={1.5}>
@@ -207,7 +205,7 @@ function MatchHeader({ match }: { match: MatchRow }) {
         {match.is_kickoff ? <Pill label="Kickoff" color={c.muted} /> : null}
       </Row>
       {rumble ? (
-        <Text style={headerStyle}>{match.name ?? 'Royal Rumble'}<Text style={{ color: c.faint, fontSize: 15 }}>  ·  {match.sides.length} announced</Text></Text>
+        <Text style={headerStyle}>{match.name ?? STIP_LABEL[match.stipulation] ?? 'Match'}<Text style={{ color: c.faint, fontSize: 15 }}>  ·  {match.sides.length} {match.stipulation === 'rumble' ? 'announced' : 'in it'}</Text></Text>
       ) : (
         <Text style={headerStyle}>
           {match.sides.map((sd, i) => (

@@ -8,6 +8,8 @@ import { syncCard, type SyncSummary } from '@/lib/admin';
 import { useMatches, useQuestions } from '@/lib/data';
 import { parseEntrants, parseSides } from '@game/cardSpec.ts';
 import { slug } from '@game/templates.ts';
+import { MATCH_TYPES, isFieldMatch, isTeamElimination } from '@game/matchTypes.ts';
+import { useConfirm } from '@/components/Confirm';
 import type { Stipulation } from '@game/types.ts';
 import { Button, Card, Chip, ErrorText, H1, H2, Input, Label, Loading, P, Row, Screen } from '@/components/ui';
 import { parseLocal, toLocalInput, when } from '@/lib/format';
@@ -15,23 +17,14 @@ import { SHOW_KIND_LABEL, type QuestionRow, type Show } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, space } from '@/theme/tokens';
 
-const STIPS: { key: Stipulation; label: string }[] = [
-  { key: 'standard', label: 'Standard' },
-  { key: 'no_dq', label: 'No DQ / Street fight' },
-  { key: 'ladder', label: 'Ladder' },
-  { key: 'cage', label: 'Cage' },
-  { key: 'i_quit', label: 'I Quit' },
-  { key: 'last_man_standing', label: 'Last Man Standing' },
-  { key: 'submission_match', label: 'Submission match' },
-  { key: 'elimination', label: 'Elimination' },
-  { key: 'rumble', label: 'Royal Rumble / battle royal' },
-];
+const STIPS: { key: Stipulation; label: string; hint: string }[] = MATCH_TYPES.slice().reverse().map((t) => ({ key: t.key, label: t.label, hint: t.hint }));
 
 interface Outcome { id: string; key: string; state: 'settled' | 'void' | 'waiting' | 'manual'; correctOptionIds: string[]; reason?: string; suggestion?: unknown }
 interface SettleResult { complete: boolean; blocked: string | null; outcomes: Outcome[]; published: boolean; players: number }
 
 export default function AdminShow() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const show = useQuery({ queryKey: ['admin-show', id], queryFn: () => q<Show>(supabase.from('shows').select('*').eq('id', id).single()) });
   const matches = useMatches(id);
@@ -112,7 +105,7 @@ export default function AdminShow() {
         <H2>Delete this show</H2>
         <P muted style={{ fontSize: 14 }}>Removes the show, its card, everyone’s picks and its scores (for test shows, or anything created by mistake). Weekly shows deleted this way aren’t recreated.</P>
         <Button small variant="danger" icon="trash-outline" title="Delete show" loading={busy === 'delete'} onPress={() => run('delete', async () => {
-          const ok = Platform.OS === 'web' ? window.confirm(`Delete “${s.title}” and all its picks and scores? This can’t be undone.`) : true;
+          const ok = await confirm({ title: 'Delete show?', message: `“${s.title}” and all its picks and scores will be removed. This can’t be undone.`, confirmLabel: 'Delete show', danger: true, icon: 'trash-outline' });
           if (!ok) return;
           if ((s as Show & { auto_managed?: boolean }).auto_managed) await q(supabase.from('shows').update({ cancelled: true, cancel_reason: 'Deleted by admin' }).eq('id', s.id));
           else await q(supabase.from('shows').delete().eq('id', s.id));
@@ -168,12 +161,12 @@ function AddMatch({ show, count, existingKeys, onAdded }: { show: Show; count: n
   const [mirrorKey, setMirrorKey] = useState('');
   const [error, setError] = useState<unknown>(null);
   const ples = useQuery({ queryKey: ['ples'], enabled: futures, queryFn: () => q<Show[]>(supabase.from('shows').select('*').eq('kind', 'ple').order('starts_at')) });
-  const list = futures || stip === 'rumble';
+  const list = futures || isFieldMatch(stip);
 
   async function add() {
     setError(null);
     const parsed = list ? parseEntrants(sides) : parseSides(sides);
-    if (!futures && stip !== 'rumble' && parsed.length < 2) return setError(new Error('Enter at least two sides, e.g. "Alpha vs Bravo" or "Alpha & Bravo vs Charlie & Delta"'));
+    if (!futures && !list && parsed.length < 2) return setError(new Error('Enter at least two sides, e.g. "Alpha vs Bravo" or "Alpha & Bravo vs Charlie & Delta"'));
     if (list && parsed.length < 2) return setError(new Error('Enter at least two names, one per line'));
     if (!futures && titleMatch && stip !== 'rumble' && champ === null) return setError(new Error('Tap which side is the champion (needed to read “A def. B” results correctly)'));
     let key = slug(name || parsed.map((p) => p.label).join(' vs ')).slice(0, 40) || `m${count + 1}`;
@@ -193,9 +186,10 @@ function AddMatch({ show, count, existingKeys, onAdded }: { show: Show; count: n
     <View style={{ gap: space(3), borderTopWidth: 1, borderTopColor: c.border, paddingTop: space(3) }}>
       <Label>{futures ? 'Add a future' : 'Add a confirmed match'}</Label>
       {!futures ? <Row style={{ flexWrap: 'wrap' }}>{STIPS.map((x) => <Chip key={x.key} label={x.label} active={stip === x.key} onPress={() => setStip(x.key)} />)}</Row> : null}
-      <Input label={futures ? 'Question' : 'Match name (optional; needed for a Rumble)'} value={name} onChangeText={setName} placeholder={futures ? "Who wins the men's Royal Rumble?" : stip === 'rumble' ? "Men's Royal Rumble" : 'optional'} />
+      {!futures ? <P muted style={{ fontSize: 13 }}>Asks: {STIPS.find((x) => x.key === stip)?.hint}{isTeamElimination(stip) ? ' — list each team’s members, e.g. “Team Cena (A & B & C & D & E) vs Team Punk (F & G & H & I & J)”' : ''}</P> : null}
+      <Input label={futures ? 'Question' : 'Match name (optional; needed for a Rumble)'} value={name} onChangeText={setName} placeholder={futures ? "Who wins the men's Royal Rumble?" : stip === 'rumble' ? "Men's Royal Rumble" : stip === 'mitb_ladder' ? "Men's Money in the Bank" : 'optional'} />
       <Input
-        label={list ? (futures ? 'Candidates, one per line ("Someone else" is added)' : 'Announced entrants, one per line (a surprise option is added)') : 'Sides'}
+        label={list ? (futures ? 'Candidates, one per line ("Someone else" is added)' : 'Everyone in it, one per line') : 'Sides'}
         value={sides}
         onChangeText={setSides}
         multiline={list}

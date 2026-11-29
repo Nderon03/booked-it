@@ -42,6 +42,37 @@ matches, whose entrants fill in as WWE announces them.
 - **Anything ambiguous** (two upcoming dates, no year page): nothing is created, and the admin
   can still add the PLE by hand.
 
+## Match types (each remembers its own questions)
+
+Defined once in `supabase/functions/_shared/game/matchTypes.ts`. The card builder, the announcement
+reader, the results reader and the admin screen all use it.
+
+| Type | Questions |
+|---|---|
+| Standard (singles, tag, Triple Threat…) | Winner, how it ends, who scores the fall (tag / multi) |
+| Title match (any type) | + Does the title change hands? |
+| Royal Rumble | Winner, first eliminated, Iron Man (lasts longest), most eliminations, #1, #30, winner's entry number, surprise entrants |
+| Money in the Bank ladder | Who grabs the briefcase (from everyone in it) |
+| Elimination Chamber | Winner, first eliminated, most eliminations |
+| Survivor Series elimination (teams) | Winning team, first eliminated, sole survivor ("Yes — who" or "No — more than one") |
+| WarGames | Winning team, who gets the winning pin or submission |
+| Battle royal | Winner (surprise allowed), first eliminated, most eliminations |
+| Gauntlet | Winner, most eliminations |
+| Hell in a Cell | Winner, pinfall / submission / other |
+| Ladder, TLC, I Quit, Last Man Standing, Submission | Winner |
+| No DQ / Street Fight / Hardcore… | Winner, pinfall / submission / other |
+
+**First eliminated** comes from an explicit "X was eliminated first", or else the first named
+elimination in the report ("…eliminated Knight").
+
+**Sole survivor** comes from "X was the sole survivor / last one standing", and only counts if X is
+on the winning team and isn't eliminated later in the report. "X and Y survived" means "No".
+
+Pronouns ("…to eliminate him") are never guessed. Two sources must agree, as always.
+
+Tested on the real report of the 28 Nov 2026 Traditional Survivor Series match: Team Mexico won,
+LA Knight was eliminated first, and Penta was the sole survivor.
+
 ## Fair-play rules
 
 - **Kickoff / pre-show matches** happen before the main bell, so a card with one closes when the

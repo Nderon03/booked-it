@@ -15,6 +15,7 @@ import { countdown } from '@/lib/format';
 import { inviteUrl } from '@/lib/invite';
 import type { Show } from '@/lib/types';
 import { BeltMark } from '@/components/Logo';
+import { useConfirm } from '@/components/Confirm';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -31,6 +32,7 @@ export default function GroupScreen() {
   const { profile, userId } = useAuth();
   const qc = useQueryClient();
   const [range, setRange] = useState<Range>('season');
+  const confirm = useConfirm();
 
   const settled = (shows.data ?? []).filter((s) => s.status === 'settled');
   const hidden = hiddenShows(settled, reveals.data ?? new Set(), profile?.spoiler_free !== false);
@@ -63,8 +65,7 @@ export default function GroupScreen() {
       await qc.invalidateQueries({ queryKey: ['groups'] });
       router.back();
     };
-    if (Platform.OS === 'web') { if (window.confirm('Leave this group? Your past scores stay in the table.')) await go(); }
-    else Alert.alert('Leave group?', 'Your past scores stay in the table.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Leave', style: 'destructive', onPress: go }]);
+    if (await confirm({ title: 'Leave group?', message: 'Your past scores stay in the table. You can rejoin with the invite code.', confirmLabel: 'Leave group', danger: true, icon: 'exit-outline' })) await go();
   }
 
   const medal = (i: number) => (i === 0 ? c.gold : i === 1 ? c.silver : i === 2 ? c.bronze : null);
@@ -225,10 +226,8 @@ function HostTools({ group, members, me }: { group: { id: string; name: string; 
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['group', group.id] }), qc.invalidateQueries({ queryKey: ['groups'] })]);
-  const confirm = (msg: string) => new Promise<boolean>((resolve) => {
-    if (Platform.OS === 'web') return resolve(window.confirm(msg));
-    Alert.alert('Are you sure?', msg, [{ text: 'Cancel', style: 'cancel', onPress: () => resolve(false) }, { text: 'Yes', style: 'destructive', onPress: () => resolve(true) }]);
-  });
+  const ask = useConfirm();
+  const confirm = (msg: string) => ask({ title: 'Are you sure?', message: msg, confirmLabel: 'Yes, do it', danger: true });
   async function act(label: string, fn: () => Promise<unknown>, question?: string) {
     if (question && !(await confirm(question))) return;
     setBusy(label); setError(null);

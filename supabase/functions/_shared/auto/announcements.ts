@@ -4,6 +4,7 @@
  * decides. Only headlines that match a known, unambiguous shape are added to a card automatically.
  */
 import type { Side, Stipulation } from '../game/types.ts';
+import { detectType } from '../game/matchTypes.ts';
 
 export type Announcement =
   | { type: 'match'; sides: Side[]; stipulation: Stipulation; titleName: string | null; championSide: number | null; confident: boolean; kickoff?: boolean }
@@ -11,20 +12,9 @@ export type Announcement =
   | { type: 'segment' }
   | { type: 'unknown'; reason: string };
 
-const STIPS: [RegExp, Stipulation][] = [
-  [/\bladder match\b/i, 'ladder'],
-  [/\bsteel cage\b|\bcage match\b/i, 'cage'],
-  [/\bi quit\b/i, 'i_quit'],
-  [/\blast man standing\b/i, 'last_man_standing'],
-  [/\bsubmission match\b/i, 'submission_match'],
-  [/\belimination chamber\b|\bwargames\b|\belimination match\b|\bgauntlet\b/i, 'elimination'],
-  [/\bstreet fight\b|\bno holds barred\b|\bno disqualification\b|\bno dq\b|\bhardcore\b|\bextreme rules\b|\btables match\b|\bfalls count anywhere\b|\bunsanctioned\b/i, 'no_dq'],
-  [/\broyal rumble match\b|\bbattle royal\b/i, 'rumble'],
-];
-
+/** The match type named in a headline or description — from the shared registry (matchTypes.ts). */
 export function stipulationOf(text: string): Stipulation {
-  for (const [re, s] of STIPS) if (re.test(text)) return s;
-  return 'standard';
+  return detectType(text);
 }
 
 // a name: 1–5 words, each starting with a capital/digit/#, allowing Bálor, B-Fab, 946, #DIY, R-Truth, Je'Von
@@ -133,8 +123,8 @@ function parseAnnouncementInner(headlineRaw: string, description = ''): Announce
     return { type: 'unknown', reason: 'Tag team names unclear' };
   }
   // multi-person: "A, B and C collide in a Triple Threat Match" / "Triple Threat: A vs. B vs. C"
-  if (/triple threat|fatal (?:4|four)[- ]way|six-pack|multi-(?:man|woman)/i.test(headline)) {
-    const list = headline.replace(/^.*?(?:match|threat|way)\s*:\s*/i, '').replace(/\s+(?:collide|clash|battle|meet|face off|square off)\b.*$/i, '');
+  if (/triple threat|fatal (?:4|four)[- ]way|six-pack|multi-(?:man|woman)|money in the bank|elimination chamber|battle royal|gauntlet/i.test(headline)) {
+    const list = headline.replace(/^.*?(?:match|threat|way|royal|chamber)\s*:\s*/i, '').replace(/\s+(?:collide|clash|battle|meet|face off|square off|compete|enter|vie|fight|will compete|are set)\b.*$/i, '');
     const sides = list.includes(' vs') ? list.split(/\s+vs\.?\s+/).map(toSide) : toMultiSides(list);
     if (sides && sides.length >= 3 && sides.every(Boolean)) return { type: 'match', sides: sides as Side[], stipulation: stip, titleName: null, championSide: null, confident: true };
     return { type: 'unknown', reason: 'Multi-person match names unclear' };

@@ -1,20 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshControl, View } from 'react-native';
+import { RefreshControl, Text, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { rpc } from '@/lib/api';
+import { standings } from '@/lib/leaderboard';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useLeagueScores, useMyPicks, useMyProgress, useQuestions, useReveals, useShows } from '@/lib/data';
+import { useGroup, useLeagueScores, useMyGroups, useMyPicks, useMyProgress, useQuestions, useReveals, useShows } from '@/lib/data';
 import { weeklyStreak } from '@/lib/engagement';
 import { Intro } from '@/components/Intro';
 import { supabase } from '@/lib/supabase';
 import { hiddenShows } from '@/lib/leaderboard';
 import { levelFor, statsFor } from '@/lib/progress';
 import { LadderBar } from '@/components/Ladder';
-import { Input, LoadError } from '@/components/ui';
+import { Avatar, Input, LoadError } from '@/components/ui';
 import { Button, Card, Disclaimer, Display, Empty, Label, Loading, P, Pill, ProgressBar, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
-import { brandColor, c, space } from '@/theme/tokens';
+import { brandColor, c, font, radius, space } from '@/theme/tokens';
 
 export default function Shows() {
   const shows = useShows();
@@ -38,7 +41,7 @@ export default function Shows() {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={shows.isRefetching} onRefresh={() => { shows.refetch(); }} tintColor={c.primary} />}>
-      {profile && profile.name_set === false ? <PickName /> : null}
+      {profile && profile.name_set === false ? <PickName /> : <Welcome />}
       <Intro />
 
       {!next && !live.length && !done.length && !soon.length ? (
@@ -47,6 +50,7 @@ export default function Shows() {
 
       {next ? <NextUp show={next} now={now} /> : null}
 
+      <QuickTiles />
       <LevelStrip />
 
       {later.length ? (
@@ -85,42 +89,137 @@ export default function Shows() {
   );
 }
 
-/** The hero: the next card to fill in, with a countdown and your progress. */
+/** The main event: the next card, as a poster — countdown, points up for grabs, your progress, friends who've picked. */
 function NextUp({ show, now }: { show: Show; now: number }) {
   const questions = useQuestions(show.id);
   const picks = useMyPicks(show.id);
-  const total = questions.data?.filter((q) => q.status === 'open').length ?? 0;
+  const groups = useMyGroups();
+  const firstGroup = groups.data?.[0];
+  const friends = useQuery({
+    queryKey: ['progress', firstGroup?.id, show.id],
+    enabled: !!firstGroup,
+    queryFn: () => rpc<{ user_id: string; picks: number; has_lock: boolean }[]>('group_pick_progress', { p_group: firstGroup!.id, p_show: show.id }),
+  });
+  const members = useGroup(firstGroup?.id);
+  const open = (questions.data ?? []).filter((q) => q.status === 'open');
+  const total = open.length;
   const done = picks.data?.length ?? 0;
   const locked = picks.data?.some((p) => p.is_lock);
+  const upFor = open.reduce((sum, q) => sum + Math.max(0, ...q.options.map((o) => o.points)), 0);
   const taped = !!show.taping_starts_at && show.taping_starts_at < show.starts_at;
   const color = brandColor(show.kind);
+  const ms = Math.max(0, Date.parse(show.locks_at) - now);
+  const parts = [['Days', Math.floor(ms / 86400_000)], ['Hrs', Math.floor((ms % 86400_000) / 3600_000)], ['Mins', Math.floor((ms % 3600_000) / 60_000)]] as const;
+  const pickedFriends = (friends.data ?? []).filter((f) => f.picks > 0);
+  const nameOf = (uid: string) => members.data?.members.find((m) => m.user_id === uid)?.profiles?.display_name ?? '?';
   return (
     <Card stripe={color} onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5) }}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <Label color={color}>Next up · {SHOW_KIND_LABEL[show.kind]}</Label>
+        <Label color={color}>Main event · {SHOW_KIND_LABEL[show.kind]}</Label>
         {taped ? <Pill label="Taped" icon="videocam-outline" color={c.gold} /> : null}
       </Row>
-      <View style={{ gap: space(1.5) }}>
+      <View style={{ gap: space(1) }}>
         <Display numberOfLines={2}>{show.title}</Display>
-        <P muted>{when(show.starts_at)}</P>
+        <P muted style={{ fontSize: 13.5 }}>{when(show.starts_at)}</P>
       </View>
-      <Row gap={3}>
-        <View style={{ flex: 1, gap: space(2) }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Strong style={{ fontSize: 13 }}>{done}/{total || '–'} picked</Strong>
-            <Row gap={1}>
-              <Ionicons name={locked ? 'lock-closed' : 'lock-open-outline'} size={13} color={locked ? c.gold : c.faint} />
-              <P style={{ fontSize: 13, color: locked ? c.gold : c.faint }}>{locked ? 'Lock placed' : 'No Lock yet'}</P>
-            </Row>
-          </Row>
-          <ProgressBar value={total ? done / total : 0} />
-        </View>
-      </Row>
+
+      <View style={{ gap: space(1.5) }}>
+        <Label>{taped ? 'Picks close in' : 'Bell in'}</Label>
+        <Row gap={2}>
+          {parts.map(([label, n]) => (
+            <View key={label} style={{ flex: 1, backgroundColor: c.surfaceAlt, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, paddingVertical: space(2.5), alignItems: 'center' }}>
+              <Text style={{ fontFamily: font.displayHeavy, fontSize: 34, lineHeight: 36, color: c.text }}>{String(n).padStart(2, '0')}</Text>
+              <Label style={{ fontSize: 10 }}>{label}</Label>
+            </View>
+          ))}
+        </Row>
+      </View>
+
       <Row style={{ justifyContent: 'space-between' }}>
-        <Pill label={`${taped ? 'Closes' : 'Bell'} in ${countdown(show.locks_at, now)}`} icon="notifications-outline" color={c.primary} />
-        <Button small title={done === 0 ? 'Make picks' : done < total ? 'Continue' : 'Review'} icon="arrow-forward" onPress={() => router.push(`/show/${show.id}`)} />
+        {upFor > 0 ? <Row gap={1.5}><Ionicons name="trophy-outline" size={15} color={c.gold} /><P style={{ fontSize: 14, color: c.gold }}>Up to {upFor} pts on this card</P></Row> : <P muted style={{ fontSize: 13 }}>Questions appear as matches are confirmed</P>}
+        <Row gap={1}>
+          <Ionicons name={locked ? 'lock-closed' : 'lock-open-outline'} size={13} color={locked ? c.gold : c.faint} />
+          <P style={{ fontSize: 13, color: locked ? c.gold : c.faint }}>{locked ? 'Lock placed' : 'No Lock yet'}</P>
+        </Row>
       </Row>
+
+      <View style={{ gap: space(1.5) }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Strong style={{ fontSize: 13 }}>{done}/{total || '–'} picked</Strong>
+          {total && done >= total ? <P style={{ fontSize: 13, color: c.good }}>✓ All set</P> : null}
+        </Row>
+        <ProgressBar value={total ? done / total : 0} color={total && done >= total ? c.good : c.primary} />
+      </View>
+
+      {firstGroup && pickedFriends.length ? (
+        <Row gap={2}>
+          <Row gap={0}>
+            {pickedFriends.slice(0, 5).map((f, i) => (
+              <View key={f.user_id} style={{ marginLeft: i ? -8 : 0 }}>
+                <Avatar name={nameOf(f.user_id)} size={26} />
+              </View>
+            ))}
+          </Row>
+          <P muted style={{ fontSize: 13, flex: 1 }}>{pickedFriends.length} in {firstGroup.name} {pickedFriends.length === 1 ? 'has' : 'have'} picked</P>
+        </Row>
+      ) : null}
+
+      <Button title={done === 0 ? 'Make your picks' : done < total ? 'Finish your picks' : 'Review your card'} icon="arrow-forward" onPress={() => router.push(`/show/${show.id}`)} />
     </Card>
+  );
+}
+
+/** "Welcome back" — who you are, your level and streak at a glance. */
+function Welcome() {
+  const { profile, userId } = useAuth();
+  const global = useLeagueScores('global');
+  const shows = useShows();
+  const reveals = useReveals();
+  const hidden = hiddenShows(shows.data ?? [], reveals.data ?? new Set(), profile?.spoiler_free !== false);
+  const visible = (global.data ?? []).filter((r) => !hidden.has(r.show_id));
+  const level = levelFor(statsFor(userId ?? '', visible).xp);
+  const streak = weeklyStreak(userId ?? '', visible, shows.data ?? [], new Date());
+  if (!profile) return null;
+  return (
+    <Row gap={3}>
+      <Avatar name={profile.display_name} size={46} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={{ fontFamily: font.displayHeavy, fontSize: 24, color: c.text }} numberOfLines={1}>Welcome back, {profile.display_name}</Text>
+        <Row gap={2} style={{ flexWrap: 'wrap' }}>
+          <Pill label={`Lv ${level.level} · ${level.title}`} icon="ribbon-outline" color={c.gold} />
+          {streak.current > 0 ? <Pill label={`${streak.current}-week streak`} icon="flame" color={c.primary} /> : null}
+        </Row>
+      </View>
+    </Row>
+  );
+}
+
+/** Quick doors: groups, your rank, your history. */
+function QuickTiles() {
+  const { userId } = useAuth();
+  const groups = useMyGroups();
+  const global = useLeagueScores('global');
+  const shows = useShows();
+  const settled = (shows.data ?? []).filter((s) => s.status === 'settled');
+  const table = standings({ scores: global.data ?? [], shows: settled, hiddenShowIds: new Set() });
+  const rank = table.findIndex((r) => r.userId === userId) + 1;
+  const tiles: [React.ComponentProps<typeof Ionicons>['name'], string, string, () => void][] = [
+    ['people', `${groups.data?.length ?? 0}`, (groups.data?.length ?? 0) === 1 ? 'Group' : 'Groups', () => router.push('/groups')],
+    ['podium', rank ? `#${rank}` : '–', 'Global rank', () => router.push('/group/global')],
+    ['time', 'History', 'Every card', () => router.push('/history')],
+  ];
+  return (
+    <Row gap={2}>
+      {tiles.map(([icon, big, small, go]) => (
+        <View key={small} style={{ flex: 1 }}>
+          <Card onPress={go} style={{ gap: 2, padding: space(3), alignItems: 'flex-start' }}>
+            <Ionicons name={icon} size={18} color={c.primary} />
+            <Text style={{ fontFamily: font.displayHeavy, fontSize: 22, color: c.text }} numberOfLines={1}>{big}</Text>
+            <Label style={{ fontSize: 10 }}>{small}</Label>
+          </Card>
+        </View>
+      ))}
+    </Row>
   );
 }
 

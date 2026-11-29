@@ -71,3 +71,10 @@ test('players see upcoming auto shows ("card coming soon") but never a draft car
   expect(shows.rows.map((r) => r.id)).toEqual([auto.id]);
   expect(qs.rows).toHaveLength(0);
 });
+
+test('every match type in the registry is accepted by the database', async () => {
+  const { rows: [s] } = await db.query(`insert into shows (kind, title, starts_at, ends_at) values ('ple', 'Types', now() + interval '9 days', now() + interval '9 days 4 hours') returning id`);
+  const types = ['standard', 'no_dq', 'ladder', 'cage', 'hell_in_a_cell', 'tlc', 'i_quit', 'last_man_standing', 'submission_match', 'elimination', 'survivor_series', 'elimination_chamber', 'wargames', 'mitb_ladder', 'battle_royal', 'gauntlet', 'rumble'];
+  for (const [i, t] of types.entries()) await db.query(`insert into matches (show_id, key, sort, stipulation, sides) values ($1, $2, $3, $4, '[]')`, [s.id, `m${i}`, i, t]);
+  await expect(db.query(`insert into matches (show_id, key, stipulation, sides) values ($1, 'bad', 'not_a_type', '[]')`, [s.id])).rejects.toThrow(/check/);
+});

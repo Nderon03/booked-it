@@ -11,10 +11,18 @@ export type Stipulation =
   | 'no_dq'
   | 'ladder'
   | 'cage'
+  | 'hell_in_a_cell'
+  | 'tlc'
   | 'i_quit'
   | 'last_man_standing'
   | 'submission_match'
-  | 'elimination'
+  | 'elimination' // generic elimination match
+  | 'survivor_series' // Traditional Survivor Series elimination match (teams)
+  | 'elimination_chamber'
+  | 'wargames'
+  | 'mitb_ladder' // Money in the Bank ladder match
+  | 'battle_royal'
+  | 'gauntlet'
   | 'rumble';
 
 /** One side of a match: a single wrestler, or a team (label "A & B", names ["A", "B"]). */
@@ -65,7 +73,8 @@ export type QuestionKind =
   | 'any_dq'
   | 'mitb_cash_in'
   | 'mitb_cash_in_success'
-  | 'futures_winner';
+  | 'futures_winner'
+  | 'sole_survivor';
 
 export interface QuestionDef {
   key: string;
