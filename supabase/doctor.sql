@@ -20,6 +20,7 @@ select check_name, case when ok then '✅' else '❌ ' || fix end as result from
   ('update 3: names', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'name_set'), 'run migrations/20261203000001_profile_name_set.sql'),
   ('update 4: autopilot', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'cancelled'), 'run migrations/20261204000001_autopilot.sql'),
   ('update 5: card re-check & PLEs', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'missing_since'), 'run migrations/20261205000001_card_recheck_ple.sql'),
+  ('app can read its tables', has_table_privilege('authenticated', 'public.shows', 'select') and has_table_privilege('authenticated', 'public.profiles', 'select'), 'run migrations/20261207000001_grants.sql'),
   ('update 6: group host tools', exists (select 1 from pg_proc where proname = 'group_pick_progress'), 'run migrations/20261206000001_group_host_tools.sql'),
   ('autopilot scheduler installed', exists (select 1 from pg_extension where extname = 'pg_cron') and to_regclass('cron.job') is not null, 'run the schedule SQL (step 4 earlier)')
 ) as t(check_name, ok, fix);
