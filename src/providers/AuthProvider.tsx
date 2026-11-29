@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { q } from '@/lib/api';
 import type { Profile } from '@/lib/types';
@@ -26,6 +27,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (event === 'SIGNED_OUT') qc.clear();
+      if (event === 'PASSWORD_RECOVERY') router.replace('/reset-password'); // opened from the reset email
     });
     return () => data.subscription.unsubscribe();
   }, [qc]);

@@ -42,12 +42,12 @@ const queryClient: QueryClient = new QueryClient({
 function Gate() {
   const { session, initialising, userId } = useAuth();
   const segments = useSegments();
-  const open = segments[0] === 'sign-in' || segments[0] === 'join' || segments[0] === 'about';
+  const open = ['sign-in', 'sign-up', 'forgot-password', 'reset-password', 'join', 'about'].includes(segments[0] ?? '');
 
   useEffect(() => {
     if (initialising) return;
     if (!session && !open) router.replace('/sign-in');
-    if (session && segments[0] === 'sign-in') {
+    if (session && (segments[0] === 'sign-in' || segments[0] === 'sign-up' || segments[0] === 'forgot-password')) {
       // came from an invite link → go back to it
       takePendingInvite().then((code) => router.replace(code ? `/join/${code}` : '/'));
     }
@@ -81,6 +81,9 @@ function Gate() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+      <Stack.Screen name="sign-up" options={{ headerShown: false }} />
+      <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
+      <Stack.Screen name="reset-password" options={{ headerShown: false }} />
       <Stack.Screen name="show/[id]" options={{ title: 'Card', headerLeft: () => <BackButton fallback="/" /> }} />
       <Stack.Screen name="group/[id]" options={{ title: 'Group', headerLeft: () => <BackButton fallback="/groups" /> }} />
       <Stack.Screen name="join/[code]" options={{ title: 'Join group', headerLeft: () => <BackButton fallback="/groups" /> }} />

@@ -23,3 +23,7 @@ content_path = "./supabase/templates/confirm-signup.html"
 
 [functions.autopilot]
 verify_jwt = false   # checks the caller itself (service-role key from the scheduler, or an admin)
+
+[auth.email.template.recovery]
+subject = "Reset your BOOKED IT password"
+content_path = "./supabase/templates/reset-password.html"

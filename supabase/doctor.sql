@@ -2,8 +2,8 @@
 -- marked ▶, and Run. It repairs what it safely can and prints a checklist. Safe to run any time.
 
 -- 1) Every signed-in account gets a profile (accounts made before the tables existed had none).
-insert into public.profiles (id, display_name)
-select u.id, left(coalesce(nullif(split_part(coalesce(u.email, ''), '@', 1), ''), 'New booker'), 30)
+insert into public.profiles (id, display_name, username)
+select u.id, left(coalesce(nullif(split_part(coalesce(u.email, ''), '@', 1), ''), 'New booker'), 30), 'b' || left(replace(u.id::text, '-', ''), 19)
 from auth.users u
 where not exists (select 1 from public.profiles p where p.id = u.id);
 
@@ -21,6 +21,7 @@ select check_name, case when ok then '✅' else '❌ ' || fix end as result from
   ('update 4: autopilot', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'cancelled'), 'run migrations/20261204000001_autopilot.sql'),
   ('update 5: card re-check & PLEs', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'missing_since'), 'run migrations/20261205000001_card_recheck_ple.sql'),
   ('app can read its tables', has_table_privilege('authenticated', 'public.shows', 'select') and has_table_privilege('authenticated', 'public.profiles', 'select'), 'run migrations/20261207000001_grants.sql'),
+  ('usernames', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'username'), 'run migrations/20261211000001_usernames.sql'),
   ('update 6: group host tools', exists (select 1 from pg_proc where proname = 'group_pick_progress'), 'run migrations/20261206000001_group_host_tools.sql'),
   ('autopilot scheduler installed', exists (select 1 from pg_extension where extname = 'pg_cron') and to_regclass('cron.job') is not null, 'run the schedule SQL (step 4 earlier)')
 ) as t(check_name, ok, fix);

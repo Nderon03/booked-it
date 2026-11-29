@@ -7,6 +7,8 @@ import { useLeagueScores, useReveals, useShows } from '@/lib/data';
 import { hiddenShows } from '@/lib/leaderboard';
 import { badgesFor, levelFor, statsFor, RUNGS, XP_PER_BOLD_CALL, XP_PER_CORRECT_LOCK, XP_PER_SHOW } from '@/lib/progress';
 import { weeklyStreak } from '@/lib/engagement';
+import { usernameAvailable } from '@/lib/auth';
+import { usernameProblem } from '@/lib/validation';
 import { Avatar, Button, Card, Disclaimer, ErrorText, Input, Label, P, Pill, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { Ladder } from '@/components/Ladder';
 import { useAuth } from '@/providers/AuthProvider';
@@ -25,6 +27,17 @@ export default function Me() {
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const [showXpHelp, setShowXpHelp] = useState(false);
+  const [uname, setUname] = useState(profile?.username ?? '');
+  const [unameNote, setUnameNote] = useState<string | null>(null);
+  useEffect(() => setUname(profile?.username ?? ''), [profile?.username]);
+  async function saveUsername() {
+    const problem = usernameProblem(uname);
+    if (problem) return setUnameNote(problem);
+    if (uname.toLowerCase() === (profile?.username ?? '').toLowerCase()) return;
+    if (!(await usernameAvailable(uname).catch(() => false))) return setUnameNote('That username is taken');
+    setUnameNote(null);
+    await save({ username: uname } as never);
+  }
   useEffect(() => setName(profile?.display_name ?? ''), [profile?.display_name]);
 
   const stats = useMemo(() => statsFor(userId ?? '', global.data ?? []), [userId, global.data]);
@@ -33,7 +46,7 @@ export default function Me() {
   const earned = badges.filter((b) => b.earned).length;
   const streak = weeklyStreak(userId ?? '', global.data, shows.data ?? [], new Date());
 
-  async function save(patch: { display_name?: string; spoiler_free?: boolean; name_set?: boolean }) {
+  async function save(patch: { display_name?: string; spoiler_free?: boolean; name_set?: boolean; username?: string }) {
     setSaving(true); setError(null);
     const { error } = await supabase.from('profiles').update(patch).eq('id', userId!);
     setSaving(false);
@@ -57,6 +70,7 @@ export default function Me() {
         <Avatar name={profile?.display_name ?? '?'} size={64} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 28, color: c.text }} numberOfLines={1}>{profile?.display_name}</Text>
+          {profile?.username ? <P muted style={{ fontSize: 14 }}>@{profile.username}</P> : null}
           <Pill label={`Level ${level.level} · ${level.title}`} icon="ribbon-outline" color={c.gold} />
         </View>
       </Row>
@@ -155,6 +169,9 @@ export default function Me() {
         <Card>
           <Input label="Display name" value={name} onChangeText={setName} maxLength={30} placeholder="What your group calls you" />
           <Button title="Save name" small variant="secondary" onPress={() => save({ display_name: name.trim(), name_set: true })} loading={saving} disabled={!name.trim() || name.trim() === profile?.display_name} />
+          <Input label="Username" value={uname} onChangeText={(v) => setUname(v.replace(/\s/g, ''))} autoCapitalize="none" autoCorrect={false} maxLength={20} />
+          {unameNote ? <P style={{ fontSize: 13, color: c.bad }}>{unameNote}</P> : null}
+          <Button title="Save username" small variant="secondary" onPress={saveUsername} disabled={!uname || uname === profile?.username} />
           <P faint style={{ fontSize: 12.5 }}>Signed in as {session?.user.email}</P>
         </Card>
         <Card>

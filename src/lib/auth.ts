@@ -12,6 +12,38 @@ export function authRedirect(): string {
   return Linking.createURL('/');
 }
 
+export async function signUpWithPassword(email: string, password: string, username: string, displayName: string) {
+  const { data, error } = await supabase.auth.signUp({
+    email: email.trim(),
+    password,
+    options: { emailRedirectTo: authRedirect(), data: { username, display_name: displayName.trim() } },
+  });
+  if (error) throw error;
+  return { needsConfirmation: !data.session };
+}
+
+export async function signInWithPassword(email: string, password: string) {
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) throw error;
+}
+
+export async function sendPasswordReset(email: string) {
+  const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : Linking.createURL('/reset-password');
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+  if (error) throw error;
+}
+
+export async function resendConfirmation(email: string) {
+  const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: authRedirect() } });
+  if (error) throw error;
+}
+
+export async function usernameAvailable(u: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('username_available', { p_username: u });
+  if (error) throw error;
+  return !!data;
+}
+
 export async function sendSignInLink(email: string) {
   const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: authRedirect() } });
   if (error) throw error;

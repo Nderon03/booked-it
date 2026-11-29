@@ -121,6 +121,13 @@ npm run web             # or: npm run ios / npm run android
 4. In `.env`, set `EXPO_PUBLIC_OAUTH_PROVIDERS=google` and restart. The button appears only once
    this is set, so nobody ever sees a broken button.
 
+### Accounts
+
+Like Matchday: **sign up** in two steps (name + username, then email + password), with a live
+"is this username free?" check; **sign in** with email + password; **forgot password** → a reset
+email → set a new password. Plus **Continue with Google** once it's switched on (below).
+Supabase → Authentication → Sign In / Providers → Email: keep **Confirm email** on.
+
 ### Sign-in emails (branded)
 
 Supabase's built-in email sends the plain default template, only to members of your Supabase
@@ -133,6 +140,7 @@ organisation, and only a few per hour. Before inviting friends:
 3. **Authentication → Emails → Templates:**
    - **Magic Link:** subject `Your BOOKED IT sign-in link`; paste `supabase/templates/magic-link.html`.
    - **Confirm signup:** subject `Confirm your BOOKED IT account`; paste `supabase/templates/confirm-signup.html`.
+   - **Reset password:** subject `Reset your BOOKED IT password`; paste `supabase/templates/reset-password.html`.
 
 The templates use the logo from this public repo (`assets/brand/email-header.png`) and
 table-based layout so they look the same in Gmail, Outlook and Apple Mail.

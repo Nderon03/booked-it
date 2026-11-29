@@ -184,7 +184,7 @@ describe('protected data', () => {
 });
 
 describe('new accounts', () => {
-  it('email sign-ups are asked for a name; Google sign-ups use their real first name', async () => {
+  it('email sign-ups are asked for a name; Google sign-ups use their real name', async () => {
     const a = randomUUID();
     await sql('insert into auth.users (id, email) values ($1, $2)', [a, 'jdoe84@example.test']);
     const b = randomUUID();
@@ -192,7 +192,7 @@ describe('new accounts', () => {
     const { rows } = await sql('select id, display_name, name_set from profiles where id = any($1)', [[a, b]]);
     const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
     expect(byId[a]).toMatchObject({ display_name: 'jdoe84', name_set: false });
-    expect(byId[b]).toMatchObject({ display_name: 'Sam', name_set: true });
+    expect(byId[b]).toMatchObject({ display_name: 'Sam Rivers', name_set: true });
   });
 
   it('players can mark their own name as set, but still not make themselves admin', async () => {

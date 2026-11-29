@@ -1,6 +1,6 @@
 import type { Side } from '@game/types.ts';
 
-export interface Profile { id: string; display_name: string; is_admin: boolean; spoiler_free: boolean; push_token: string | null; name_set?: boolean }
+export interface Profile { id: string; display_name: string; username?: string; is_admin: boolean; spoiler_free: boolean; push_token: string | null; name_set?: boolean }
 export type ShowKind = 'raw' | 'smackdown' | 'ple' | 'futures';
 export interface Show {
   id: string; kind: ShowKind; title: string; starts_at: string; ends_at: string; taping_starts_at: string | null;
