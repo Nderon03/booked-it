@@ -75,7 +75,7 @@ export default function Admin() {
         <Card key={s.id} onPress={() => router.push(`/admin/show/${s.id}`)}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Label>{SHOW_KIND_LABEL[s.kind]}</Label>
-            <Label color={s.status === 'draft' ? c.lock : s.status === 'settled' ? c.good : c.primary}>{s.status}</Label>
+            <Label color={s.status === 'draft' ? c.gold : s.status === 'settled' ? c.good : c.primary}>{s.status}</Label>
           </Row>
           <H2>{s.title}</H2>
           <P muted>{when(s.starts_at)}</P>

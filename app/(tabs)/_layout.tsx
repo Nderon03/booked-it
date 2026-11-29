@@ -1,7 +1,11 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { Logo } from '@/components/Logo';
 import { c, font } from '@/theme/tokens';
+
+type Icon = React.ComponentProps<typeof Ionicons>['name'];
+const icon = (on: Icon, off: Icon) => ({ color, focused, size }: { color: string; focused: boolean; size: number }) => <Ionicons name={focused ? on : off} color={color} size={size - 2} />;
 
 export default function TabsLayout() {
   return (
@@ -9,18 +13,19 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: c.bg },
         headerTintColor: c.text,
-        headerTitleStyle: { fontFamily: font.display, fontSize: 22 },
+        headerTitleStyle: { fontFamily: font.displayHeavy, fontSize: 24, letterSpacing: 0.4 },
+        headerTitleAlign: 'left',
         headerShadowVisible: false,
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border },
-        tabBarActiveTintColor: c.primary,
+        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border, height: 62, paddingTop: 6 },
+        tabBarActiveTintColor: c.text,
         tabBarInactiveTintColor: c.faint,
-        tabBarLabelStyle: { fontFamily: font.bodySemi, fontSize: 11 },
+        tabBarLabelStyle: { fontFamily: font.bodySemi, fontSize: 11, marginBottom: 6 },
         sceneStyle: { backgroundColor: c.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Shows', headerTitle: 'BOOKED IT', tabBarIcon: ({ color, size }) => <Ionicons name="flash" color={color as string} size={size} /> }} />
-      <Tabs.Screen name="groups" options={{ title: 'Groups', tabBarIcon: ({ color, size }) => <Ionicons name="people" color={color as string} size={size} /> }} />
-      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: ({ color, size }) => <Ionicons name="person-circle" color={color as string} size={size} /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Shows', headerTitle: () => <Logo size={22} />, tabBarIcon: icon('flash', 'flash-outline') as never }} />
+      <Tabs.Screen name="groups" options={{ title: 'Groups', headerTitle: 'GROUPS', tabBarIcon: icon('people', 'people-outline') as never }} />
+      <Tabs.Screen name="me" options={{ title: 'Me', headerTitle: 'ME', tabBarIcon: icon('person-circle', 'person-circle-outline') as never }} />
     </Tabs>
   );
 }

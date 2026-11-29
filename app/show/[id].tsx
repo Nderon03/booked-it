@@ -1,30 +1,35 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { useAllPicks, useClearPick, useGroup, useLeagueScores, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useSubmitPick } from '@/lib/data';
+import { useAllPicks, useClearPick, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useSubmitPick } from '@/lib/data';
 import { rpc } from '@/lib/api';
-import { Button, Card, Chip, Disclaimer, Empty, ErrorText, H1, H2, Label, Loading, P, Row, Screen } from '@/components/ui';
+import { Button, Card, Chip, Disclaimer, Display, Empty, ErrorText, H2, Label, Loading, P, Pill, ProgressBar, Row, Screen, Strong } from '@/components/ui';
 import { Receipt } from '@/components/Receipt';
 import { countdown, when } from '@/lib/format';
-import { SHOW_KIND_LABEL, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
+import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
-import { c, font, radius, space } from '@/theme/tokens';
+import { brandColor, c, font, radius, space } from '@/theme/tokens';
 
-type League = 'global' | string;
+const STIP_LABEL: Record<string, string> = {
+  no_dq: 'No DQ', ladder: 'Ladder', cage: 'Steel cage', i_quit: 'I Quit', last_man_standing: 'Last Man Standing',
+  submission_match: 'Submission match', elimination: 'Elimination', rumble: 'Battle royal',
+};
 
 export default function ShowScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const show = useShow(id);
   const questions = useQuestions(id);
+  const matches = useMatches(id);
   const mine = useMyPicks(id);
   const reveals = useReveals();
   const reveal = useReveal();
   const groups = useMyGroups();
   const { profile, userId } = useAuth();
   const [now, setNow] = useState(Date.now());
-  const [league, setLeague] = useState<League>('global');
+  const [league, setLeague] = useState<string>('global');
+  const [showHelp, setShowHelp] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(t);
@@ -47,69 +52,115 @@ export default function ShowScreen() {
   const scores = useLeagueScores(settled ? league : undefined);
   const groupInfo = useGroup(league !== 'global' ? league : undefined);
 
+  // questions grouped under their match, in card order; show-wide questions last
+  const sections = useMemo(() => {
+    const qs = questions.data ?? [];
+    const out: { key: string; match?: MatchRow; questions: QuestionRow[] }[] = [];
+    for (const q of qs) {
+      const key = q.match_key ?? '__show__';
+      let sec = out.find((x) => x.key === key);
+      if (!sec) {
+        sec = { key, match: matches.data?.find((m) => m.key === q.match_key), questions: [] };
+        out.push(sec);
+      }
+      sec.questions.push(q);
+    }
+    return [...out.filter((x) => x.key !== '__show__'), ...out.filter((x) => x.key === '__show__')];
+  }, [questions.data, matches.data]);
+
   if (show.isLoading || questions.isLoading) return <Loading />;
-  if (!s) return <Screen><Empty title="Card not found" /></Screen>;
+  if (!s) return <Screen><Empty title="Card not found" icon="help-circle-outline" /></Screen>;
 
   const myPicks = new Map((mine.data ?? []).map((p) => [p.question_id, p]));
   const qs = questions.data ?? [];
-  const picked = qs.filter((q) => myPicks.has(q.id)).length;
+  const openQs = qs.filter((q) => q.status !== 'void');
+  const picked = openQs.filter((q) => myPicks.has(q.id)).length;
   const myLock = [...myPicks.values()].find((p) => p.is_lock);
   const taped = !!s.taping_starts_at && s.taping_starts_at < s.starts_at;
   const showScores = (scores.data ?? []).filter((r) => r.show_id === s.id);
   const myScore = showScores.find((r) => r.user_id === userId);
   const names = new Map((groupInfo.data?.members ?? []).map((m) => [m.user_id, m.profiles?.display_name ?? 'Someone']));
+  const color = brandColor(s.kind);
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: SHOW_KIND_LABEL[s.kind] }} />
-      <View style={{ gap: space(1.5) }}>
-        <Label color={s.kind === 'ple' ? c.lock : c.muted}>{when(s.starts_at)}</Label>
-        <H1>{s.title}</H1>
+      <Stack.Screen options={{ title: '' }} />
+
+      <View style={{ gap: space(3) }}>
+        <Label color={color}>{SHOW_KIND_LABEL[s.kind]} · {when(s.starts_at)}</Label>
+        <Display>{s.title}</Display>
+        <Row style={{ flexWrap: 'wrap' }}>
+          {!locked ? <Pill label={`${taped ? 'Closes' : 'Bell'} in ${countdown(s.locks_at, now)}`} icon="notifications-outline" color={c.primary} /> : null}
+          {taped && !locked ? <Pill label="Pre-taped" icon="videocam-outline" color={c.gold} /> : null}
+          {locked && !settled ? <Pill label="Picks locked" icon="lock-closed" color={c.muted} /> : null}
+          {settled ? <Pill label="Results confirmed" icon="checkmark-circle" color={c.good} /> : null}
+          {!locked ? <Pill label={myLock ? 'Lock placed' : 'Lock unused'} icon={myLock ? 'lock-closed' : 'lock-open-outline'} color={myLock ? c.gold : c.faint} /> : null}
+        </Row>
         {!locked ? (
-          <P style={{ color: c.primary }}>Picks lock in {countdown(s.locks_at, now)} · {picked}/{qs.length} picked {myLock ? '· Lock placed' : '· Lock not placed'}</P>
-        ) : settled ? (
-          <P muted>Results confirmed</P>
-        ) : (
-          <P muted>Picks locked. Results are confirmed after the show — when two sources agree.</P>
-        )}
-        {taped && !locked ? <P style={{ color: c.lock }}>This show is pre-taped, so picks close when taping starts ({when(s.locks_at)}), not when it airs.</P> : null}
+          <View style={{ gap: space(1.5) }}>
+            <ProgressBar value={openQs.length ? picked / openQs.length : 0} />
+            <Row style={{ justifyContent: 'space-between' }}>
+              <P muted style={{ fontSize: 13 }}>{picked} of {openQs.length} picked</P>
+              <Pressable onPress={() => setShowHelp((v) => !v)} accessibilityRole="button">
+                <Row gap={1}>
+                  <Ionicons name="help-circle-outline" size={15} color={c.muted} />
+                  <P muted style={{ fontSize: 13 }}>How points work</P>
+                </Row>
+              </Pressable>
+            </Row>
+          </View>
+        ) : null}
+        {taped && !locked ? <P muted style={{ fontSize: 13 }}>This show is taped ahead of time, so picks close when taping starts ({when(s.locks_at)}), not when it airs.</P> : null}
+        {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results are confirmed after the show, once two independent sources agree.</P> : null}
       </View>
 
-      {!locked ? <HowItWorks /> : null}
+      {showHelp ? <HowItWorks /> : null}
 
       {locked && (groups.data?.length ?? 0) > 0 ? (
         <Row style={{ flexWrap: 'wrap' }}>
-          {groups.data!.map((g) => <Chip key={g.id} label={g.name} active={league === g.id} onPress={() => setLeague(g.id)} />)}
-          <Chip label="Everyone" active={league === 'global'} onPress={() => setLeague('global')} />
+          {groups.data!.map((g) => <Chip key={g.id} label={g.name} icon="people" active={league === g.id} onPress={() => setLeague(g.id)} />)}
+          <Chip label="Everyone" icon="globe-outline" active={league === 'global'} onPress={() => setLeague('global')} />
         </Row>
       ) : null}
 
       {shielded ? (
-        <Card tone="primary" style={{ alignItems: 'center', paddingVertical: space(8) }}>
-          <Ionicons name="eye-off" size={36} color={c.primary} />
+        <Card style={{ alignItems: 'center', paddingVertical: space(8), gap: space(3) }}>
+          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="eye-off" size={26} color={c.primary} />
+          </View>
           <H2 style={{ textAlign: 'center' }}>Results are in</H2>
-          <P muted style={{ textAlign: 'center' }}>Spoiler Shield is on. Nothing is shown until you tap — watch the show first if you haven’t.</P>
-          <Button title="Reveal results" onPress={() => reveal.mutate(s.id)} loading={reveal.isPending} />
+          <P muted style={{ textAlign: 'center', maxWidth: 320 }}>Spoiler Shield is on — nothing is shown until you tap. Watch the show first if you haven’t.</P>
+          <Button title="Reveal results" icon="eye-outline" onPress={() => reveal.mutate(s.id)} loading={reveal.isPending} />
         </Card>
       ) : null}
 
       {settled && !shielded && myScore ? <MyResult score={myScore} rank={showScores.findIndex((r) => r.user_id === userId) + 1} of={showScores.length} questions={qs} showTitle={s.title} /> : null}
 
-      {qs.length === 0 ? <Empty title="Card coming soon" body="Questions appear as matches are confirmed." /> : null}
-      {qs.map((q) => (
-        <QuestionCard
-          key={q.id}
-          showId={s.id}
-          q={q}
-          pick={myPicks.get(q.id)}
-          myLockQuestion={myLock?.question_id}
-          locked={locked}
-          revealResults={settled && !shielded}
-          split={split.data?.filter((x) => x.question_id === q.id)}
-          groupPicks={league !== 'global' ? (allPicks.data ?? []).filter((p) => p.question_id === q.id && names.has(p.user_id)) : []}
-          names={names}
-          breakdown={myScore?.breakdown.find((b) => b.questionId === q.id)}
-        />
+      {qs.length === 0 ? <Empty icon="construct-outline" title="Card coming soon" body="Questions appear as matches are confirmed." /> : null}
+
+      {sections.map((sec) => (
+        <View key={sec.key} style={{ gap: space(2.5) }}>
+          {sec.match ? <MatchHeader match={sec.match} /> : <ShowPropsHeader />}
+          <Card style={{ gap: 0, padding: 0 }}>
+            {sec.questions.map((q, i) => (
+              <QuestionBlock
+                key={q.id}
+                first={i === 0}
+                showId={s.id}
+                q={q}
+                match={sec.match}
+                pick={myPicks.get(q.id)}
+                myLockQuestion={myLock?.question_id}
+                locked={locked}
+                revealResults={settled && !shielded}
+                split={split.data?.filter((x) => x.question_id === q.id)}
+                groupPicks={league !== 'global' ? (allPicks.data ?? []).filter((p) => p.question_id === q.id && names.has(p.user_id)) : []}
+                names={names}
+                breakdown={myScore?.breakdown.find((b) => b.questionId === q.id)}
+              />
+            ))}
+          </Card>
+        </View>
       ))}
       <Disclaimer />
     </Screen>
@@ -117,19 +168,76 @@ export default function ShowScreen() {
 }
 
 function HowItWorks() {
+  const rows: [string, string, string][] = [
+    ['hand-left-outline', 'Pick', 'Tap an answer. Nobody sees your picks until the bell.'],
+    ['trending-up-outline', 'Bold Call', 'The fewer of your group who get it right, the more it’s worth — up to ×2.5.'],
+    ['lock-closed-outline', 'Lock', 'One per card: ×2 if right. Wrong costs points — “safe” picks cost the most.'],
+  ];
   return (
-    <Card>
-      <P muted>
-        Tap an answer to pick. Picks are hidden from everyone until the bell. <P style={{ color: c.text }}>Bold Call:</P> the fewer of your group who get it right, the more it’s worth.{' '}
-        <P style={{ color: c.lock }}>Lock</P> one pick per card for double points — but a wrong Lock costs you, and “safe” picks cost the most.
-      </P>
+    <Card style={{ gap: space(3.5) }}>
+      {rows.map(([icon, title, body]) => (
+        <Row key={title} gap={3} style={{ alignItems: 'flex-start' }}>
+          <Ionicons name={icon as never} size={18} color={title === 'Lock' ? c.gold : c.primary} style={{ marginTop: 2 }} />
+          <View style={{ flex: 1 }}>
+            <Strong>{title}</Strong>
+            <P muted style={{ fontSize: 14 }}>{body}</P>
+          </View>
+        </Row>
+      ))}
     </Card>
   );
 }
 
-function QuestionCard({ showId, q, pick, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown }: {
+/** Fight-card header: "A  vs  B" with title / stipulation tags. */
+function MatchHeader({ match }: { match: MatchRow }) {
+  const rumble = match.stipulation === 'rumble';
+  return (
+    <View style={{ gap: space(1.5), paddingHorizontal: space(1) }}>
+      <Row style={{ flexWrap: 'wrap' }} gap={1.5}>
+        {match.is_title_match ? <Pill label={match.title_name ?? 'Title match'} icon="trophy" color={c.gold} /> : null}
+        {STIP_LABEL[match.stipulation] ? <Pill label={STIP_LABEL[match.stipulation]} color={c.muted} /> : null}
+        {match.is_kickoff ? <Pill label="Kickoff" color={c.muted} /> : null}
+      </Row>
+      {rumble ? (
+        <Text style={headerStyle}>{match.name ?? 'Royal Rumble'}<Text style={{ color: c.faint, fontSize: 15 }}>  ·  {match.sides.length} announced</Text></Text>
+      ) : (
+        <Text style={headerStyle}>
+          {match.sides.map((sd, i) => (
+            <Text key={i}>
+              {i > 0 ? <Text style={{ color: c.primary, fontSize: 16 }}>  VS  </Text> : null}
+              {sd.label}
+            </Text>
+          ))}
+        </Text>
+      )}
+    </View>
+  );
+}
+const headerStyle = { fontFamily: font.displayHeavy, fontSize: 22, lineHeight: 26, color: c.text, textTransform: 'uppercase' as const };
+
+function ShowPropsHeader() {
+  return (
+    <View style={{ gap: space(1.5), paddingHorizontal: space(1) }}>
+      <Pill label="Show props" icon="sparkles-outline" color={c.futures} />
+      <Text style={headerStyle}>Around the show</Text>
+    </View>
+  );
+}
+
+/** "Alpha vs Bravo: who wins?" → "Who wins?" under its match header. */
+function shortPrompt(q: QuestionRow, match?: MatchRow): string {
+  if (!match) return q.prompt;
+  const prefixes = [match.name, match.sides.map((sd) => sd.label).join(' vs ')].filter(Boolean).map((p) => `${p}: `);
+  const hit = prefixes.find((p) => q.prompt.startsWith(p));
+  const t = hit ? q.prompt.slice(hit.length) : q.prompt;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function QuestionBlock({ showId, q, match, first, pick, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown }: {
   showId: string;
   q: QuestionRow;
+  match?: MatchRow;
+  first: boolean;
   pick?: PickRow;
   myLockQuestion?: string;
   locked: boolean;
@@ -144,6 +252,8 @@ function QuestionCard({ showId, q, pick, myLockQuestion, locked, revealResults, 
   const total = (split ?? []).reduce((a, b) => a + Number(b.picks), 0);
   const isLock = !!pick?.is_lock;
   const voided = revealResults && q.status === 'void';
+  const pickedOption = q.options.find((o) => o.id === pick?.option_id);
+  const penalty = Math.max(5, pickedOption?.lock_penalty ?? 5);
 
   function choose(o: OptionRow) {
     if (locked) return;
@@ -151,87 +261,154 @@ function QuestionCard({ showId, q, pick, myLockQuestion, locked, revealResults, 
     else submit.mutate({ questionId: q.id, optionId: o.id, isLock });
   }
 
-  const pickedOption = q.options.find((o) => o.id === pick?.option_id);
+  const optionState = (o: OptionRow) => {
+    const count = Number(split?.find((x) => x.option_id === o.id)?.picks ?? 0);
+    return {
+      chosen: pick?.option_id === o.id,
+      right: revealResults && q.correct_option_ids.includes(o.id),
+      pct: total ? Math.round((count / total) * 100) : 0,
+      who: groupPicks.filter((p) => p.option_id === o.id).map((p) => names.get(p.user_id)).filter(Boolean) as string[],
+    };
+  };
+
+  // two-way winner question → versus tiles; "No winner" stays as a small row
+  const sideOptions = q.kind === 'winner' && match && match.sides.length === 2 ? q.options.filter((o) => match.sides.some((sd) => sd.label === o.label)) : [];
+  const versus = sideOptions.length === 2;
+  const rest = versus ? q.options.filter((o) => !sideOptions.includes(o)) : q.options;
+  // long lists of names (Rumble entrants) sit in a two-column grid
+  const grid = !versus && rest.filter((o) => !o.is_catch_all).length >= 5 && rest.every((o) => o.is_catch_all || o.label.length <= 20);
+
   return (
-    <Card tone={isLock ? 'lock' : undefined} style={voided ? { opacity: 0.6 } : undefined}>
-      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <P style={{ fontFamily: font.bodySemi, flex: 1 }}>{q.prompt}</P>
-        {isLock ? <Label color={c.lock}>Lock</Label> : null}
+    <View style={{ padding: space(4), gap: space(3), borderTopWidth: first ? 0 : 1, borderTopColor: c.border, opacity: voided ? 0.55 : 1 }}>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={3}>
+        <View style={{ flex: 1 }}>
+          <Strong style={{ fontSize: 15.5 }}>{shortPrompt(q, match)}</Strong>
+          {grid && !locked ? <P faint style={{ fontSize: 12.5 }}>+{q.options.find((o) => !o.is_catch_all)?.points} each · surprise +{q.options.find((o) => o.is_catch_all)?.points ?? 0}</P> : null}
+        </View>
+        {isLock ? <Pill label="Lock" icon="lock-closed" color={c.gold} solid /> : null}
         {revealResults && breakdown ? <Points value={breakdown.points} /> : null}
       </Row>
-      {voided ? <P muted>Void — {q.void_reason ?? 'did not happen'}. No points either way{isLock ? '; your Lock is refunded' : ''}.</P> : null}
-      <View style={{ gap: space(2) }}>
-        {q.options.map((o) => {
-          const chosen = pick?.option_id === o.id;
-          const right = revealResults && q.correct_option_ids.includes(o.id);
-          const count = Number(split?.find((x) => x.option_id === o.id)?.picks ?? 0);
-          const pct = total ? Math.round((count / total) * 100) : 0;
-          const who = groupPicks.filter((p) => p.option_id === o.id).map((p) => names.get(p.user_id)).filter(Boolean);
-          return (
-            <Pressable
-              key={o.id}
-              accessibilityRole="button"
-              accessibilityState={{ selected: chosen, disabled: locked }}
-              onPress={() => choose(o)}
-              style={{ borderRadius: radius.md, borderWidth: 1, borderColor: right ? c.good : chosen ? c.primary : c.border, backgroundColor: chosen ? c.primarySoft : c.surfaceAlt, overflow: 'hidden' }}
-            >
-              {locked && total ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, backgroundColor: right ? c.goodSoft : 'rgba(255,255,255,0.05)' }} /> : null}
-              <Row style={{ padding: space(3), justifyContent: 'space-between' }}>
-                <Row gap={2} style={{ flex: 1 }}>
-                  {right ? <Ionicons name="checkmark-circle" color={c.good} size={18} /> : chosen ? <Ionicons name="radio-button-on" color={c.primary} size={18} /> : <Ionicons name="radio-button-off" color={c.faint} size={18} />}
-                  <View style={{ flex: 1 }}>
-                    <P>{o.label}</P>
-                    {who.length ? <P muted style={{ fontSize: 12 }} numberOfLines={2}>{who.join(', ')}</P> : null}
-                  </View>
-                </Row>
-                <P muted style={{ fontSize: 13 }}>{locked && total ? `${pct}%` : `+${o.points}`}</P>
-              </Row>
-            </Pressable>
-          );
-        })}
-      </View>
-      {!locked && pick && q.lockable ? (
-        <Row style={{ justifyContent: 'space-between' }}>
-          <P muted style={{ fontSize: 12, flex: 1 }}>
-            {isLock
-              ? `Locked: ×2 if right, −${Math.max(5, pickedOption?.lock_penalty ?? 5)} if wrong.`
-              : myLockQuestion
-                ? 'Move your Lock here?'
-                : `Lock it: ×2 if right, −${Math.max(5, pickedOption?.lock_penalty ?? 5)} if wrong.`}
-          </P>
-          <Button small variant={isLock ? 'secondary' : 'ghost'} title={isLock ? 'Unlock' : 'Lock it'} onPress={() => submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock })} />
+      {voided ? <P muted style={{ fontSize: 13 }}>Void — {q.void_reason ?? 'did not happen'}. No points either way{isLock ? '; your Lock is refunded' : ''}.</P> : null}
+
+      {versus ? (
+        <Row gap={2} style={{ alignItems: 'stretch' }}>
+          {sideOptions.map((o, i) => (
+            <React.Fragment key={o.id}>
+              {i === 1 ? <View style={{ justifyContent: 'center' }}><Text style={{ fontFamily: font.displayHeavy, color: c.faint, fontSize: 14 }}>VS</Text></View> : null}
+              <VersusTile o={o} {...optionState(o)} locked={locked} showSplit={locked && total > 0} onPress={() => choose(o)} />
+            </React.Fragment>
+          ))}
         </Row>
       ) : null}
-      {revealResults && breakdown && breakdown.correct && breakdown.share <= 0.25 ? <P style={{ color: c.lock, fontSize: 13 }}>Bold Call — only {Math.round(breakdown.share * 100)}% picked this.</P> : null}
-      {q.admin_confirm_only && !locked ? <P muted style={{ fontSize: 12 }}>Confirmed by hand after the show.</P> : null}
+
+      {rest.length && grid ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
+          {rest.map((o) => (
+            <View key={o.id} style={{ flexBasis: o.is_catch_all ? '100%' : '48%', flexGrow: 1 }}>
+              <OptionRowView o={o} {...optionState(o)} locked={locked} showSplit={locked && total > 0} compact hidePoints onPress={() => choose(o)} />
+            </View>
+          ))}
+        </View>
+      ) : rest.length ? (
+        <View style={{ gap: space(2) }}>
+          {rest.map((o) => <OptionRowView key={o.id} o={o} {...optionState(o)} locked={locked} showSplit={locked && total > 0} compact={versus} muted={versus} onPress={() => choose(o)} />)}
+        </View>
+      ) : null}
+
+      {!locked && pick && q.lockable ? (
+        <Row style={{ justifyContent: 'space-between' }} gap={3}>
+          <P muted style={{ fontSize: 12.5, flex: 1 }}>
+            {isLock ? `Locked in: ×2 if right, −${penalty} if wrong.` : myLockQuestion ? `Move your Lock here? ×2 if right, −${penalty} if wrong.` : `Lock it: ×2 if right, −${penalty} if wrong.`}
+          </P>
+          <Button small variant={isLock ? 'secondary' : 'gold'} icon={isLock ? 'lock-open-outline' : 'lock-closed'} title={isLock ? 'Unlock' : 'Lock it'} onPress={() => submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock })} />
+        </Row>
+      ) : null}
+      {revealResults && breakdown?.correct && breakdown.share <= 0.25 ? (
+        <Row gap={1.5}>
+          <Ionicons name="flame" size={14} color={c.gold} />
+          <P style={{ color: c.gold, fontSize: 13 }}>Bold Call — only {Math.round(breakdown.share * 100)}% picked this.</P>
+        </Row>
+      ) : null}
+      {q.admin_confirm_only && !locked ? <P faint style={{ fontSize: 12 }}>Confirmed by hand after the show.</P> : null}
       <ErrorText error={submit.error ?? clear.error} />
-    </Card>
+    </View>
+  );
+}
+
+interface OptState { chosen: boolean; right: boolean; pct: number; who: string[] }
+
+function VersusTile({ o, chosen, right, pct, who, locked, showSplit, onPress }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; onPress: () => void }) {
+  const border = right ? c.good : chosen ? c.primary : c.border;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: chosen, disabled: locked }}
+      onPress={onPress}
+      style={({ pressed }) => [{ flex: 1, minHeight: 92, borderRadius: radius.md, borderWidth: chosen || right ? 2 : 1, borderColor: border, backgroundColor: chosen && !locked ? c.primarySoft : c.surfaceAlt, padding: space(3), justifyContent: 'space-between', overflow: 'hidden' }, pressed && !locked && { opacity: 0.85 }]}
+    >
+      {showSplit ? <View style={{ position: 'absolute', left: 0, bottom: 0, right: 0, height: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
+      <Row style={{ justifyContent: 'space-between' }}>
+        {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="radio-button-on" size={18} color={c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
+        <P muted style={{ fontSize: 12.5 }}>{showSplit ? `${pct}%` : `+${o.points}`}</P>
+      </Row>
+      <View>
+        <Text numberOfLines={2} style={{ fontFamily: font.display, fontSize: 19, lineHeight: 21, color: c.text, textTransform: 'uppercase' }}>{o.label}</Text>
+        {who.length ? <P muted numberOfLines={1} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+function OptionRowView({ o, chosen, right, pct, who, locked, showSplit, compact, muted, hidePoints, onPress }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; compact?: boolean; muted?: boolean; hidePoints?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: chosen, disabled: locked }}
+      onPress={onPress}
+      style={({ pressed }) => [{ borderRadius: radius.md, borderWidth: chosen || right ? 2 : 1, borderColor: right ? c.good : chosen ? c.primary : c.border, backgroundColor: chosen && !locked ? c.primarySoft : c.surfaceAlt, overflow: 'hidden' }, pressed && !locked && { opacity: 0.85 }]}
+    >
+      {showSplit ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
+      <Row style={{ paddingHorizontal: space(3), paddingVertical: compact ? space(2.25) : space(3), justifyContent: 'space-between' }}>
+        <Row gap={2.5} style={{ flex: 1 }}>
+          {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="radio-button-on" size={18} color={c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
+          <View style={{ flex: 1 }}>
+            <P numberOfLines={compact ? 1 : undefined} style={compact ? { fontSize: 14, color: muted ? c.muted : c.text } : undefined}>{o.label}</P>
+            {who.length ? <P muted numberOfLines={2} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}
+          </View>
+        </Row>
+        {showSplit ? <P muted style={{ fontSize: 12.5 }}>{pct}%</P> : hidePoints && !o.is_catch_all ? null : <P muted style={{ fontSize: 12.5 }}>+{o.points}</P>}
+      </Row>
+    </Pressable>
   );
 }
 
 function Points({ value }: { value: number }) {
   const color = value > 0 ? c.good : value < 0 ? c.bad : c.muted;
-  return <P style={{ color, fontFamily: font.bodySemi }}>{value > 0 ? `+${value}` : value}</P>;
+  return <Text style={{ fontFamily: font.displayHeavy, fontSize: 20, color }}>{value > 0 ? `+${value}` : value}</Text>;
 }
 
 function MyResult({ score, rank, of, questions, showTitle }: { score: ScoreRow; rank: number; of: number; questions: QuestionRow[]; showTitle: string }) {
   const best = useMemo(() => [...score.breakdown].filter((b) => b.correct).sort((a, b) => a.share - b.share)[0], [score]);
   const q = best && questions.find((x) => x.id === best.questionId);
   const o = q?.options.find((x) => x.id === best.optionId);
+  const medal = rank === 1 ? c.gold : rank === 2 ? c.silver : rank === 3 ? c.bronze : c.muted;
   return (
     <View style={{ gap: space(3) }}>
-      <Card tone="primary">
-        <Row style={{ justifyContent: 'space-between' }}>
+      <Card style={{ gap: space(3) }}>
+        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <View>
-            <Label>Your score</Label>
-            <H1 style={{ color: c.primary }}>{score.points} pts</H1>
+            <Label>Your night</Label>
+            <Display style={{ color: c.text }}>{score.points}<Text style={{ fontSize: 20, color: c.muted }}> pts</Text></Display>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Label>Rank</Label>
-            <H1>#{rank}<P muted> / {of}</P></H1>
+            <Display style={{ color: medal }}>#{rank}<Text style={{ fontSize: 20, color: c.muted }}> of {of}</Text></Display>
           </View>
         </Row>
-        <P muted>{score.correct} correct · {score.bold_correct} bold calls</P>
+        <Row gap={4}>
+          <Row gap={1.5}><Ionicons name="checkmark-circle" size={15} color={c.good} /><P muted style={{ fontSize: 13 }}>{score.correct} correct</P></Row>
+          <Row gap={1.5}><Ionicons name="flame" size={15} color={c.gold} /><P muted style={{ fontSize: 13 }}>{score.bold_correct} bold calls</P></Row>
+        </Row>
       </Card>
       {q && o ? <Receipt showTitle={showTitle} prompt={q.prompt} answer={o.label} share={best!.share} points={best!.points} /> : null}
     </View>

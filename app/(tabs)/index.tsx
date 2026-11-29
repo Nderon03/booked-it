@@ -1,64 +1,117 @@
-import React from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
-import { useShows, useReveals } from '@/lib/data';
-import { Card, Disclaimer, Empty, H2, Label, Loading, P, Row } from '@/components/ui';
+import { Ionicons } from '@expo/vector-icons';
+import { useMyPicks, useQuestions, useReveals, useShows } from '@/lib/data';
+import { Button, Card, Disclaimer, Display, Empty, Label, Loading, P, Pill, ProgressBar, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
-import { c, space } from '@/theme/tokens';
+import { brandColor, c, space } from '@/theme/tokens';
 
 export default function Shows() {
   const shows = useShows();
   const reveals = useReveals();
   const { profile } = useAuth();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   if (shows.isLoading) return <Loading />;
-  const now = Date.now();
+
   const all = shows.data ?? [];
   const open = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) > now);
   const live = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) <= now);
   const done = all.filter((s) => s.status === 'settled').reverse().slice(0, 12);
+  const [next, ...later] = open;
 
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ padding: space(4), gap: space(4), paddingBottom: space(12), maxWidth: 640, width: '100%', alignSelf: 'center' }} refreshControl={<RefreshControl refreshing={shows.isRefetching} onRefresh={() => { shows.refetch(); }} tintColor={c.primary} />}>
-      {open.length === 0 && live.length === 0 && done.length === 0 ? (
-        <Empty title="No cards yet" body="The next Raw, SmackDown or PLE card will appear here as soon as matches are announced." />
+    <Screen refreshControl={<RefreshControl refreshing={shows.isRefetching} onRefresh={() => { shows.refetch(); }} tintColor={c.primary} />}>
+      {!next && !live.length && !done.length ? (
+        <Empty icon="tv-outline" title="No cards yet" body="The next Raw, SmackDown or PLE card shows up here as soon as matches are announced." />
       ) : null}
-      {open.length ? <Section title="Open for picks">{open.map((s) => <ShowCard key={s.id} show={s} badge={`Locks in ${countdown(s.locks_at, now)}`} tone="primary" />)}</Section> : null}
-      {live.length ? <Section title="Locked — waiting for results">{live.map((s) => <ShowCard key={s.id} show={s} badge="See how everyone picked" />)}</Section> : null}
+
+      {next ? <NextUp show={next} now={now} /> : null}
+
+      {later.length ? (
+        <View style={{ gap: space(3) }}>
+          <SectionHeader title="Also open" />
+          {later.map((s) => <ShowRow key={s.id} show={s} right={<Pill label={countdown(s.locks_at, now)} icon="time-outline" color={c.primary} />} />)}
+        </View>
+      ) : null}
+
+      {live.length ? (
+        <View style={{ gap: space(3) }}>
+          <SectionHeader title="Picks locked" />
+          {live.map((s) => <ShowRow key={s.id} show={s} subtitle="See how your group picked" right={<Pill label="Locked" icon="lock-closed" color={c.muted} />} />)}
+        </View>
+      ) : null}
+
       {done.length ? (
-        <Section title="Results">
+        <View style={{ gap: space(3) }}>
+          <SectionHeader title="Results" />
           {done.map((s) => {
-            const hidden = profile?.spoiler_free && !reveals.data?.has(s.id);
-            return <ShowCard key={s.id} show={s} badge={hidden ? 'Results hidden — tap to reveal' : 'Results in'} />;
+            const hidden = profile?.spoiler_free !== false && !reveals.data?.has(s.id);
+            return <ShowRow key={s.id} show={s} subtitle={hidden ? 'Spoiler Shield on — tap to reveal' : 'Results in'} right={<Ionicons name={hidden ? 'eye-off-outline' : 'checkmark-circle'} size={20} color={hidden ? c.muted : c.good} />} />;
           })}
-        </Section>
+        </View>
       ) : null}
       <Disclaimer />
-    </ScrollView>
+    </Screen>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: space(3) }}>
-      <H2>{title}</H2>
-      {children}
-    </View>
-  );
-}
-
-function ShowCard({ show, badge, tone }: { show: Show; badge: string; tone?: 'primary' }) {
+/** The hero: the next card to fill in, with a countdown and your progress. */
+function NextUp({ show, now }: { show: Show; now: number }) {
+  const questions = useQuestions(show.id);
+  const picks = useMyPicks(show.id);
+  const total = questions.data?.filter((q) => q.status === 'open').length ?? 0;
+  const done = picks.data?.length ?? 0;
+  const locked = picks.data?.some((p) => p.is_lock);
   const taped = !!show.taping_starts_at && show.taping_starts_at < show.starts_at;
+  const color = brandColor(show.kind);
   return (
-    <Card tone={tone} onPress={() => router.push(`/show/${show.id}`)}>
+    <Card stripe={color} onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5) }}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <Label color={show.kind === 'ple' ? c.lock : c.muted}>{SHOW_KIND_LABEL[show.kind]}</Label>
-        {taped ? <Label color={c.lock}>Taped — closes early</Label> : null}
+        <Label color={color}>Next up · {SHOW_KIND_LABEL[show.kind]}</Label>
+        {taped ? <Pill label="Taped" icon="videocam-outline" color={c.gold} /> : null}
       </Row>
-      <H2>{show.title}</H2>
-      <P muted>{when(show.starts_at)}</P>
-      <P style={{ color: tone ? c.primary : c.text }}>{badge}</P>
+      <View style={{ gap: space(1.5) }}>
+        <Display numberOfLines={2}>{show.title}</Display>
+        <P muted>{when(show.starts_at)}</P>
+      </View>
+      <Row gap={3}>
+        <View style={{ flex: 1, gap: space(2) }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Strong style={{ fontSize: 13 }}>{done}/{total || '–'} picked</Strong>
+            <Row gap={1}>
+              <Ionicons name={locked ? 'lock-closed' : 'lock-open-outline'} size={13} color={locked ? c.gold : c.faint} />
+              <P style={{ fontSize: 13, color: locked ? c.gold : c.faint }}>{locked ? 'Lock placed' : 'No Lock yet'}</P>
+            </Row>
+          </Row>
+          <ProgressBar value={total ? done / total : 0} />
+        </View>
+      </Row>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Pill label={`${taped ? 'Closes' : 'Bell'} in ${countdown(show.locks_at, now)}`} icon="notifications-outline" color={c.primary} />
+        <Button small title={done === 0 ? 'Make picks' : done < total ? 'Continue' : 'Review'} icon="arrow-forward" onPress={() => router.push(`/show/${show.id}`)} />
+      </Row>
+    </Card>
+  );
+}
+
+function ShowRow({ show, subtitle, right }: { show: Show; subtitle?: string; right?: React.ReactNode }) {
+  return (
+    <Card stripe={brandColor(show.kind)} onPress={() => router.push(`/show/${show.id}`)} style={{ paddingVertical: space(3.5) }}>
+      <Row style={{ justifyContent: 'space-between' }} gap={3}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Label color={brandColor(show.kind)}>{SHOW_KIND_LABEL[show.kind]}</Label>
+          <Strong style={{ fontSize: 16 }}>{show.title}</Strong>
+          <P muted style={{ fontSize: 13 }}>{subtitle ?? when(show.starts_at)}</P>
+        </View>
+        {right}
+      </Row>
     </Card>
   );
 }

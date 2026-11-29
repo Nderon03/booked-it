@@ -34,7 +34,7 @@ export default function Storyline() {
       <P muted>After changing a briefcase holder, open each upcoming card and tap “Sync questions”. Cards that already locked are never changed.</P>
       {(rows.data ?? []).map((r) => (
         <Card key={r.id} style={!r.active ? { opacity: 0.5 } : undefined}>
-          <Label color={r.kind === 'mitb' ? c.lock : c.muted}>{r.kind === 'mitb' ? 'Money in the Bank' : 'Champion'} · {r.title}</Label>
+          <Label color={r.kind === 'mitb' ? c.gold : c.muted}>{r.kind === 'mitb' ? 'Money in the Bank' : 'Champion'} · {r.title}</Label>
           <H2>{r.holder}</H2>
           <Button small variant="secondary" title={r.active ? (r.kind === 'mitb' ? 'Cashed in / lost it' : 'No longer champion') : 'Make active again'} onPress={() => toggle(r.id, !r.active)} />
         </Card>

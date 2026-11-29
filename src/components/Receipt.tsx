@@ -1,11 +1,12 @@
 import React, { useRef } from 'react';
-import { Platform, Share, View } from 'react-native';
+import { Platform, Share, Text, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { Button, H1, Label, P } from './ui';
+import { Button, Row } from './ui';
+import { BeltMark } from './Logo';
 import { c, font, radius, space } from '@/theme/tokens';
 
-/** The brag card: your boldest correct call, ready for WhatsApp / Instagram. */
+/** The brag card: your boldest correct call, sized for a WhatsApp / Instagram share. */
 export function Receipt({ showTitle, prompt, answer, share, points }: { showTitle: string; prompt: string; answer: string; share: number; points: number }) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ref = useRef<any>(null);
@@ -33,14 +34,26 @@ export function Receipt({ showTitle, prompt, answer, share, points }: { showTitl
 
   return (
     <View style={{ gap: space(2) }}>
-      <View ref={ref} collapsable={false} style={{ backgroundColor: c.primary, borderRadius: radius.lg, padding: space(5), gap: space(2) }}>
-        <Label color="rgba(255,255,255,0.85)">Receipt · {showTitle}</Label>
-        <H1 style={{ color: '#fff', fontSize: 44 }}>BOOKED IT</H1>
-        <P style={{ color: '#fff' }}>{prompt}</P>
-        <P style={{ color: '#fff', fontFamily: font.bodySemi, fontSize: 20 }}>{answer}</P>
-        <P style={{ color: '#fff' }}>Only {pct}% called it · +{points} pts</P>
+      <View ref={ref} collapsable={false} style={{ backgroundColor: c.primary, borderRadius: radius.xl, padding: space(5), gap: space(4), overflow: 'hidden' }}>
+        {/* ring ropes across the top */}
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 18, gap: 5, opacity: 0.18 }}>
+          {[0, 1, 2].map((i) => <View key={i} style={{ height: 3, backgroundColor: '#fff' }} />)}
+        </View>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <BeltMark size={26} strap={c.bg} />
+          <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 1.2, color: 'rgba(255,255,255,0.85)', textTransform: 'uppercase' }}>{showTitle}</Text>
+        </Row>
+        <View style={{ gap: space(1) }}>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 46, lineHeight: 46, color: '#fff' }}>CALLED IT.</Text>
+          <Text style={{ fontFamily: font.body, fontSize: 14, color: 'rgba(255,255,255,0.88)' }}>{prompt}</Text>
+        </View>
+        <View style={{ backgroundColor: 'rgba(16,17,22,0.22)', borderRadius: radius.md, padding: space(3.5), gap: 2 }}>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 26, color: '#fff', textTransform: 'uppercase' }}>{answer}</Text>
+          <Text style={{ fontFamily: font.bodySemi, fontSize: 14, color: c.gold }}>Only {pct}% saw it coming · +{points} pts</Text>
+        </View>
+        <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, color: '#fff', letterSpacing: 0.6 }}>BOOKED <Text style={{ color: c.bg }}>IT</Text></Text>
       </View>
-      <Button title="Share receipt" variant="secondary" onPress={send} />
+      <Button title="Share receipt" icon="share-outline" variant="secondary" onPress={send} />
     </View>
   );
 }

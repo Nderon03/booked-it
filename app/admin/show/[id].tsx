@@ -54,7 +54,7 @@ export default function AdminShow() {
     <Screen>
       <Stack.Screen options={{ title: SHOW_KIND_LABEL[s.kind] }} />
       <View style={{ gap: space(1) }}>
-        <Label color={s.status === 'draft' ? c.lock : c.primary}>{s.status}{locked ? ' · locked' : ''}</Label>
+        <Label color={s.status === 'draft' ? c.gold : c.primary}>{s.status}{locked ? ' · locked' : ''}</Label>
         <H1>{s.title}</H1>
         <P muted>Locks {when(s.locks_at)}{s.taping_starts_at ? ' (taping)' : ''}</P>
       </View>
@@ -262,7 +262,7 @@ function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) 
       </Row>
       {result ? (
         <>
-          <P style={{ color: result.complete ? c.good : c.lock }}>{result.published ? `Published — ${result.players} players scored.` : result.complete ? 'Ready to publish.' : result.blocked}</P>
+          <P style={{ color: result.complete ? c.good : c.gold }}>{result.published ? `Published — ${result.players} players scored.` : result.complete ? 'Ready to publish.' : result.blocked}</P>
           {result.outcomes.map((o) => {
             const qq = questions.find((x) => x.id === o.id);
             if (!qq) return null;
@@ -270,7 +270,7 @@ function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) 
             return (
               <View key={o.id} style={{ gap: space(2), borderTopWidth: 1, borderTopColor: c.border, paddingTop: space(3) }}>
                 <P style={{ fontFamily: font.bodySemi }}>{qq.prompt}</P>
-                <Label color={o.state === 'settled' ? c.good : o.state === 'void' ? c.muted : o.state === 'manual' ? c.bad : c.lock}>
+                <Label color={o.state === 'settled' ? c.good : o.state === 'void' ? c.muted : o.state === 'manual' ? c.bad : c.gold}>
                   {o.state === 'settled' ? `✓ ${label(qq, o.correctOptionIds)}` : o.state === 'void' ? `Void — ${o.reason ?? ''}` : o.state === 'manual' ? `Needs you — ${o.reason}` : `Waiting — ${o.reason}`}
                 </Label>
                 {rs.map((r) => <P key={r.id} muted style={{ fontSize: 12 }}>{r.source}: {label(qq, r.answer)}{r.evidence ? ` — “${r.evidence}”` : ''}</P>)}
