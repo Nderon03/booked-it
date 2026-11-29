@@ -30,6 +30,8 @@ export interface MatchDef {
   titleName?: string | null;
   /** true when the title can change hands (the champion is one of the sides) */
   isTitleMatch?: boolean;
+  /** which side holds the title going in — lets "A def. B" settle "does the title change hands?" */
+  championSide?: number | null;
   isKickoff?: boolean;
   /** "Men's Royal Rumble" etc. — used in prompts */
   name?: string | null;

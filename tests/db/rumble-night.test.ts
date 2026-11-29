@@ -149,7 +149,7 @@ test('a full Royal Rumble night', async () => {
       Kai Rowe was the first eliminated. Ace Hartley lasted the longest.
       Jet Rowe had the most eliminations. Brick Malone entered at #1. Kai Rowe was entrant #30.`,
     'source:site-b': `World Title: Leo Brand defeated Max Brand by pinfall to become the new champion.
-      Men's Royal Rumble: Jet Rowe wins, eliminating Ace Hartley last.
+      Men's Royal Rumble: Jet Rowe wins the Men's Royal Rumble, eliminating Ace Hartley last.
       Kai Rowe was eliminated first. Ace Hartley lasted the longest of anyone.
       Most eliminations: Jet Rowe. Brick Malone was the #1 entrant. Kai Rowe entered at number 30.`,
   };

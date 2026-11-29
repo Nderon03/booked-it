@@ -9,7 +9,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { settleShow } from '../_shared/game/settle.ts';
 import { settleInputFromRows, settlementPayload } from '../_shared/game/fromRows.ts';
-import { parseResults } from '../_shared/game/parser.ts';
+import { htmlToText, parseResults } from '../_shared/game/parser.ts';
 import type { KnownAnswer } from '../_shared/game/derive.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
@@ -73,7 +73,7 @@ async function load(db: SupabaseClient, showId: string) {
 async function collect(db: SupabaseClient, showId: string) {
   const { show, questions, options, matches, reports } = await load(db, showId);
   const pq = questions.map((q) => ({ id: q.id, kind: q.kind, matchKey: q.match_key, options: options.filter((o) => o.question_id === q.id).map((o) => ({ id: o.id, key: o.key, label: o.label, isCatchAll: o.is_catch_all })) }));
-  const pm = matches.map((m) => ({ key: m.key, sides: m.sides, name: m.name, stipulation: m.stipulation }));
+  const pm = matches.map((m) => ({ key: m.key, sides: m.sides, name: m.name, stipulation: m.stipulation, championSide: m.champion_side }));
   const out: { source: string; answers: number; error?: string }[] = [];
   for (const pageUrl of show.result_source_urls ?? []) {
     const source = `source:${new URL(pageUrl).hostname}`;
@@ -81,7 +81,7 @@ async function collect(db: SupabaseClient, showId: string) {
       const res = await fetch(pageUrl, { headers: { 'User-Agent': 'BookedItResultsBot/0.1' } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = htmlToText(await res.text());
-      const parsed = parseResults(text, pq, pm);
+      const parsed = parseResults(text, pq, pm, { showDate: show.starts_at });
       const rows = parsed
         .filter((p) => {
           // skip if this source already said exactly this
@@ -147,16 +147,4 @@ async function notify(db: SupabaseClient, userIds: string[], title: string, show
   for (let i = 0; i < messages.length; i += 100) {
     await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(messages.slice(i, i + 100)) }).catch(() => {});
   }
-}
-
-function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<\/(p|div|li|h\d|tr|br)>|<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&#39;|&rsquo;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/[ \t]+/g, ' ');
 }

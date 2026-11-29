@@ -68,7 +68,7 @@ export default function AdminShow() {
             <View style={{ flex: 1 }}>
               <P style={{ fontFamily: font.bodySemi }}>{m.name ?? m.sides.map((x) => x.label).join(' vs ')}</P>
               <P muted style={{ fontSize: 12 }}>
-                key {m.key} · {m.stipulation}{m.is_title_match ? ` · ${m.title_name ?? 'title'}` : ''}{m.is_kickoff ? ' · kickoff' : ''}
+                key {m.key} · {m.stipulation}{m.is_title_match ? ` · ${m.title_name ?? 'title'}${m.champion_side != null ? ` (champ: ${m.sides[m.champion_side]?.label})` : ''}` : ''}{m.is_kickoff ? ' · kickoff' : ''}
                 {m.stipulation === 'rumble' || s.kind === 'futures' ? ` · ${m.sides.length} names` : ''}
               </P>
             </View>
@@ -140,6 +140,7 @@ function AddMatch({ show, count, existingKeys, onAdded }: { show: Show; count: n
   const [sides, setSides] = useState('');
   const [titleMatch, setTitleMatch] = useState(false);
   const [titleName, setTitleName] = useState('');
+  const [champ, setChamp] = useState<number | null>(null);
   const [kickoff, setKickoff] = useState(false);
   const [mirrorShow, setMirrorShow] = useState<string | null>(null);
   const [mirrorKey, setMirrorKey] = useState('');
@@ -152,15 +153,16 @@ function AddMatch({ show, count, existingKeys, onAdded }: { show: Show; count: n
     const parsed = list ? parseEntrants(sides) : parseSides(sides);
     if (!futures && stip !== 'rumble' && parsed.length < 2) return setError(new Error('Enter at least two sides, e.g. "Alpha vs Bravo" or "Alpha & Bravo vs Charlie & Delta"'));
     if (list && parsed.length < 2) return setError(new Error('Enter at least two names, one per line'));
+    if (!futures && titleMatch && stip !== 'rumble' && champ === null) return setError(new Error('Tap which side is the champion (needed to read “A def. B” results correctly)'));
     let key = slug(name || parsed.map((p) => p.label).join(' vs ')).slice(0, 40) || `m${count + 1}`;
     while (existingKeys.includes(key)) key = `${key}-2`;
     try {
       await q(supabase.from('matches').insert({
         show_id: show.id, key, sort: count, stipulation: futures ? 'standard' : stip, name: name.trim() || null, sides: parsed,
-        is_title_match: titleMatch, title_name: titleMatch ? titleName.trim() || null : null, is_kickoff: kickoff,
+        is_title_match: titleMatch, title_name: titleMatch ? titleName.trim() || null : null, champion_side: titleMatch && champ !== null && champ < parsed.length ? champ : null, is_kickoff: kickoff,
         mirror_show_id: futures ? mirrorShow : null, mirror_question_key: futures ? mirrorKey.trim() || null : null,
       }));
-      setName(''); setSides(''); setTitleMatch(false); setTitleName(''); setKickoff(false); setMirrorKey('');
+      setName(''); setSides(''); setTitleMatch(false); setTitleName(''); setChamp(null); setKickoff(false); setMirrorKey('');
       onAdded();
     } catch (e) { setError(e); }
   }
@@ -190,6 +192,12 @@ function AddMatch({ show, count, existingKeys, onAdded }: { show: Show; count: n
             <Switch value={titleMatch} onValueChange={setTitleMatch} trackColor={{ true: c.primary, false: c.surfaceAlt }} />
           </Row>
           {titleMatch ? <Input value={titleName} onChangeText={setTitleName} placeholder="World Heavyweight Championship" /> : null}
+          {titleMatch && !list && sides.trim() ? (
+            <>
+              <Label>Who is the champion going in?</Label>
+              <Row style={{ flexWrap: 'wrap' }}>{parseSides(sides).map((sd, i) => <Chip key={i} label={sd.label} active={champ === i} onPress={() => setChamp(i)} />)}</Row>
+            </>
+          ) : null}
           <Row style={{ justifyContent: 'space-between' }}>
             <P>Kickoff / pre-show</P>
             <Switch value={kickoff} onValueChange={setKickoff} trackColor={{ true: c.primary, false: c.surfaceAlt }} />

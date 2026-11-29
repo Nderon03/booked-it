@@ -32,7 +32,7 @@ const opt = (label: string, points: number, lockPenalty = 5, extra: Partial<Opti
 export function finishOptions(stip: Stipulation): OptionDef[] | null {
   switch (stip) {
     case 'standard':
-      return [opt('Pinfall', 10, 10), opt('Submission', 20), opt('DQ / count-out', 30, 5, { key: 'dq' }), opt('No contest / draw', 40, 5, { key: 'nc' })];
+      return [opt('Pinfall', 10, 10), opt('Submission', 20), opt('DQ / count-out', 30, 5, { key: 'dq' }), opt('Referee stoppage / other', 35, 5, { key: 'other' }), opt('No contest / draw', 40, 5, { key: 'nc' })];
     case 'no_dq':
       return [opt('Pinfall', 10, 10), opt('Submission', 20), opt('Other', 35)];
     case 'cage':

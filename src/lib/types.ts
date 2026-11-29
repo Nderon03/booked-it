@@ -9,7 +9,7 @@ export interface Show {
 }
 export interface MatchRow {
   id: string; show_id: string; key: string; sort: number; stipulation: string; name: string | null; sides: Side[];
-  title_name: string | null; is_title_match: boolean; is_kickoff: boolean; mirror_show_id: string | null; mirror_question_key: string | null;
+  title_name: string | null; is_title_match: boolean; is_kickoff: boolean; champion_side: number | null; mirror_show_id: string | null; mirror_question_key: string | null;
 }
 export interface OptionRow { id: string; question_id: string; key: string; label: string; points: number; lock_penalty: number; is_catch_all: boolean; sort: number }
 export interface QuestionRow {

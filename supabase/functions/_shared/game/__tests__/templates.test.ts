@@ -13,7 +13,7 @@ describe('match questions follow the stipulation', () => {
     const qs = matchQuestions(single('m1', 'Alpha', 'Bravo'));
     expect(qs.map((q) => q.kind)).toEqual(['winner', 'finish']);
     expect(qs[0].options.map((o) => o.label)).toContain('No winner (draw / no contest)');
-    expect(qs[1].options.map((o) => o.key)).toEqual(['pinfall', 'submission', 'dq', 'nc']);
+    expect(qs[1].options.map((o) => o.key)).toEqual(['pinfall', 'submission', 'dq', 'other', 'nc']);
   });
 
   it('ladder / I Quit / Last Man Standing: winner only, no "no winner"', () => {

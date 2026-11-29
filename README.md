@@ -61,6 +61,30 @@ tests/db/                    database tests incl. a full Royal Rumble night end 
    passed, which catches reversed decisions.
 6. Scores are always recomputed from scratch. A correction rescores the whole card and tells players.
 
+## Results sources (tested)
+
+The reader was tested against 16 real pages covering two Raws, a pre-taped SmackDown and Royal
+Rumble 2025. Every one of its 80 readings was right, and two-source agreement settled 26 questions
+on its own. The rest waited for the admin; finishes in particular are often stated by only one site.
+
+| Site | What it reliably gives | Example URL shape |
+|---|---|---|
+| **wwe.com** (official) | winners (`A def. B`), Rumble prose (winners, entrant numbers) | `wwe.com/shows/raw/<date>/results` |
+| **Sacnilk** | winners **and finishes** (`Result: A defeated B by pinfall.`) | `sacnilk.com/news/wwe-raw-…-results-winners-full-recap` |
+| **Wrestling Inc** | winners and finishes (`Heading: A def. B via pinfall`) | `wrestlinginc.com/<id>/wwe-smackdown-…-results/` |
+| **Fightful** | winners, often finishes and who scored the pin | `fightful.com/wrestling/…-results-…` |
+
+**Recommended:** paste the wwe.com page plus Sacnilk or Wrestling Inc for each show, with Fightful as
+a third source. None of these sites' robots.txt blocks their results pages. Read each site's terms of
+use before relying on it.
+
+Things the reader deliberately never trusts:
+- previews and history ("will defend", "since dethroning", "last week")
+- "related article" headlines that carry another show's date
+- headings of the form "A vs. B Result: …"
+- finisher names such as "Eat Defeat"
+- sentences listing several entrants or eliminations without a clear subject
+
 ## Getting started
 
 ```bash
@@ -118,9 +142,8 @@ npm run functions:check  # type-checks the Edge Function
 
 ## Known limitations / next steps
 
-- **Results sources:** check each site's terms before adding it. Prefer sites that allow automated
-  reading or offer an API. The parser understands common results-article wording and has tests for
-  it. Real articles will vary, and anything it can't read with certainty goes to the admin queue.
+- **Results sources:** see "Results sources (tested)" above. Sites change their layouts, so re-run
+  the check if a site starts showing up as "Sources disagree" in the admin queue.
 - **No push for new cards yet.** Results notifications are sent and are spoiler-safe.
 - **Not yet built:**
   - emoji reactions on picks

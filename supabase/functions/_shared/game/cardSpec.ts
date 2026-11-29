@@ -11,6 +11,7 @@ export interface MatchRow {
   title_name: string | null;
   is_title_match: boolean;
   is_kickoff: boolean;
+  champion_side?: number | null;
   mirror_question_key?: string | null;
 }
 
@@ -43,6 +44,7 @@ export function specFromRows(kind: ShowKind, matches: MatchRow[], storyline: Sto
     titleName: m.title_name,
     isTitleMatch: m.is_title_match,
     isKickoff: m.is_kickoff,
+    championSide: m.champion_side ?? null,
   }));
   return {
     kind,

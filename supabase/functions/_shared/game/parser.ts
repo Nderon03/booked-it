@@ -1,10 +1,15 @@
 /**
  * Reads a results article (plain text) and turns it into answers for the card's questions.
- * Deliberately simple and deterministic — no AI. It only ever answers with one of the question's
- * own options, keeps the exact sentence it used as evidence, and says "unknown" when a sentence is
- * ambiguous. If it can't find the match at all it says nothing, so the question just waits.
+ * Deliberately deterministic — no AI. Rules that keep it honest:
+ *  - it only ever answers with one of the question's own options;
+ *  - every answer keeps the exact sentence it came from as evidence;
+ *  - if a page says two different things (or the wording is ambiguous) the answer is "unknown";
+ *  - if it can't find the result at all it says nothing, so the question just waits.
+ * One source is never enough on its own: consensus.ts needs two sources to agree.
  *
- * One source's answers are never enough on their own: consensus.ts needs two sources to agree.
+ * Tuned against real results pages (wwe.com, Fightful, Wrestling Inc, Sacnilk, Khel Now, CBS,
+ * Sportskeeda): "A def. B", "Result: A defeated B by pinfall", "Heading: A (c) def. B via DQ",
+ * "A Defeats B", summary sentences listing several matches, and Rumble prose.
  */
 import type { ReportAnswer } from './consensus.ts';
 import { slug } from './templates.ts';
@@ -25,11 +30,17 @@ export interface ParsableQuestion {
 
 export interface ParsableMatch {
   key: string;
-  /** e.g. "Men's Royal Rumble" — a battle-royal winner line must mention it */
+  /** e.g. "Men's Royal Rumble" — a Rumble winner line must name it */
   name?: string | null;
   stipulation?: string | null;
-  /** every name that identifies the match: sides' labels and wrestlers' names */
   sides: { label: string; names: string[] }[];
+  /** index of the side that holds the title going in (title matches) */
+  championSide?: number | null;
+}
+
+export interface ParseOptions {
+  /** the show's date (ISO). Sentences dated to a different show are ignored. */
+  showDate?: string | null;
 }
 
 export interface ParsedAnswer {
@@ -38,172 +49,440 @@ export interface ParsedAnswer {
   evidence: string;
 }
 
+// ── text helpers ────────────────────────────────────────────────────────────────────────────
+/** words only: "Cruz Montana & Carmelo Hayes" → " cruz montana and carmelo hayes " */
 const norm = (s: string) => ` ${slug(s).replace(/-/g, ' ')} `;
-const has = (line: string, name: string) => name.trim().length > 1 && norm(line).includes(norm(name));
+const has = (text: string, name: string) => name.trim().length > 1 && norm(text).includes(norm(name));
+/** lower-case, accents and curly quotes removed, punctuation kept (for "#30", "No. 1", "(c)") */
+const lite = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’‘]/g, "'").toLowerCase();
 
-const NO_RESULT = /no contest|\bdraw\b|double count[- ]?out|time limit/i;
-const WIN_VERB = /\b(def\.?|defeat(?:s|ed)?|beat|beats|pinned|pins|submitted|submits|over|retain(?:s|ed)?|won|wins)\b/i;
-
-const ABBREVIATIONS = /\b(def|vs|v|no|st|jr|sr|mr|ms|dr)\./gi;
+const ABBREVIATIONS = /\b(def|vs|v|no|st|jr|sr|mr|ms|dr|nos)\./gi;
 
 export function splitSentences(text: string): string[] {
   return text
     .replace(/\r/g, '')
-    .replace(ABBREVIATIONS, '$1\u0000') // "def." and "vs." are not sentence ends
-    .split(/\n+|(?<=[.!?])\s+(?=[A-Z#])/)
+    .replace(ABBREVIATIONS, '$1\u0000') // "def." "vs." "No." are not sentence ends
+    .split(/\n+|(?<=[.!?])\s+(?=[A-Z#"“])/)
     .map((s) => s.replace(/\u0000/g, '.').replace(/\s+/g, ' ').trim())
     .filter(Boolean);
 }
 
-/** The line describing a match: mentions at least two of its sides (or, for a Rumble, the event name). */
-function findMatchLine(lines: string[], m: ParsableMatch): string | null {
-  const hits = lines.filter((l) => m.sides.filter((s) => [s.label, ...s.names].some((n) => has(l, n))).length >= Math.min(2, m.sides.length));
-  // a line with a result verb beats a line that only names the match
-  return hits.find((l) => WIN_VERB.test(l) || NO_RESULT.test(l)) ?? null;
+/** HTML → text the parser can read (block elements become new lines, entities decoded). */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<\/(p|div|li|h\d|tr|td|th|section|article|blockquote)>|<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&rsquo;|&lsquo;|&apos;/g, "'")
+    .replace(/&ldquo;|&rdquo;|&quot;/g, '"')
+    .replace(/&ndash;|&mdash;/g, '–')
+    .replace(/[ \t]+/g, ' ');
 }
 
-function sideIndexAt(line: string, side: { label: string; names: string[] }): number {
-  const l = norm(line);
-  const idx = [side.label, ...side.names].map((n) => l.indexOf(norm(n))).filter((i) => i >= 0);
-  return idx.length ? Math.min(...idx) : -1;
-}
+// ── dates: ignore "related article" headlines about other shows ────────────────────────────
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
-function winnerFromLine(line: string, m: ParsableMatch): number | 'unknown' {
-  const verb = norm(line).search(/ (def|defeat|defeats|defeated|beat|beats|pinned|pins|submitted|submits|over|retains|retained|retain) /);
-  if (verb < 0) return 'unknown';
-  // the winner is the side named closest before the result verb
-  let best = -1;
-  let bestPos = -1;
-  m.sides.forEach((s, i) => {
-    const pos = sideIndexAt(line, s);
-    if (pos >= 0 && pos < verb && pos > bestPos) {
-      best = i;
-      bestPos = pos;
-    }
-  });
-  return best >= 0 ? best : 'unknown';
-}
-
-function finishFromLine(line: string): string | 'unknown' | null {
+function datesIn(line: string): Date[] {
+  const out: Date[] = [];
   const l = line.toLowerCase();
-  const found: string[] = [];
-  if (/no contest|\bdraw\b|double count[- ]?out|time limit/.test(l)) found.push('nc');
-  else if (/disqualif|\bdq\b|count[- ]?out|countout/.test(l)) found.push('dq');
-  if (/submission|submitted|submits|tap(?:s|ped)? out|made .* tap/.test(l)) found.push('submission');
-  if (/pinfall|\bpin(?:s|ned)?\b|three count|1-2-3|roll[- ]?up/.test(l)) found.push('pinfall');
-  if (/escap(?:e|ed|es)/.test(l)) found.push('escape');
-  if (found.length === 0) return null;
-  return found.length === 1 ? found[0] : 'unknown';
-}
-
-const pick = (q: ParsableQuestion, key: string) => q.options.find((o) => o.key === key);
-
-/** "X was the first eliminated", "X lasted the longest" — exactly one option name on a line with the phrase. */
-function personByPhrase(lines: string[], q: ParsableQuestion, phrase: RegExp): ParsedAnswer | null {
-  const people = q.options.filter((o) => !o.isCatchAll);
-  for (const line of lines.filter((l) => phrase.test(l))) {
-    const named = people.filter((o) => has(line, o.label));
-    if (named.length === 1) return { questionId: q.id, answer: [named[0].id], evidence: line };
-    if (named.length > 1 && q.kind !== 'most_eliminations') return { questionId: q.id, answer: null, evidence: line };
-    if (named.length > 1) return { questionId: q.id, answer: named.map((o) => o.id), evidence: line };
+  for (const m of l.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/g)) {
+    out.push(new Date(Date.UTC(Number(m[3]), MONTHS.indexOf(m[1].slice(0, 3)), Number(m[2]))));
   }
-  return null;
+  for (const m of l.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/g)) {
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    out.push(new Date(Date.UTC(y, Number(m[1]) - 1, Number(m[2]))));
+  }
+  return out;
 }
 
-export function parseResults(text: string, questions: ParsableQuestion[], matches: ParsableMatch[]): ParsedAnswer[] {
-  const lines = splitSentences(text);
+function aboutAnotherShow(line: string, showDate?: string | null): boolean {
+  if (!showDate) return false;
+  const show = Date.parse(showDate);
+  const ds = datesIn(line);
+  // a line that mentions a date more than a day away from this show is about some other show
+  return ds.length > 0 && ds.every((d) => Math.abs(d.getTime() - show) > 1.5 * 86400_000);
+}
+
+// ── units: whole sentences, plus their clauses ("A def. B, C def. D, and E def. F") ─────────
+interface Unit {
+  text: string;
+  /** the sentence it came from (evidence) */
+  line: string;
+}
+
+function unitsOf(lines: string[]): Unit[] {
+  const out: Unit[] = [];
+  for (const line of lines) {
+    // "Heading A vs. B Result: A defeated B" → only the part after the last "Result:" counts
+    const m = line.match(/^(.*)\bresults?\s*:\s*(.+)$/i);
+    const base = m && /\bvs?\.?\s/i.test(m[1]) ? m[2] : line;
+    const seen = new Set<string>();
+    const add = (t: string) => {
+      const x = t.trim();
+      if (x && !seen.has(x)) { seen.add(x); out.push({ text: x, line }); }
+    };
+    const clauses = base.split(/;\s+|\s+\|\s+|,\s+(?=(?:and\s+)?[A-Z#])/);
+    // a sentence reporting several results is read clause by clause, never as a whole
+    const verbs = (norm(base).match(new RegExp(VERB_RE.source, 'g')) ?? []).length;
+    if (!(clauses.length > 1 && verbs > 1)) add(base);
+    for (const c of clauses) add(c.replace(/^and\s+/i, ''));
+  }
+  return out;
+}
+
+// ── match winner ────────────────────────────────────────────────────────────────────────────
+const VERB_WORDS = ['def', 'defeat', 'defeats', 'defeated', 'beat', 'beats', 'pinned', 'pins', 'submitted', 'submits', 'retain', 'retains', 'retained', 'won', 'wins', 'overcame', 'outlasted'];
+const VERB_RE = new RegExp(` (${VERB_WORDS.join('|')}) `);
+/** previews, history and hypotheticals: "will defend", "since dethroning", "last week", "could win" */
+const NOT_A_RESULT = /\b(will|would|could|should|might|set to|slated|scheduled|is booked|are booked|going to|hopes? to|looks? to|aims? to|wants? to|since|last (week|month|year)|previously|earlier this (year|month)|rematch from|preview|predict\w*|odds)\b/i;
+const NO_RESULT = /no contest|\bdraw\b|double count[- ]?out|time[- ]limit draw|went to a time limit/i;
+
+type Side = ParsableMatch['sides'][number];
+const aliases = (s: Side) => [s.label, ...s.names].filter((n) => n.trim().length > 1);
+
+/** every place a side is named in normalised text: [start, end] */
+function spans(n: string, s: Side): [number, number][] {
+  const out: [number, number][] = [];
+  for (const a of aliases(s)) {
+    const na = norm(a).trimEnd();
+    let i = n.indexOf(na);
+    while (i >= 0) {
+      out.push([i, i + na.length]);
+      i = n.indexOf(na, i + 1);
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+function sidesNamed(text: string, m: ParsableMatch): number {
+  const n = norm(text);
+  return m.sides.filter((s) => spans(n, s).length > 0).length;
+}
+
+/**
+ * "A def. B" shape: the unit (after any "Heading:") starts with a side, and the result verb
+ * follows it with no other side named in between. Returns the side index, or null.
+ */
+function structuredWinner(text: string, m: ParsableMatch): number | null {
+  const seg = text.includes(': ') ? text.slice(text.lastIndexOf(': ') + 2) : text;
+  const n = norm(seg).replace(/^ (result|results|winner|winners|and|then) /, ' ');
+  const verb = n.search(VERB_RE);
+  if (verb < 0) return null;
+  let first: { side: number; start: number; end: number } | null = null;
+  m.sides.forEach((s, i) => {
+    for (const [a, b] of spans(n, s)) if (!first || a < first.start) first = { side: i, start: a, end: b };
+  });
+  if (!first) return null;
+  const f = first as { side: number; start: number; end: number };
+  if (f.start > 45 || f.end > verb) return null; // a long lead-in, or the verb comes first
+  const lead = n.slice(0, f.start);
+  if (VERB_RE.test(lead + ' ')) return null;
+  // nothing from another side between the winner's name and the verb
+  const between = n.slice(f.end, verb + 1);
+  if (m.sides.some((s, i) => i !== f.side && spans(` ${between} `, s).length > 0)) return null;
+  if (between.length > 45) return null;
+  return f.side;
+}
+
+/** Looser prose fallback: the side named closest before the result verb. */
+function proseWinner(text: string, m: ParsableMatch): number | null {
+  const n = norm(text);
+  const verb = n.search(VERB_RE);
+  if (verb < 0) return null;
+  let best = -1;
+  let bestEnd = -1;
+  m.sides.forEach((s, i) => {
+    for (const [, b] of spans(n, s)) if (b <= verb + 1 && b > bestEnd) { best = i; bestEnd = b; }
+  });
+  return best >= 0 ? best : null;
+}
+
+const NEAR_MISS = /broke up the pin|kick(?:s|ed)? out|near[- ]?fall|attempt|almost|nearly|two count|2 count/i;
+
+function finishOf(text: string): string | 'unknown' | null {
+  const l = text.toLowerCase();
+  const found = new Set<string>();
+  if (NO_RESULT.test(l)) found.add('nc');
+  else if (/disqualif|\bdq\b|count[- ]?out|countout/.test(l)) found.add('dq');
+  if (/referee stoppage|ref stoppage|\bknock ?out\b|\btko\b/.test(l)) found.add('other');
+  if (!NEAR_MISS.test(l)) {
+    if (/\bsubmission\b|\bsubmitted\b|\bsubmits\b|tap(?:s|ped)? out|made .{1,30} tap|forced .{1,30} to tap/.test(l)) found.add('submission');
+    if (/pinfall|\bpin(?:s|ned)?\b|three count|1-2-3|roll[- ]?up/.test(l)) found.add('pinfall');
+  }
+  if (/escap(?:e|ed|es|ing) the cage|by escape|via escape/.test(l)) found.add('escape');
+  if (found.size === 0) return null;
+  return found.size === 1 ? [...found][0] : 'unknown';
+}
+
+const RETAIN = /retain|still champion|and still\b/i;
+const CHANGE = /new champion|to win the .{0,60}(title|championship)|captur\w* the|to become (the )?(new )?.{0,40}champion|wins? the .{0,60}(title|championship)|won the .{0,60}(title|championship)|crowned|dethron/i;
+
+interface MatchReading {
+  winner: number | 'none' | 'unknown' | null;
+  winnerEvidence: string;
+  finish: string | 'unknown' | null;
+  finishEvidence: string;
+  title: 'yes' | 'no' | 'unknown' | null;
+  titleEvidence: string;
+  units: Unit[];
+}
+
+/** Everything one page says about one match, with internal contradictions turned into "unknown". */
+function readMatch(units: Unit[], m: ParsableMatch): MatchReading {
+  const need = Math.min(2, m.sides.length);
+  const about = units.filter((u) => sidesNamed(u.text, m) >= need && !NOT_A_RESULT.test(u.text));
+
+  const votes = new Map<string, Unit>();
+  const structured = about.filter((u) => NO_RESULT.test(u.text) || structuredWinner(u.text, m) !== null);
+  const pool = structured.length ? structured : about.filter((u) => VERB_RE.test(norm(u.text)));
+  for (const u of pool) {
+    const w = NO_RESULT.test(u.text) ? 'none' : structured.length ? structuredWinner(u.text, m) : proseWinner(u.text, m);
+    if (w !== null && !votes.has(String(w))) votes.set(String(w), u);
+  }
+  let winner: MatchReading['winner'] = null;
+  let winnerEvidence = '';
+  if (votes.size === 1) {
+    const [[k, u]] = [...votes.entries()];
+    winner = k === 'none' ? 'none' : Number(k);
+    winnerEvidence = u.line;
+  } else if (votes.size > 1) {
+    winner = 'unknown';
+    winnerEvidence = [...votes.values()].map((u) => u.line).join(' ⟂ ');
+  }
+
+  const finishes = new Map<string, Unit>();
+  for (const u of structured.length ? structured : about) {
+    const f = finishOf(u.text);
+    if (f) finishes.set(f, u);
+  }
+  const finish = finishes.size === 1 ? [...finishes.keys()][0] : finishes.size > 1 ? 'unknown' : null;
+  const finishEvidence = [...finishes.values()].map((u) => u.line).join(' ⟂ ');
+
+  const titleVotes = new Map<string, Unit>();
+  for (const u of about) {
+    const r = RETAIN.test(u.text), c = CHANGE.test(u.text);
+    if (r && !c) titleVotes.set('no', u);
+    else if (c && !r) titleVotes.set('yes', u);
+    else if (r && c) titleVotes.set('unknown', u);
+  }
+  let title: MatchReading['title'] = titleVotes.size === 1 ? ([...titleVotes.keys()][0] as 'yes' | 'no' | 'unknown') : titleVotes.size > 1 ? 'unknown' : null;
+  let titleEvidence = [...titleVotes.values()].map((u) => u.line).join(' ⟂ ');
+  // No explicit "retains"/"new champion": work it out from who won, when we know who the champion is.
+  if (title === null && m.championSide != null && typeof winner === 'number') {
+    const noDqStip = ['ladder', 'no_dq', 'cage', 'i_quit', 'last_man_standing', 'submission_match'].includes(m.stipulation ?? '');
+    if (winner === m.championSide) title = 'no';
+    else if (noDqStip || finish === 'pinfall' || finish === 'submission') title = 'yes';
+    titleEvidence = winnerEvidence;
+  } else if (title === null && winner === 'none' && m.championSide != null) {
+    title = 'no'; // titles don't change hands on a no contest / draw
+    titleEvidence = winnerEvidence;
+  }
+  return { winner, winnerEvidence, finish, finishEvidence, title, titleEvidence, units: about };
+}
+
+// ── Rumble / battle royal helpers ───────────────────────────────────────────────────────────
+interface Found { start: number; end: number; opt: ParsableOption }
+
+/** Where each option's name appears (lite text, whole words). Unique surnames count too. */
+function findPeople(l: string, opts: ParsableOption[]): Found[] {
+  const people = opts.filter((o) => !o.isCatchAll);
+  const lastWord = (s: string) => lite(s).trim().split(/\s+/).pop() ?? '';
+  const surnameCount = new Map<string, number>();
+  for (const o of people) surnameCount.set(lastWord(o.label), (surnameCount.get(lastWord(o.label)) ?? 0) + 1);
+  const out: Found[] = [];
+  for (const o of people) {
+    const forms = [lite(o.label)];
+    const sn = lastWord(o.label);
+    if (sn.length >= 4 && surnameCount.get(sn) === 1 && sn !== lite(o.label)) forms.push(sn);
+    for (const f of forms) {
+      let i = l.indexOf(f);
+      while (i >= 0) {
+        const before = l[i - 1] ?? ' ';
+        const after = l[i + f.length] ?? ' ';
+        if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) out.push({ start: i, end: i + f.length, opt: o });
+        i = l.indexOf(f, i + 1);
+      }
+    }
+  }
+  // drop surname hits that sit inside a full-name hit
+  return out.filter((a) => !out.some((b) => b !== a && b.start <= a.start && b.end >= a.end && b.end - b.start > a.end - a.start));
+}
+
+/** The person named right before position `at` (the subject: "X entered at No. 1"). */
+function subjectBefore(l: string, found: Found[], at: number, maxGap: number): ParsableOption | null {
+  const before = found.filter((f) => f.end <= at).sort((a, b) => b.end - a.end)[0];
+  if (!before) return null;
+  const gap = l.slice(before.end, at);
+  if (gap.length > maxGap || /[,;.!?]/.test(gap.replace(/\bno\.|\bvs\./g, ''))) return null;
+  return before.opt;
+}
+
+function collect(q: ParsableQuestion, hits: { opt: ParsableOption; line: string }[]): ParsedAnswer | null {
+  if (!hits.length) return null;
+  const ids = [...new Set(hits.map((h) => h.opt.id))];
+  if (ids.length === 1) return { questionId: q.id, answer: ids, evidence: hits[0].line };
+  return { questionId: q.id, answer: null, evidence: hits.map((h) => h.line).join(' ⟂ ') };
+}
+
+function rumbleWinner(lines: string[], q: ParsableQuestion, m: ParsableMatch, year: number | null): ParsedAnswer | null {
+  // "men's" / "women's" in the match name must match the article's, so the other Rumble can't leak in
+  const gender = (lite(m.name ?? '').match(/\b(men|women)'?s\b/) ?? [])[1] ?? null;
+  const hits: { opt: ParsableOption; line: string }[] = [];
+  for (const line of lines.filter((x) => !NOT_A_RESULT.test(x))) {
+    const l = lite(line);
+    const found = findPeople(l, q.options);
+    for (const mm of l.matchAll(/\b(?:wins|won)\s+(?:the\s+)?(?:(\d{4})\s+)?(?:(men|women)'?s\s+)?royal rumble/g)) {
+      if (year && mm[1] && Number(mm[1]) !== year) continue; // a past year's Rumble
+      if (mm[2] && gender && mm[2] !== gender) continue; // the other Rumble
+      const who = subjectBefore(l, found, mm.index!, 3);
+      if (who) hits.push({ opt: who, line });
+    }
+  }
+  return collect(q, hits);
+}
+
+/** The person named right after position `at` ("Most eliminations: X"). */
+function personAfter(l: string, found: Found[], at: number, maxGap: number): ParsableOption | null {
+  const after = found.filter((f) => f.start >= at).sort((a, b) => a.start - b.start)[0];
+  if (!after || after.start - at > maxGap) return null;
+  return after.opt;
+}
+
+function rumblePhrase(lines: string[], q: ParsableQuestion, phrase: RegExp, multi = false, label?: RegExp): ParsedAnswer | null {
+  const hits: { opt: ParsableOption; line: string }[] = [];
+  for (const line of lines.filter((x) => !NOT_A_RESULT.test(x))) {
+    const l = lite(line);
+    const found = findPeople(l, q.options);
+    // results-list form: "Most eliminations: X (6)", "First eliminated: X", "Iron man: X"
+    if (label) {
+      for (const mm of l.matchAll(label)) {
+        const who = personAfter(l, found, mm.index! + mm[0].length, 3);
+        if (who) hits.push({ opt: who, line });
+      }
+    }
+    for (const mm of l.matchAll(phrase)) {
+      if (multi) {
+        // "X and Y tied for the most eliminations": everyone named in the clause right before
+        const startClause = Math.max(l.lastIndexOf(',', mm.index!), l.lastIndexOf('.', mm.index! - 1), 0);
+        const inClause = found.filter((f) => f.start >= startClause && f.end <= mm.index!);
+        if (/tied/.test(mm[0]) && inClause.length > 1) {
+          for (const f of inClause) hits.push({ opt: f.opt, line });
+          continue;
+        }
+      }
+      const who = subjectBefore(l, found, mm.index!, 6);
+      if (who) hits.push({ opt: who, line });
+    }
+  }
+  if (multi && hits.length) {
+    const ids = [...new Set(hits.map((h) => h.opt.id))];
+    const lines_ = [...new Set(hits.map((h) => h.line))];
+    return { questionId: q.id, answer: lines_.length === 1 ? ids : ids.length === 1 ? ids : null, evidence: lines_.join(' ⟂ ') };
+  }
+  return collect(q, hits);
+}
+
+function rumbleEntrant(lines: string[], q: ParsableQuestion, n: number): ParsedAnswer | null {
+  const hits: { opt: ParsableOption; line: string }[] = [];
+  for (const line of lines) {
+    const l = lite(line);
+    const found = findPeople(l, q.options);
+    for (const mm of l.matchAll(/(?:#|\bno\.?\s?|\bnumber\s)(\d{1,2})(?!\d)/g)) {
+      if (Number(mm[1]) !== n) continue;
+      const at = mm.index!;
+      const pre = l.slice(Math.max(0, at - 50), at);
+      const paren = /\(\s*$/.test(pre);
+      const entering = /\b(enter\w*|entry|entrant|came in|coming in|joined|starting|started|kicked (?:things|it) off)\b[^,;()]{0,30}$/.test(pre);
+      // "X was the #1 entrant" / "X was the No. 30 entry"
+      const post = l.slice(at + mm[0].length, at + mm[0].length + 12);
+      const wasThe = /\b(?:was|were|is) the\s*$/.test(pre) && /^\s*(?:entrant|entry|spot|overall)\b/.test(post);
+      if (!paren && !entering && !wasThe) continue;
+      const who = subjectBefore(l, found, paren ? at - pre.length + pre.lastIndexOf('(') : at, paren ? 2 : 45);
+      if (who) hits.push({ opt: who, line });
+    }
+  }
+  return collect(q, hits);
+}
+
+// ── main ────────────────────────────────────────────────────────────────────────────────────
+export function parseResults(text: string, questions: ParsableQuestion[], matches: ParsableMatch[], opts: ParseOptions = {}): ParsedAnswer[] {
+  const lines = splitSentences(text).filter((l) => !aboutAnotherShow(l, opts.showDate));
+  const units = unitsOf(lines);
+  const year = opts.showDate ? new Date(opts.showDate).getUTCFullYear() : null;
   const out: ParsedAnswer[] = [];
   const mByKey = new Map(matches.map((m) => [m.key, m]));
+  const readings = new Map<string, MatchReading>();
+  const reading = (m: ParsableMatch) => {
+    if (!readings.has(m.key)) readings.set(m.key, readMatch(units, m));
+    return readings.get(m.key)!;
+  };
+  const pick = (q: ParsableQuestion, key: string) => q.options.find((o) => o.key === key);
 
   for (const q of questions) {
     const m = q.matchKey ? mByKey.get(q.matchKey) : undefined;
-
-    if (q.kind === 'first_eliminated') {
-      const r = personByPhrase(lines, q, /first (?:to be |one )?eliminated|eliminated first/i);
-      if (r) out.push(r);
-      continue;
-    }
-    if (q.kind === 'iron_man') {
-      const r = personByPhrase(lines, q, /lasted (?:the )?longest|longest (?:time|tenure)|iron (?:man|woman)/i);
-      if (r) out.push(r);
-      continue;
-    }
-    if (q.kind === 'most_eliminations') {
-      const r = personByPhrase(lines, q, /most eliminations/i);
-      if (r) out.push(r);
-      continue;
-    }
-    if (q.kind === 'entrant_1' || q.kind === 'entrant_30') {
-      const n = q.kind === 'entrant_1' ? '1' : '30';
-      const r = personByPhrase(lines, q, new RegExp(`(?:#|number |no\\. ?)${n}\\b(?!\\d)[^.]*ente?r|ente?r[^.]*(?:#|number |no\\. ?)${n}\\b(?!\\d)`, 'i'));
-      if (r) out.push(r);
-      continue;
-    }
     if (!m) continue;
 
-    if (q.kind === 'winner' && m.stipulation === 'rumble') {
-      // "X wins the Men's Royal Rumble" — the line must name this Rumble, so another match's winner can't leak in
-      const label = m.name ?? 'Royal Rumble';
-      const line = lines.find((l) => has(l, label) && /\b(won|wins|winner)\b/i.test(l));
-      if (!line) continue;
-      const people = q.options.filter((o) => !o.isCatchAll);
-      const named = people.filter((o) => has(line, o.label));
-      const verbAt = norm(line).search(/ (won|wins|winner) /);
-      // the winner is the person named closest before "won"; if nobody is, accept only a single name
-      const beforeVerb = named.filter((o) => norm(line).indexOf(norm(o.label)) < verbAt);
-      const winner = beforeVerb.length
-        ? beforeVerb.sort((a, b) => norm(line).indexOf(norm(b.label)) - norm(line).indexOf(norm(a.label)))[0]
-        : named.length === 1 ? named[0] : null;
-      out.push({ questionId: q.id, answer: winner ? [winner.id] : null, evidence: line });
+    if (m.stipulation === 'rumble') {
+      let r: ParsedAnswer | null = null;
+      if (q.kind === 'winner') r = rumbleWinner(lines, q, m, year);
+      else if (q.kind === 'first_eliminated') r = rumblePhrase(lines, q, /\b(?:was|were|became) the first (?:one |person |superstar |competitor |entrant )?(?:to be |to get )?eliminated|\bwas eliminated first/g, false, /\bfirst (?:eliminated|elimination|out)\s*[:–-]\s*/g);
+      else if (q.kind === 'iron_man') r = rumblePhrase(lines, q, /\b(?:lasted (?:the )?longest|was in the match the longest|had the longest (?:run|time|stint))/g, false, /\b(?:iron (?:man|woman)|longest (?:time|run|lasting)(?: in the match)?)\s*[:–-]\s*/g);
+      else if (q.kind === 'most_eliminations') r = rumblePhrase(lines, q, /\b(?:had|recorded|finished with|led with|tied for|scored) (?:the )?most eliminations/g, true, /\bmost eliminations\s*(?:\(\d+\))?\s*[:–-]\s*/g);
+      else if (q.kind === 'entrant_1') r = rumbleEntrant(lines, q, 1);
+      else if (q.kind === 'entrant_30') r = rumbleEntrant(lines, q, 30);
+      if (r) out.push(r);
       continue;
     }
 
-    const line = findMatchLine(lines, m);
-    if (!line) continue;
-
-    if (/no contest|\bdraw\b|double count[- ]?out|time limit/i.test(line) && (q.kind === 'winner' || q.kind === 'title_change' || q.kind === 'fall')) {
-      if (q.kind === 'winner') {
+    const rd = reading(m);
+    if (q.kind === 'winner' || q.kind === 'first_eliminated') {
+      if (q.kind === 'first_eliminated') continue; // elimination order isn't read automatically
+      if (rd.winner === null) continue;
+      if (rd.winner === 'unknown') { out.push({ questionId: q.id, answer: null, evidence: rd.winnerEvidence }); continue; }
+      if (rd.winner === 'none') {
         const nw = pick(q, 'no-winner');
-        out.push({ questionId: q.id, answer: nw ? [nw.id] : null, evidence: line });
-      } else if (q.kind === 'title_change') {
-        out.push({ questionId: q.id, answer: [pick(q, 'no')!.id], evidence: line });
-      } else {
-        out.push({ questionId: q.id, answer: 'void', evidence: line });
-      }
-      continue;
-    }
-
-    if (q.kind === 'winner') {
-      const w = winnerFromLine(line, m);
-      if (w === 'unknown') out.push({ questionId: q.id, answer: null, evidence: line });
-      else {
-        const o = q.options.find((x) => x.label === m.sides[w].label);
-        out.push({ questionId: q.id, answer: o ? [o.id] : null, evidence: line });
-      }
-    } else if (q.kind === 'finish') {
-      const f = finishFromLine(line);
-      if (f === null) continue; // the line doesn't say how — wait for a better source
-      const o = f === 'unknown' ? undefined : pick(q, f);
-      out.push({ questionId: q.id, answer: o ? [o.id] : null, evidence: line });
-    } else if (q.kind === 'title_change') {
-      const l = line.toLowerCase();
-      const retain = /retain/.test(l);
-      const change = /new champion|to win the|to become|captur|wins? the .*(title|championship)|won the .*(title|championship)/.test(l);
-      if (retain === change) out.push({ questionId: q.id, answer: null, evidence: line });
-      else out.push({ questionId: q.id, answer: [pick(q, retain ? 'no' : 'yes')!.id], evidence: line });
-    } else if (q.kind === 'fall') {
-      if (/disqualif|\bdq\b|count[- ]?out/i.test(line)) {
-        out.push({ questionId: q.id, answer: 'void', evidence: line });
+        out.push({ questionId: q.id, answer: nw ? [nw.id] : null, evidence: rd.winnerEvidence });
         continue;
       }
-      const m2 = line.match(/(.+?)\b(pinned|pins|submitted|submits|forced|made)\b/i);
-      if (!m2) continue;
-      const before = m2[1];
-      const named = q.options.filter((o) => has(before, o.label));
-      // the last name before "pinned" is the one who scored it
-      if (named.length === 0) continue;
-      const last = named.sort((a, b) => norm(before).lastIndexOf(norm(b.label)) - norm(before).lastIndexOf(norm(a.label)))[0];
-      out.push({ questionId: q.id, answer: [last.id], evidence: line });
+      const o = q.options.find((x) => x.label === m.sides[rd.winner as number].label);
+      out.push({ questionId: q.id, answer: o ? [o.id] : null, evidence: rd.winnerEvidence });
+    } else if (q.kind === 'finish') {
+      if (rd.winner === 'none') {
+        const nc = pick(q, 'nc');
+        out.push({ questionId: q.id, answer: nc ? [nc.id] : null, evidence: rd.winnerEvidence });
+        continue;
+      }
+      if (rd.finish === null) continue;
+      const o = rd.finish === 'unknown' ? undefined : pick(q, rd.finish);
+      out.push({ questionId: q.id, answer: o ? [o.id] : null, evidence: rd.finishEvidence });
+    } else if (q.kind === 'title_change') {
+      if (rd.title === null) continue;
+      const o = rd.title === 'unknown' ? undefined : pick(q, rd.title);
+      out.push({ questionId: q.id, answer: o ? [o.id] : null, evidence: rd.titleEvidence });
+    } else if (q.kind === 'fall') {
+      if (rd.winner === 'none' || rd.finish === 'dq' || rd.finish === 'nc' || rd.finish === 'other') {
+        if (rd.winner !== null || rd.finish) out.push({ questionId: q.id, answer: 'void', evidence: rd.winnerEvidence || rd.finishEvidence });
+        continue;
+      }
+      const scorers = new Map<string, string>();
+      for (const u of rd.units) {
+        const mm = u.text.match(/(.+?)\b(pinned|pins|submitted|submits|forced|made|to score the pin(?:fall)?)\b/i);
+        if (!mm || NEAR_MISS.test(u.text)) continue;
+        const named = q.options.filter((o) => has(mm[1], o.label));
+        if (!named.length) continue;
+        const last = named.sort((a, b) => norm(mm[1]).lastIndexOf(norm(b.label)) - norm(mm[1]).lastIndexOf(norm(a.label)))[0];
+        scorers.set(last.id, u.line);
+      }
+      if (scorers.size === 1) {
+        const [[id, line]] = [...scorers.entries()];
+        out.push({ questionId: q.id, answer: [id], evidence: line });
+      } else if (scorers.size > 1) {
+        out.push({ questionId: q.id, answer: null, evidence: [...scorers.values()].join(' ⟂ ') });
+      }
     }
   }
   return out;

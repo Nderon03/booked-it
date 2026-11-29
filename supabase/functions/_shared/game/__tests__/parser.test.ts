@@ -60,9 +60,12 @@ describe('results parser', () => {
     expect(out['m1:finish']).toBeUndefined();
   });
 
-  it('ambiguous finish wording → unknown (never guesses)', () => {
+  it('ambiguous finish wording is never guessed', () => {
+    // "submission attempt" mentions both a pin and a submission: no answer (waits), never a guess
     const out = answers(parseResults('Ace Hartley def. Brick Malone by pinfall after a submission attempt.', questions, pm));
-    expect(out['m1:finish']).toBeNull();
+    expect(out['m1:finish']).toBeUndefined();
+    const out2 = answers(parseResults('Ace Hartley def. Brick Malone by pinfall. Ace Hartley def. Brick Malone by submission.', questions, pm));
+    expect(out2['m1:finish']).toBeNull(); // the page contradicts itself → unknown
   });
 
   it('a DQ finish voids "who scores the fall"', () => {
