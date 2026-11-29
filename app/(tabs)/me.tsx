@@ -12,7 +12,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
 export default function Me() {
-  const { profile, refreshProfile, signOut, userId, session } = useAuth();
+  const { profile, profileError, refreshProfile, signOut, userId, session } = useAuth();
   const globalAll = useLeagueScores('global');
   const shows = useShows();
   const reveals = useReveals();
@@ -40,6 +40,16 @@ export default function Me() {
 
   return (
     <Screen>
+      {profileError ? (
+        <Card tone="bad">
+          <Strong>Your profile didn’t load</Strong>
+          <P muted style={{ fontSize: 14 }}>{(profileError as Error).message ?? String(profileError)}</P>
+          <Row>
+            <Button small variant="secondary" icon="refresh" title="Try again" onPress={() => refreshProfile()} />
+            <Button small variant="ghost" title="Sign out and back in" onPress={signOut} />
+          </Row>
+        </Card>
+      ) : null}
       {/* who you are */}
       <Row gap={4}>
         <Avatar name={profile?.display_name ?? '?'} size={64} />

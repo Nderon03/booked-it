@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { supabase } from '@/lib/supabase';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold } from '@expo-google-fonts/barlow-condensed';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
@@ -16,7 +17,26 @@ import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 import { completeFromUrl } from '@/lib/auth';
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1 } } });
+/**
+ * Self-healing sign-in: if requests start failing because the session token is stale or broken,
+ * refresh it once and retry everything; if it can't be refreshed, sign out cleanly so the person
+ * gets the sign-in screen instead of "Couldn't load".
+ */
+const AUTH_ERROR = /jwt|token|not authenticated|invalid claim|401|unauthori[sz]ed|refresh_token/i;
+let healing: Promise<void> | null = null;
+function healAuth(error: unknown) {
+  const msg = `${(error as { message?: string })?.message ?? ''} ${(error as { code?: string })?.code ?? ''}`;
+  if (!AUTH_ERROR.test(msg) || healing) return;
+  healing = (async () => {
+    const { error: refreshError } = await supabase.auth.refreshSession();
+    if (refreshError) await supabase.auth.signOut({ scope: 'local' });
+    else await queryClient.invalidateQueries();
+  })().finally(() => setTimeout(() => (healing = null), 10_000));
+}
+const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: healAuth }),
+  defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
+});
 
 function Gate() {
   const { session, initialising, userId } = useAuth();

@@ -1,0 +1,25 @@
+-- BOOKED IT check-up. Paste into the Supabase SQL editor, put YOUR sign-in email on the line
+-- marked ▶, and Run. It repairs what it safely can and prints a checklist. Safe to run any time.
+
+-- 1) Every signed-in account gets a profile (accounts made before the tables existed had none).
+insert into public.profiles (id, display_name)
+select u.id, left(coalesce(nullif(split_part(coalesce(u.email, ''), '@', 1), ''), 'New booker'), 30)
+from auth.users u
+where not exists (select 1 from public.profiles p where p.id = u.id);
+
+-- 2) Make you admin.  ▶ put your email between the quotes:
+update public.profiles set is_admin = true
+where id in (select id from auth.users where lower(email) = lower('you@example.com'));
+
+-- 3) The checklist — every row should say ✅
+select check_name, case when ok then '✅' else '❌ ' || fix end as result from (values
+  ('accounts have profiles', (select count(*) from auth.users) = (select count(*) from public.profiles), 'run this file again'),
+  ('at least one admin', exists (select 1 from public.profiles where is_admin), 'check the email on the ▶ line matches the one you sign in with'),
+  ('update 1: core tables', to_regclass('public.shows') is not null, 'run migrations/20261201000001_init.sql'),
+  ('update 2: champion side', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'champion_side'), 'run migrations/20261202000001_champion_side.sql'),
+  ('update 3: names', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'name_set'), 'run migrations/20261203000001_profile_name_set.sql'),
+  ('update 4: autopilot', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'cancelled'), 'run migrations/20261204000001_autopilot.sql'),
+  ('update 5: card re-check & PLEs', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'missing_since'), 'run migrations/20261205000001_card_recheck_ple.sql'),
+  ('update 6: group host tools', exists (select 1 from pg_proc where proname = 'group_pick_progress'), 'run migrations/20261206000001_group_host_tools.sql'),
+  ('autopilot scheduled', exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from cron.job where jobname = 'booked-it-autopilot'), 'run the schedule SQL (step 4 earlier)')
+) as t(check_name, ok, fix);

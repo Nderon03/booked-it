@@ -9,6 +9,7 @@ interface AuthCtx {
   session: Session | null;
   userId: string | null;
   profile: Profile | null;
+  profileError: unknown;
   initialising: boolean;
   refreshProfile: () => Promise<unknown>;
   signOut: () => Promise<void>;
@@ -40,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     session,
     userId,
     profile: profile.data ?? null,
+    profileError: profile.error,
     initialising: initialising || (!!userId && profile.isLoading),
     refreshProfile: () => profile.refetch(),
     signOut: async () => { await supabase.auth.signOut(); },
