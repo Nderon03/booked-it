@@ -1,13 +1,13 @@
 /** DEEP CUT — pure helpers (no React): name matching, rarity → animation size, share text. */
 
 export type Person = { id: string; name: string; aliases: string[] };
-export type Mine = { name: string; correct: boolean; points: number | null; share: number | null } | null;
+export type Mine = { name: string; correct: boolean; points: number | null; share: number | null; provisional?: boolean } | null;
 export type TodayQuestion = { slot: number; difficulty: 'easy' | 'medium' | 'hard'; category: string; prompt: string; pool: number; bonus: boolean; mine: Mine };
 export type Today = { day: string; players: number; questions: TodayQuestion[] };
 export type Top = { name: string; share: number; count: number }[];
-export type SubmitResult = { correct: boolean; name: string | null; points: number; share: number | null; answered: number; top: Top; pool: number; example: string | null };
+export type SubmitResult = { correct: boolean; name: string | null; points: number; share: number | null; answered: number; provisional?: boolean; top: Top; pool: number; example: string | null };
 export type Results = {
-  day: string; players: number; beaten: number; rank: number; total: number | null; streak: number;
+  day: string; final?: boolean; players: number; beaten: number; rank: number; total: number | null; streak: number;
   leaders: { name: string; total: number; me: boolean }[];
   questions: { slot: number; difficulty: string; prompt: string; bonus: boolean; pool: number; mine: Mine; top: Top | null; deepest: { name: string; count: number } | null; source: string }[];
 };
@@ -67,14 +67,27 @@ export function rarityLabel(r: number, correct: boolean): string {
   return 'Chalk';
 }
 
-/** How the animation is sized for a rarity: the ladder gets taller and the crowd lights up. */
+/**
+ * How big the moment is. Rarer = taller ladder, more air, more flashes, and more of the crowd on
+ * their feet. Tiers: 0 chalk · 1 solid · 2 off the top rope · 3 deep cut · 4 the deepest cut.
+ */
 export function splashPlan(r: number, correct: boolean) {
   const x = correct ? r : 0.15;
+  const tier = !correct ? -1 : r >= 0.9 ? 4 : r >= 0.7 ? 3 : r >= 0.45 ? 2 : r >= 0.2 ? 1 : 0;
   return {
+    tier,
     ladderRungs: 3 + Math.round(x * 4), // 3–7 rungs
     jump: Math.round(10 + x * 70), // extra air above the ladder, px
     flashes: correct ? Math.round(2 + x * 30) : 1,
     shake: correct ? 2 + Math.round(x * 8) : 0,
+    cheerRows: tier < 1 ? 0 : tier === 1 ? 2 : tier === 2 ? 4 : 6, // rows of fans with arms up (front first)
+    splinters: correct ? 3 + tier * 3 : 0,
+    shockwave: tier >= 2,
+    whiteout: tier >= 3 ? 0.75 : tier === 2 ? 0.3 : 0, // flash of light on impact
+    spotlight: tier >= 3,
+    slowmo: tier >= 3 ? 1.6 : 1, // the jump hangs in the air
+    signs: tier >= 3,
+    confetti: tier === 4 ? 36 : 0,
   };
 }
 

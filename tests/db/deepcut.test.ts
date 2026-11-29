@@ -142,3 +142,36 @@ test('a new day picks different questions where it can', async () => {
   const { rows } = await sql(`select count(*)::int as n from deepcut_days a join deepcut_days b on a.question_id = b.question_id where a.day = deepcut_today_date() and b.day = deepcut_today_date() + 1`);
   expect(rows[0].n).toBe(0);
 });
+
+test('first players are treated the same as late ones: provisional at first, same final points for the same answer', async () => {
+  const pool = await answers(6);
+  const early = await user('dc-early');
+  const first = await submit(early, 6, pool[1].name);
+  expect(first.provisional).toBe(true);
+  for (let i = 0; i < 20; i++) await submit(await user(`dc-crowd${i}`), 6, pool[i % 3 === 0 ? 0 : 2].name);
+  const late = await user('dc-late');
+  const last = await submit(late, 6, pool[1].name);
+  expect(last.provisional).toBe(false);
+  const earlyNow = (await today(early)).questions[5].mine;
+  expect(earlyNow.points).toBe(last.points); // recalculated from the whole day
+  expect(earlyNow.provisional).toBe(false);
+});
+
+test('the obvious-answer guess learns from earlier days', async () => {
+  const pool = await answers(4);
+  const target = pool[pool.length - 1];
+  const a = await user('dc-learn-a');
+  await submit(a, 4, target.name);
+  const before = (await today(a)).questions[3].mine;
+  // pretend lots of people named them on previous days
+  const { rows: [q] } = await sql('select question_id from deepcut_days where day = deepcut_today_date() and slot = 4');
+  for (let d = 1; d <= 8; d++) {
+    await sql(`insert into deepcut_days (day, slot, question_id) values (deepcut_today_date() - $1::int - 10, 4, $2) on conflict do nothing`, [d, q.question_id]);
+    for (let i = 0; i < 5; i++) {
+      const u = await user(`dc-hist${d}-${i}`);
+      await sql(`insert into deepcut_answers (user_id, day, slot, question_id, person_id, correct) values ($1, deepcut_today_date() - $2::int - 10, 4, $3, $4, true)`, [u, d, q.question_id, target.id]);
+    }
+  }
+  const after = (await today(a)).questions[3].mine; // same crowd today, more history
+  expect(after.points).toBeLessThan(before.points);
+});

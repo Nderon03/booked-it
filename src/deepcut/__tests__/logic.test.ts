@@ -43,6 +43,15 @@ test('rarity drives the splash: rarer = taller ladder, bigger jump, more flashes
   expect(deep.jump).toBeGreaterThan(chalk.jump);
   expect(deep.flashes).toBeGreaterThan(chalk.flashes * 4);
   expect(splashPlan(0, false).flashes).toBe(1);
+  // the effects stack up tier by tier
+  const tiers = [0.05, 0.3, 0.5, 0.8, 0.95].map((r) => splashPlan(r, true));
+  expect(tiers.map((t) => t.tier)).toEqual([0, 1, 2, 3, 4]);
+  expect(tiers.map((t) => t.cheerRows)).toEqual([0, 2, 4, 6, 6]);
+  expect(tiers.map((t) => t.shockwave)).toEqual([false, false, true, true, true]);
+  expect(tiers[4].confetti).toBeGreaterThan(0);
+  expect(tiers[3].confetti).toBe(0);
+  expect(tiers[3].whiteout).toBeGreaterThan(tiers[2].whiteout);
+  expect(splashPlan(1, false)).toMatchObject({ tier: -1, cheerRows: 0, splinters: 0, confetti: 0 });
   expect(rarityLabel(0.95, true)).toBe('The deepest cut');
   expect(rarityLabel(0.05, true)).toBe('Chalk');
   expect(rarityLabel(1, false)).toBe('Botched');

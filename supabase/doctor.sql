@@ -25,5 +25,6 @@ select check_name, case when ok then '✅' else '❌ ' || fix end as result from
   ('update 6: group host tools', exists (select 1 from pg_proc where proname = 'group_pick_progress'), 'run migrations/20261206000001_group_host_tools.sql'),
   ('DEEP CUT', to_regclass('public.deepcut_questions') is not null, 'run migrations/20261212000001_deep_cut.sql'),
   ('DEEP CUT questions loaded', case when to_regclass('public.deepcut_questions') is null then false else (xpath('/row/n/text()', query_to_xml('select count(*) as n from public.deepcut_questions where active', false, true, '')))[1]::text::int > 0 end, 'run supabase/deepcut_bank.sql'),
+  ('DEEP CUT fair start', exists (select 1 from pg_proc where proname = 'deepcut_settled_at'), 'run migrations/20261213000001_deep_cut_fair_start.sql'),
   ('autopilot scheduler installed', exists (select 1 from pg_extension where extname = 'pg_cron') and to_regclass('cron.job') is not null, 'run the schedule SQL (step 4 earlier)')
 ) as t(check_name, ok, fix);

@@ -12,6 +12,10 @@ import { Avatar, Button, Card, Display, Empty, H1, Label, LoadError, Loading, P,
 import { deepCutUrl, shareMessage, useDeepCutPeople, useDeepCutResults, useDeepCutSubmit, useDeepCutToday } from '@/deepcut/api';
 import { DIFFICULTY_LABEL, exactPerson, rarity, rarityLabel, searchPeople, share, shareText, type Results, type SubmitResult, type Today, type TodayQuestion, type Top } from '@/deepcut/logic';
 import { Splash } from '@/deepcut/Splash';
+import { useConfirm } from '@/components/Confirm';
+import { useQuery } from '@tanstack/react-query';
+import { rpc } from '@/lib/api';
+import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
 const tap = (strong = false) => {
@@ -41,7 +45,10 @@ export default function DeepCut() {
       ) : !next ? (
         <Final />
       ) : answered === 0 && !started ? (
-        <IntroCard players={t.players} onStart={() => { tap(); setStarted(true); }} />
+        <>
+          <IntroCard players={t.players} onStart={() => { tap(); setStarted(true); }} />
+          <Yesterday day={t.day} />
+        </>
       ) : (
         <Ask key={next.slot} q={next} total={t.questions.length} onAnswered={(r) => setLast({ q: next, r })} />
       )}
@@ -99,6 +106,7 @@ function IntroCard({ players, onStart }: { players: number; onStart: () => void 
 function Ask({ q, total, onAnswered }: { q: TodayQuestion; total: number; onAnswered: (r: SubmitResult) => void }) {
   const people = useDeepCutPeople();
   const submit = useDeepCutSubmit();
+  const confirm = useConfirm();
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -151,7 +159,15 @@ function Ask({ q, total, onAnswered }: { q: TodayQuestion; total: number; onAnsw
       </View>
 
       <Button title={exact ? `Lock in ${exact.name}` : 'Pick a name from the list'} icon="checkmark" disabled={!exact} loading={submit.isPending} onPress={() => exact && go(exact.name)} />
-      <Button title="Pass" variant="ghost" small onPress={() => go(null)} disabled={submit.isPending} />
+      <Button
+        title="Pass"
+        variant="ghost"
+        small
+        disabled={submit.isPending}
+        onPress={async () => {
+          if (await confirm({ title: 'Pass on this one?', message: 'You’ll score 0 for this question and can’t come back to it. A guess costs nothing — a wrong answer also scores 0.', confirmLabel: 'Pass', cancelLabel: 'Keep thinking', icon: 'play-skip-forward-outline' })) go(null);
+        }}
+      />
       {submit.error ? <P style={{ color: c.bad }}>{(submit.error as Error).message}</P> : null}
     </Card>
   );
@@ -173,7 +189,8 @@ function Answered({ q, r, onNext, isLast }: { q: TodayQuestion; r: SubmitResult;
               <Strong style={{ fontSize: 20 }}>{r.name}</Strong>
               <Text style={{ fontFamily: font.displayHeavy, fontSize: 28, color: c.gold }}>+{r.points}</Text>
             </Row>
-            <P muted>{r.answered <= 1 ? 'You’re the first to answer this today — points firm up as more people play.' : `${share(r.share)} of today's players said ${r.name}.`}</P>
+            <P muted>{r.answered <= 1 ? `You’re the first to answer this today.` : `${share(r.share)} of today's players said ${r.name}.`}</P>
+            {r.provisional ? <Provisional /> : null}
           </>
         ) : (
           <>
@@ -185,6 +202,36 @@ function Answered({ q, r, onNext, isLast }: { q: TodayQuestion; r: SubmitResult;
       </Card>
       <Button title={isLast ? 'See my results' : 'Next question'} icon="arrow-forward" onPress={onNext} variant={done || passed ? 'primary' : 'secondary'} />
     </View>
+  );
+}
+
+/** Early in the day there isn't a crowd to compare with yet — say so, and that it evens out. */
+function Provisional() {
+  return (
+    <Row gap={2} style={{ alignItems: 'flex-start', backgroundColor: c.surfaceAlt, borderRadius: radius.sm, padding: space(3) }}>
+      <Ionicons name="time-outline" size={16} color={c.muted} style={{ marginTop: 2 }} />
+      <P faint style={{ flex: 1, fontSize: 13 }}>
+        Early points are an estimate based on how obvious the answer is. Everyone’s score is recalculated from the whole day’s answers, so playing first never costs you — it’s final at midnight.
+      </P>
+    </Row>
+  );
+}
+
+/** Yesterday's final score, now that everyone's played. */
+function Yesterday({ day }: { day: string }) {
+  const { userId } = useAuth();
+  const prev = new Date(Date.parse(day + 'T12:00:00Z') - 86_400_000).toISOString().slice(0, 10);
+  const r = useQuery({ queryKey: ['deepcut', 'results', userId, prev], enabled: !!userId, queryFn: () => rpc<Results>('deepcut_results', { p_day: prev }) });
+  if (!r.data || r.data.total == null) return null;
+  const others = Math.max(0, r.data.players - 1);
+  return (
+    <Card style={{ gap: space(1) }}>
+      <Label>Yesterday · final</Label>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Strong>{others ? `Beat ${r.data.beaten} of ${others} players · #${r.data.rank}` : 'You were the only player'}</Strong>
+        <Text style={{ fontFamily: font.displayHeavy, fontSize: 24, color: c.gold }}>{r.data.total}</Text>
+      </Row>
+    </Card>
   );
 }
 
