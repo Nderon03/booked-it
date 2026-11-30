@@ -15,7 +15,7 @@
     "test:db": "./scripts/test-db.sh",
     "functions:check": "tsc -p supabase/functions/tsconfig.json",
     "preview": "expo export --platform web && node scripts/preview-server.mjs dist 8081",
-    "functions:deploy": "supabase functions deploy settle-card && supabase functions deploy autopilot"
+    "functions:deploy": "npx supabase functions deploy settle-card --project-ref uhcqtactbpkpufgapcce && npx supabase functions deploy autopilot --project-ref uhcqtactbpkpufgapcce"
   },
   "dependencies": {
     "@expo-google-fonts/barlow-condensed": "0.4.1",
