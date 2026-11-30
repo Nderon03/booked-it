@@ -66,8 +66,12 @@ export interface UserScore {
 export const MIN_GROUP_FOR_GROUP_SHARE = 3;
 /** Groups at least this big award the "only one who called it" bonus. */
 export const MIN_GROUP_FOR_SOLE_BONUS = 4;
-export const SOLE_CALLER_MULTIPLIER = 2.5;
+export const SOLE_CALLER_MULTIPLIER = 3;
 export const MAX_BOLD_MULTIPLIER = 3;
+/** A right Lock is ×2, rising to ×3 the fewer people made that pick. */
+export const MAX_LOCK_MULTIPLIER = 3;
+/** No single pick is worth more than ×5 its base points — a blinder can win a week, not a season. */
+export const MAX_PICK_MULTIPLIER = 5;
 export const BOLD_SHARE_THRESHOLD = 0.25;
 export const MAX_EARLY_BONUS = 0.5;
 
@@ -76,10 +80,20 @@ function isMemberAt(m: Member, at: string): boolean {
   return Date.parse(m.joinedAt) <= t && (!m.leftAt || Date.parse(m.leftAt) > t);
 }
 
-/** Bold Call multiplier from the share of the pool that made the pick. */
+/**
+ * Bold Call multiplier from the share of the pool that made the (correct) pick.
+ * Roughly "pays the odds" so a long shot that lands makes up for the ones that didn't:
+ *   75%+ picked it → ×1 · 50% → ×1.67 · 25% → ×2.5 · 10% or fewer → ×3 (the cap).
+ * It stops at ×3, so the safe pick is still the best bet on average and scores stay close.
+ */
 export function boldMultiplier(share: number, sole: boolean): number {
-  if (sole) return Math.min(MAX_BOLD_MULTIPLIER, SOLE_CALLER_MULTIPLIER);
-  return Math.min(MAX_BOLD_MULTIPLIER, 1 + (1 - share));
+  if (sole) return SOLE_CALLER_MULTIPLIER;
+  return Math.round(Math.min(MAX_BOLD_MULTIPLIER, Math.max(1, 1.25 / (share + 0.25))) * 100) / 100;
+}
+
+/** Lock multiplier for a right Lock: ×2 when half or more made the pick, up to ×3 when hardly anyone did. */
+export function lockMultiplier(share: number): number {
+  return Math.round(Math.min(MAX_LOCK_MULTIPLIER, 2 + Math.max(0, 0.5 - share) * 2) * 100) / 100;
 }
 
 /** Futures: up to +50% for picks made as soon as the question opened, falling to 0 at lock. */
@@ -160,8 +174,9 @@ export function scoreCard({ questions, allPicks, members }: ScoreCardInput): Use
         const sole = !!inLeague && groupSized && pool.length >= MIN_GROUP_FOR_SOLE_BONUS && correct && countFor(p.optionId) === 1;
         const bold = correct ? boldMultiplier(share, sole) : 1;
         const early = correct ? earlyMultiplier(q, p.pickedAt) : 1;
-        let points = correct ? Math.round(option.points * bold * early) : 0;
-        if (isLock) points = correct ? points * 2 : -Math.max(LOCK_MIN_PENALTY, option.lockPenalty ?? 0);
+        const lock = isLock && correct ? lockMultiplier(share) : 1;
+        let points = correct ? Math.round(option.points * Math.min(MAX_PICK_MULTIPLIER, bold * early * lock)) : 0;
+        if (isLock && !correct) points = -Math.max(LOCK_MIN_PENALTY, option.lockPenalty ?? 0);
         score = { questionId: q.id, optionId: p.optionId, correct, isLock, void: false, share, boldMultiplier: bold, earlyMultiplier: early, points };
       }
       const u = results.get(p.userId) ?? { userId: p.userId, points: 0, correct: 0, boldCorrect: 0, firstPickAt: p.pickedAt, picks: [] };

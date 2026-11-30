@@ -175,3 +175,16 @@ test('the obvious-answer guess learns from earlier days', async () => {
   const after = (await today(a)).questions[3].mine; // same crowd today, more history
   expect(after.points).toBeLessThan(before.points);
 });
+
+test('every accepted answer can be opened once you have answered — not before', async () => {
+  const u = await user('dc-all');
+  await expect(as(u, () => sql('select deepcut_all_answers(deepcut_today_date(), 7)'))).rejects.toThrow(/answer_first/);
+  const pool = await answers(7);
+  await submit(u, 7, pool[0].name);
+  const { rows: [r] } = await as(u, () => sql('select deepcut_all_answers(deepcut_today_date(), 7) as a'));
+  expect(r.a).toHaveLength(pool.length);
+  expect(r.a.find((x: { name: string }) => x.name === pool[0].name).count).toBeGreaterThanOrEqual(1);
+  const counts = r.a.map((x: { count: number }) => x.count);
+  expect(counts).toEqual([...counts].sort((a: number, b: number) => b - a)); // most-said first
+  expect(r.a[r.a.length - 1].count).toBe(0); // the ones nobody said come last
+});

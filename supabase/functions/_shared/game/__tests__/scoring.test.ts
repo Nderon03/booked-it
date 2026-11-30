@@ -1,4 +1,4 @@
-import { scoreCard, rankScores, bestReceipt, boldMultiplier, earlyMultiplier, type ScoringQuestion, type ScoringPick, type Member } from '../scoring.ts';
+import { scoreCard, rankScores, bestReceipt, boldMultiplier, earlyMultiplier, lockMultiplier, type ScoringQuestion, type ScoringPick, type Member } from '../scoring.ts';
 
 const LOCK = '2027-01-31T23:00:00.000Z';
 const before = (min: number) => new Date(Date.parse(LOCK) - min * 60_000).toISOString();
@@ -22,24 +22,24 @@ describe('Bold Call', () => {
     expect(r.u1.points).toBe(10);
   });
 
-  it('half the group picked it → ×1.5', () => {
+  it('half the group picked it → ×1.67', () => {
     const picks = [p('u1', 'q1', 'a'), p('u2', 'q1', 'a'), p('u3', 'q1', 'b'), p('u4', 'q1', 'b')];
     const r = byUser(scoreCard({ questions: [q('q1', ['a'])], allPicks: picks, members: members('u1', 'u2', 'u3', 'u4') }));
-    expect(r.u1.points).toBe(15);
+    expect(r.u1.points).toBe(17);
     expect(r.u3.points).toBe(0);
   });
 
-  it('the only correct caller in a group of 4+ → ×2.5', () => {
+  it('the only correct caller in a group of 4+ → ×3', () => {
     const picks = [p('u1', 'q1', 'a'), p('u2', 'q1', 'b'), p('u3', 'q1', 'b'), p('u4', 'q1', 'b')];
     const r = byUser(scoreCard({ questions: [q('q1', ['a'])], allPicks: picks, members: members('u1', 'u2', 'u3', 'u4') }));
-    expect(r.u1.points).toBe(25);
+    expect(r.u1.points).toBe(30);
     expect(r.u1.boldCorrect).toBe(1);
   });
 
   it('no sole-caller bonus in a group of 3', () => {
     const picks = [p('u1', 'q1', 'a'), p('u2', 'q1', 'b'), p('u3', 'q1', 'b')];
     const r = byUser(scoreCard({ questions: [q('q1', ['a'])], allPicks: picks, members: members('u1', 'u2', 'u3') }));
-    expect(r.u1.points).toBe(Math.round(10 * (1 + (1 - 1 / 3))));
+    expect(r.u1.points).toBe(Math.round(10 * boldMultiplier(1 / 3, false))); // 1 of 3 → ×2.14
   });
 
   it('groups of 1–2 compare against everyone, so a solo group cannot farm the maximum', () => {
@@ -52,12 +52,15 @@ describe('Bold Call', () => {
   it('global league uses the global share', () => {
     const picks = [p('u1', 'q1', 'a'), p('u2', 'q1', 'b'), p('u3', 'q1', 'b'), p('u4', 'q1', 'b')];
     const r = byUser(scoreCard({ questions: [q('q1', ['a'])], allPicks: picks, members: null }));
-    expect(r.u1.points).toBe(Math.round(10 * 1.75)); // no sole bonus in the global league
+    expect(r.u1.points).toBe(25); // 1 of 4 → ×2.5, no sole bonus in the global league
   });
 
   it('multiplier is capped at ×3', () => {
-    expect(boldMultiplier(0, false)).toBe(2);
-    expect(boldMultiplier(0, true)).toBe(2.5);
+    expect(boldMultiplier(0, false)).toBe(3);
+    expect(boldMultiplier(0, true)).toBe(3);
+    expect(boldMultiplier(1, false)).toBe(1); // everyone picked it: face value
+    expect(boldMultiplier(0.75, false)).toBe(1.25);
+    expect(boldMultiplier(0.1, false)).toBe(3);
   });
 });
 
@@ -135,7 +138,7 @@ describe('integrity', () => {
     const picks = [p('u1', 'q1', 'a'), p('u2', 'q1', 'b'), p('u3', 'q1', 'b'), p('late', 'q1', 'b')];
     const r = byUser(scoreCard({ questions: [q('q1', ['a'])], allPicks: picks, members: m }));
     expect(r.late).toBeUndefined();
-    expect(r.u1.points).toBe(Math.round(10 * (1 + 2 / 3)));
+    expect(r.u1.points).toBe(Math.round(10 * boldMultiplier(1 / 3, false)));
   });
 
   it('scoring is deterministic: same input, same output', () => {
@@ -156,7 +159,7 @@ describe('futures early-call bonus', () => {
   it('applies to correct futures picks only', () => {
     const fq = q('f', ['a'], [['a', 25], ['b', 25]], { earlyBonus: true, opensAt });
     const r = byUser(scoreCard({ questions: [fq], allPicks: [p('early', 'f', 'a', false, opensAt), p('wrong', 'f', 'b', false, opensAt)], members: null }));
-    expect(r.early.points).toBe(Math.round(25 * 1.5 * 1.5)); // half picked it (×1.5) and earliest (×1.5)
+    expect(r.early.points).toBe(Math.round(25 * boldMultiplier(0.5, false) * 1.5)); // half picked it and earliest (×1.5)
     expect(r.wrong.points).toBe(0);
   });
 });
@@ -178,5 +181,26 @@ describe('ranking and receipts', () => {
     expect(bestReceipt(r.u1)?.questionId).toBe('q2');
     expect(bestReceipt(r.u2)?.questionId).toBe('q1');
     expect(bestReceipt(undefined)).toBeNull();
+  });
+});
+
+describe('rarity rewards (blinders)', () => {
+  const lockQ = (penalty = 0) => q('q1', ['a'], [['a', 30], ['b', 3]]);
+  it('a Lock is ×2 on a popular pick and up to ×3 on a rare one', () => {
+    expect(lockMultiplier(0.8)).toBe(2);
+    expect(lockMultiplier(0.25)).toBe(2.5);
+    expect(lockMultiplier(0)).toBe(3);
+  });
+  it('the lone locked call of a cash-in is the biggest pick there is, but capped at ×5', () => {
+    const crowd = ['u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9', 'u10'].map((u) => p(u, 'q1', 'b'));
+    const r = byUser(scoreCard({ questions: [lockQ()], allPicks: [p('u1', 'q1', 'a', true), ...crowd], members: null }));
+    expect(r.u1.points).toBe(150); // 30 × min(5, 3 × 3)
+  });
+  it('a long shot that lands roughly makes up for the ones that missed', () => {
+    // four weeks of 25% calls: one lands at ×2.5 → about as much as four safe 75% calls at ×1.25 with three landing
+    const longShot = 10 * boldMultiplier(0.25, false);
+    const safe = 3 * 10 * boldMultiplier(0.75, false);
+    expect(longShot / safe).toBeGreaterThan(0.6);
+    expect(longShot).toBeLessThan(safe); // the safe pick is still the better bet on average
   });
 });

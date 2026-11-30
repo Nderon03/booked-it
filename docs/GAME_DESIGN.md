@@ -33,13 +33,16 @@ the show, the season and all time. Then the next show's card drops and you do it
   winner 10 · finish type 15 · who scores the fall 15 · exact-number questions 20 ·
   Rumble specials 15–30 · futures 25–50.
 - **Bold Call bonus.** A correct pick earns more the fewer of your group made it.
-  Proposed: `points = base × min(3, 1 + (1 − share_who_picked_it))` with share taken from your group,
-  so if everyone picked it you get ×1, if half did you get ×1.5, and if only you did you get close
-  to ×2. A "sole correct caller" in a group of 4+ also gets ×2.5, capped at ×3.
+  `points = base × clamp(1.25 / (share + 0.25), 1, 3)` with share taken from your group:
+  75%+ picked it → ×1–1.25, half → ×1.67, one in four → ×2.5, 10% or fewer (a blinder) → ×3.
+  It roughly pays the odds, so a long shot that lands makes up for the ones that missed, but the
+  safe pick stays the better bet on average. A "sole correct caller" in a group of 4+ gets ×3.
   - In groups with fewer than 3 members, the global pick share is used instead. Otherwise a group
     of one would always earn the maximum.
   - The global league always uses the global share.
-- **Lock.** One question per card at ×2. A wrong Lock **costs points**, and the cost depends on
+- **Lock.** One question per card at ×2, rising to ×3 the fewer people made that pick
+  (`2 + 2 × max(0, 0.5 − share)`). No single pick is worth more than ×5 its base points
+  (Bold Call × Lock × early bonus), so a blinder can win a week but not a whole season. A wrong Lock **costs points**, and the cost depends on
   how "safe" the locked pick was. This stops people farming safe Locks, like locking
   "No cash-in tonight" every single week.
   - Every option has its own base points, so likely outcomes are worth little and unlikely ones a

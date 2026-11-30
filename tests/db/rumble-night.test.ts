@@ -184,8 +184,8 @@ test('a full Royal Rumble night', async () => {
   // scores: group members see their group's table, the outsider doesn't
   const groupScores = await as(u2, () => sql('select user_id, points from scores where show_id = $1 and group_id = $2', [ple.id, g.id]));
   const pts = Object.fromEntries(groupScores.rows.map((r) => [r.user_id, r.points]));
-  // u1: only one of four called Jet Rowe → sole-caller ×2.5 on 15 = 38, Locked ×2 = 76
-  expect(pts[u1]).toBe(76);
+  // u1: only one of four called Jet Rowe → sole-caller ×3, Locked rare pick ×2.5 → capped at ×5 on 15 = 75
+  expect(pts[u1]).toBe(75);
   // u2: wrong winner, and the "safe" cash-in Lock was wrong → −25
   expect(pts[u2]).toBe(-25);
   expect((await as(outsider, () => sql('select * from scores where group_id = $1', [g.id]))).rows).toHaveLength(0);

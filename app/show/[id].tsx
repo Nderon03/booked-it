@@ -176,8 +176,8 @@ export default function ShowScreen() {
 function HowItWorks() {
   const rows: [string, string, string][] = [
     ['hand-left-outline', 'Pick', 'Tap an answer. Nobody sees your picks until the bell.'],
-    ['trending-up-outline', 'Bold Call', 'The fewer of your group who get it right, the more it’s worth — up to ×2.5.'],
-    ['lock-closed-outline', 'Lock', 'One per card: ×2 if right, nothing lost if wrong — except on “safe bets” like “no cash-in tonight”, which cost points if they miss.'],
+    ['trending-up-outline', 'Bold Call', 'The fewer people who made your pick, the more it’s worth when it lands: ×1 if everyone had it, ×2.5 at 1 in 4, up to ×3 for a blinder. Long shots that land make up for the ones that miss.'],
+    ['lock-closed-outline', 'Lock', 'One per card: ×2 if right, up to ×3 if hardly anyone else made that pick. Nothing lost if wrong — except on “safe bets” like “no cash-in tonight”, which cost points if they miss. No single pick can be worth more than ×5.'],
   ];
   return (
     <Card style={{ gap: space(3.5) }}>
@@ -332,7 +332,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }} gap={2}>
           <Row gap={1.5}>
             <Ionicons name={submit.isPending || clear.isPending ? 'ellipsis-horizontal-circle' : 'checkmark-circle'} size={16} color={submit.isPending || clear.isPending ? c.muted : c.good} />
-            <P style={{ fontSize: 13, color: submit.isPending || clear.isPending ? c.muted : c.good }}>{submit.isPending || clear.isPending ? 'Saving…' : isLock ? `Pick saved · your Lock (×2, ${ifWrong})` : 'Pick saved'}</P>
+            <P style={{ fontSize: 13, color: submit.isPending || clear.isPending ? c.muted : c.good }}>{submit.isPending || clear.isPending ? 'Saving…' : isLock ? `Pick saved · your Lock (×2–3, ${ifWrong})` : 'Pick saved'}</P>
           </Row>
           {q.lockable ? (
             <Pressable
@@ -351,7 +351,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
       {revealResults && breakdown?.correct && breakdown.share <= 0.25 ? (
         <Row gap={1.5}>
           <Ionicons name="flame" size={14} color={c.gold} />
-          <P style={{ color: c.gold, fontSize: 13 }}>Bold Call — only {Math.round(breakdown.share * 100)}% picked this.</P>
+          <P style={{ color: c.gold, fontSize: 13 }}>{breakdown.share <= 0.1 ? 'Blinder' : 'Bold Call'} — only {Math.max(1, Math.round(breakdown.share * 100))}% picked this.</P>
         </Row>
       ) : null}
       {q.admin_confirm_only && !locked ? <P faint style={{ fontSize: 12 }}>Confirmed by hand after the show.</P> : null}
