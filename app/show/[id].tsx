@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Celebration } from '@/components/Celebration';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { useAllPicks, useClearPick, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useSubmitPick } from '@/lib/data';
+import { useAllPicks, useCallSurprise, useClearPick, useConfirmPicks, useMyConfirmation, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useShows, useSubmitPick } from '@/lib/data';
+import { lockStreaks } from '@/lib/progress';
 import { rpc } from '@/lib/api';
 import { Button, Card, Chip, Disclaimer, Display, Empty, ErrorText, H2, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, Strong } from '@/components/ui';
 import { Receipt } from '@/components/Receipt';
@@ -49,6 +51,10 @@ export default function ShowScreen() {
     queryFn: () => rpc<{ question_id: string; option_id: string; picks: number }[]>('pick_split', { p_show: id, p_group: league === 'global' ? null : league }),
   });
   const scores = useLeagueScores(settled ? league : undefined);
+  // your run of Locks that landed — shown while you pick, so you know what's on the line
+  const history = useLeagueScores(!locked ? 'global' : undefined);
+  const allShows = useShows();
+  const lockRun = useMemo(() => lockStreaks(userId ?? '', history.data ?? [], new Map((allShows.data ?? []).map((x) => [x.id, x.starts_at]))).current, [history.data, allShows.data, userId]);
   const groupInfo = useGroup(league !== 'global' ? league : undefined);
 
   // questions grouped under their match, in card order; show-wide questions last
@@ -99,6 +105,7 @@ export default function ShowScreen() {
           {locked && !settled ? <Pill label="Picks locked" icon="lock-closed" color={c.muted} /> : null}
           {settled ? <Pill label="Results confirmed" icon="checkmark-circle" color={c.good} /> : null}
           {!locked && openQs.length ? <Pill label={myLock ? 'Lock placed' : 'Lock unused'} icon={myLock ? 'lock-closed' : 'lock-open-outline'} color={myLock ? c.gold : c.faint} /> : null}
+          {!locked && lockRun >= 2 ? <Pill label={`${lockRun} Locks in a row`} icon="flame" color={c.primary} /> : null}
         </Row>
         {!locked && openQs.length ? (
           <View style={{ gap: space(1.5) }}>
@@ -172,8 +179,46 @@ export default function ShowScreen() {
           </View>
         );
       })}
+      {!locked && openQs.length ? <ConfirmBar showId={s.id} showTitle={s.title} left={openQs.length - picked} /> : null}
       <Disclaimer />
     </Screen>
+  );
+}
+
+/** The end of the card: confirm your picks → a short "Picks confirmed" moment → back home. */
+function ConfirmBar({ showId, showTitle, left }: { showId: string; showTitle: string; left: number }) {
+  const confirmed = useMyConfirmation(showId);
+  const confirm = useConfirmPicks(showId);
+  const [party, setParty] = useState(false);
+  if (left > 0) {
+    return (
+      <Card style={{ alignItems: 'center', gap: space(1), paddingVertical: space(4) }}>
+        <Strong>{left} {left === 1 ? 'pick' : 'picks'} to go</Strong>
+        <P muted style={{ fontSize: 13 }}>Make every pick, then confirm your card.</P>
+      </Card>
+    );
+  }
+  return (
+    <>
+      {confirmed.data ? (
+        <Card tone="good" style={{ gap: space(2), alignItems: 'center', paddingVertical: space(4) }}>
+          <Row gap={2}><Ionicons name="checkmark-done-circle" size={20} color={c.good} /><Strong>Picks confirmed</Strong></Row>
+          <P muted style={{ fontSize: 13, textAlign: 'center' }}>You can still change anything until the bell — it stays confirmed.</P>
+        </Card>
+      ) : (
+        <View style={{ gap: space(2) }}>
+          <Button title="Confirm picks" icon="checkmark-done" onPress={() => confirm.mutate(undefined, { onSuccess: () => { if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); setParty(true); } })} loading={confirm.isPending} />
+          <ErrorText error={confirm.error} />
+        </View>
+      )}
+      <Celebration
+        visible={party}
+        title="Picks confirmed"
+        body={`You're booked for ${showTitle}. We'll tell you when the results are in.`}
+        primary={{ label: 'Back to home', onPress: () => { setParty(false); router.replace('/'); } }}
+        secondary={{ label: 'Keep looking at my card', onPress: () => setParty(false) }}
+      />
+    </>
   );
 }
 
@@ -384,6 +429,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
 }) {
   const submit = useSubmitPick(showId);
   const clear = useClearPick(showId);
+  const callSurprise = useCallSurprise(showId);
   const total = (split ?? []).reduce((a, b) => a + Number(b.picks), 0);
   const isLock = !!pick?.is_lock;
   const voided = revealResults && q.status === 'void';
@@ -410,7 +456,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
       chosen: pick?.option_id === o.id,
       right: revealResults && q.correct_option_ids.includes(o.id),
       pct: total ? Math.round((count / total) * 100) : 0,
-      who: groupPicks.filter((p) => p.option_id === o.id).map((p) => names.get(p.user_id)).filter(Boolean) as string[],
+      who: groupPicks.filter((p) => p.option_id === o.id).map((p) => (names.get(p.user_id) ? `${names.get(p.user_id)}${p.called_name ? ` (said ${p.called_name})` : ''}` : null)).filter(Boolean) as string[],
     };
   };
 
@@ -445,7 +491,23 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
         </Row>
       ) : null}
 
-      {rest.length && grid ? (
+      {rest.length && grid && !locked ? (
+        <NamePicker
+          options={rest}
+          pick={pick}
+          busy={submit.isPending || callSurprise.isPending}
+          onChoose={(o) => { buzz(); submit.mutate({ questionId: q.id, optionId: o.id, isLock }); onPicked?.(); }}
+          onSurprise={async (name) => {
+            const surprise = rest.find((o) => o.is_catch_all);
+            if (!surprise) return;
+            buzz();
+            await submit.mutateAsync({ questionId: q.id, optionId: surprise.id, isLock });
+            if (name) await callSurprise.mutateAsync({ questionId: q.id, name });
+            onPicked?.();
+          }}
+          onClear={() => clear.mutate(q.id)}
+        />
+      ) : rest.length && grid ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
           {rest.map((o) => (
             <View key={o.id} style={{ flexBasis: o.is_catch_all ? '100%' : '48%', flexGrow: 1 }}>
@@ -486,7 +548,100 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
         </Row>
       ) : null}
       {q.admin_confirm_only && !locked ? <P faint style={{ fontSize: 12 }}>Confirmed by hand after the show.</P> : null}
-      <ErrorText error={submit.error ?? clear.error} />
+      <ErrorText error={submit.error ?? clear.error ?? callSurprise.error} />
+    </View>
+  );
+}
+
+/**
+ * Big field matches (Rumble, Chamber, Money in the Bank): type a name instead of scanning a wall of
+ * buttons. Announced names come up as you type; anyone else is a surprise entrant — your guess is
+ * saved with it and shown to your group after the bell (the points come from "surprise" itself).
+ */
+function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
+  options: OptionRow[]; pick?: PickRow; busy: boolean;
+  onChoose: (o: OptionRow) => void; onSurprise: (name: string | null) => void; onClear: () => void;
+}) {
+  const named = options.filter((o) => !o.is_catch_all);
+  const surprise = options.find((o) => o.is_catch_all);
+  const [text, setText] = useState('');
+  const [browse, setBrowse] = useState(false);
+  const chosen = options.find((o) => o.id === pick?.option_id);
+  const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const t = norm(text);
+  const hits = t.length >= 1 ? named.filter((o) => norm(o.label).split(' ').some((w) => w.startsWith(t)) || norm(o.label).startsWith(t)).slice(0, 5) : [];
+  const exact = named.find((o) => norm(o.label) === t);
+
+  if (chosen) {
+    const isSurprise = chosen.is_catch_all;
+    return (
+      <Row style={{ justifyContent: 'space-between', backgroundColor: c.primarySoft, borderRadius: radius.md, borderWidth: 2, borderColor: c.primary, paddingHorizontal: space(3), paddingVertical: space(3) }} gap={2}>
+        <Row gap={2} style={{ flex: 1 }}>
+          <Ionicons name="checkmark-circle" size={18} color={c.primary} />
+          <View style={{ flex: 1 }}>
+            <Strong numberOfLines={1}>{isSurprise ? (pick?.called_name ? `${pick.called_name}` : 'A surprise entrant') : chosen.label}</Strong>
+            {isSurprise ? <P muted style={{ fontSize: 12 }}>Surprise entrant · +{chosen.points}</P> : <P muted style={{ fontSize: 12 }}>+{chosen.points}</P>}
+          </View>
+        </Row>
+        <Pressable onPress={() => { setText(''); onClear(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Change this pick">
+          <P style={{ fontSize: 13, color: c.muted, textDecorationLine: 'underline' }}>Change</P>
+        </Pressable>
+      </Row>
+    );
+  }
+
+  return (
+    <View style={{ gap: space(2) }}>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        placeholder="Type a name…"
+        placeholderTextColor={c.faint}
+        autoCorrect={false}
+        autoCapitalize="words"
+        editable={!busy}
+        returnKeyType="done"
+        onSubmitEditing={() => { if (exact) onChoose(exact); }}
+        accessibilityLabel="Type a wrestler's name"
+        style={{ fontFamily: font.bodySemi, fontSize: 16, color: c.text, backgroundColor: c.surfaceAlt, borderWidth: 1, borderColor: c.borderStrong, borderRadius: radius.md, paddingHorizontal: space(3.5), paddingVertical: space(3) }}
+      />
+      {hits.length || (t.length >= 2 && surprise) ? (
+        <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
+          {hits.map((o, i) => (
+            <Pressable key={o.id} onPress={() => onChoose(o)} style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space(3.5), paddingVertical: space(3), backgroundColor: pressed ? c.raised : c.surface, borderTopWidth: i ? 1 : 0, borderTopColor: c.border })}>
+              <Strong>{o.label}</Strong><P muted style={{ fontSize: 12.5 }}>+{o.points}</P>
+            </Pressable>
+          ))}
+          {t.length >= 2 && surprise && !exact ? (
+            <Pressable onPress={() => onSurprise(text.trim())} style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space(3.5), paddingVertical: space(3), backgroundColor: pressed ? c.raised : c.surface, borderTopWidth: hits.length ? 1 : 0, borderTopColor: c.border })}>
+              <View style={{ flex: 1 }}>
+                <Strong numberOfLines={1}>“{text.trim()}” as a surprise</Strong>
+                <P muted style={{ fontSize: 12 }}>Not announced yet — scores as a surprise entrant</P>
+              </View>
+              <P style={{ fontSize: 12.5, color: c.gold }}>+{surprise.points}</P>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Pressable onPress={() => setBrowse((b) => !b)} hitSlop={6}>
+          <P muted style={{ fontSize: 12.5 }}>{browse ? 'Hide' : `See all ${named.length} announced`}</P>
+        </Pressable>
+        {surprise ? (
+          <Pressable onPress={() => onSurprise(null)} hitSlop={6}>
+            <P style={{ fontSize: 12.5, color: c.gold }}>Just pick “surprise” (+{surprise.points})</P>
+          </Pressable>
+        ) : null}
+      </Row>
+      {browse ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {named.map((o) => (
+            <Pressable key={o.id} onPress={() => onChoose(o)} style={({ pressed }) => ({ paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: c.border, backgroundColor: pressed ? c.raised : c.surfaceAlt })}>
+              <Text style={{ fontFamily: font.bodyMedium, fontSize: 13, color: c.text }}>{o.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -544,29 +699,20 @@ function Points({ value }: { value: number }) {
 }
 
 function MyResult({ score, rank, of, questions, showTitle }: { score: ScoreRow; rank: number; of: number; questions: QuestionRow[]; showTitle: string }) {
-  const best = useMemo(() => [...score.breakdown].filter((b) => b.correct).sort((a, b) => a.share - b.share)[0], [score]);
-  const q = best && questions.find((x) => x.id === best.questionId);
-  const o = q?.options.find((x) => x.id === best.optionId);
-  const medal = rank === 1 ? c.gold : rank === 2 ? c.silver : rank === 3 ? c.bronze : c.muted;
+  const live = score.breakdown.filter((b) => !b.void);
+  const bestPick = useMemo(() => [...live].filter((b) => b.correct).sort((a, b) => a.share - b.share || b.points - a.points)[0], [live]);
+  const q = bestPick && questions.find((x) => x.id === bestPick.questionId);
+  const o = q?.options.find((x) => x.id === bestPick.optionId);
   return (
-    <View style={{ gap: space(3) }}>
-      <Card style={{ gap: space(3) }}>
-        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <View>
-            <Label>Your night</Label>
-            <Display style={{ color: c.text }}>{score.points}<Text style={{ fontSize: 20, color: c.muted }}> pts</Text></Display>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Label>Rank</Label>
-            <Display style={{ color: medal }}>#{rank}<Text style={{ fontSize: 20, color: c.muted }}> of {of}</Text></Display>
-          </View>
-        </Row>
-        <Row gap={4}>
-          <Row gap={1.5}><Ionicons name="checkmark-circle" size={15} color={c.good} /><P muted style={{ fontSize: 13 }}>{score.correct} correct</P></Row>
-          <Row gap={1.5}><Ionicons name="flame" size={15} color={c.gold} /><P muted style={{ fontSize: 13 }}>{score.bold_correct} bold calls</P></Row>
-        </Row>
-      </Card>
-      {q && o ? <Receipt showTitle={showTitle} prompt={q.prompt} answer={o.label} share={best!.share} points={best!.points} /> : null}
-    </View>
+    <Receipt
+      showTitle={showTitle}
+      total={score.points}
+      rank={rank}
+      of={of}
+      correct={live.filter((b) => b.correct).length}
+      picks={live.length}
+      perfect={live.length >= 3 && live.every((b) => b.correct)}
+      best={q && o ? { prompt: q.prompt, answer: o.label, share: bestPick!.share, points: bestPick!.points } : null}
+    />
   );
 }

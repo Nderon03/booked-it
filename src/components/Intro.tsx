@@ -8,8 +8,8 @@ import { c, space } from '@/theme/tokens';
 const KEY = 'seen-intro-v1';
 const STEPS: [React.ComponentProps<typeof Ionicons>['name'], string, string, string][] = [
   ['hand-left-outline', c.primary, 'Call the card', 'Before every Raw, SmackDown and PLE, pick who wins, how it ends and more. Picks stay secret until the bell.'],
-  ['lock-closed', c.gold, 'Lock your surest pick', 'One per card: double points if you’re right — nothing lost if you’re wrong (only “safe bets” cost).'],
-  ['briefcase', c.gold, 'Climb the ladder', 'Bold calls score most. Earn XP, grab the briefcase to level up, and take the title in your group.'],
+  ['lock-closed', c.gold, 'Lock your surest pick', 'One per card: ×2 if you’re right, up to ×3 if hardly anyone else saw it — nothing lost if you’re wrong (only “safe bets” cost).'],
+  ['briefcase', c.gold, 'Climb the ladder', 'The rarer your right call, the more it’s worth. Earn XP and badges, win your weekly head-to-head and take the title in your group.'],
 ];
 
 /** Shown once, on the first visit. */

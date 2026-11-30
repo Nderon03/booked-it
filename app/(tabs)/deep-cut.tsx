@@ -4,12 +4,13 @@
  * in src/deepcut so it could be lifted into its own app later.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar, Button, Card, Display, Empty, H1, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, SectionHeader, Strong } from '@/components/ui';
-import { deepCutUrl, shareMessage, useDeepCutPeople, useDeepCutResults, useDeepCutSubmit, useDeepCutToday } from '@/deepcut/api';
+import { Avatar, Button, Card, Chip, Display, Empty, H1, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, SectionHeader, Strong } from '@/components/ui';
+import { deepCutUrl, shareMessage, useDeepCutPeople, useDeepCutResults, useDeepCutSubmit, useDeepCutToday, useDeepCutWeek } from '@/deepcut/api';
+import { useMyGroups } from '@/lib/data';
 import { DIFFICULTY_LABEL, exactPerson, rarity, rarityLabel, searchPeople, share, shareText, type Results, type SubmitResult, type Today, type TodayQuestion, type Top } from '@/deepcut/logic';
 import { Splash } from '@/deepcut/Splash';
 import { useConfirm } from '@/components/Confirm';
@@ -354,6 +355,8 @@ function Final() {
         ))}
       </View>
 
+      <WeekLeague />
+
       {r.leaders.length ? (
         <View style={{ gap: space(3) }}>
           <SectionHeader title="Today's top 10" />
@@ -369,6 +372,43 @@ function Final() {
           </Card>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** This week's league: your best 5 days of 7 count. Everyone, or just one of your groups. */
+function WeekLeague() {
+  const groups = useMyGroups();
+  const [scope, setScope] = useState<string | null>(null);
+  const week = useDeepCutWeek(scope);
+  const w = week.data;
+  const range = w ? `${new Date(w.week_start + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })} – ${new Date(w.week_end + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : '';
+  return (
+    <View style={{ gap: space(3) }}>
+      <SectionHeader title="This week" action={<P muted style={{ fontSize: 12.5 }}>{range}</P>} />
+      {(groups.data?.length ?? 0) > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          <Chip label="Everyone" icon="globe-outline" active={scope === null} onPress={() => setScope(null)} />
+          {groups.data!.map((g) => <Chip key={g.id} label={g.name} icon="people" active={scope === g.id} onPress={() => setScope(g.id)} />)}
+        </ScrollView>
+      ) : null}
+      <Card style={{ gap: space(3) }}>
+        {week.isLoading ? <P faint>Loading…</P> : !w || !w.leaders.length ? <P muted>No scores yet this week.</P> : (
+          <>
+            {w.leaders.map((l) => (
+              <Row key={`${l.name}-${l.rank}`} gap={3}>
+                <Text style={{ width: 22, fontFamily: font.displayHeavy, fontSize: 18, color: l.rank === 1 ? c.gold : c.muted }}>{l.rank}</Text>
+                <Avatar name={l.name} size={28} highlight={l.me} />
+                <Strong style={{ flex: 1, color: l.me ? c.gold : c.text }} numberOfLines={1}>{l.name}{l.me ? ' (you)' : ''}</Strong>
+                <P faint style={{ fontSize: 12 }}>{l.days}d</P>
+                <Strong style={{ width: 48, textAlign: 'right' }}>{l.total}</Strong>
+              </Row>
+            ))}
+            {w.me && !w.leaders.some((l) => l.me) ? <P muted style={{ fontSize: 13 }}>You: #{w.me.rank} · {w.me.total} pts</P> : null}
+          </>
+        )}
+        <P faint style={{ fontSize: 12 }}>Your best 5 days of the week count, so missing a day or two doesn’t sink you. Top of the week earns Trivia Champ.</P>
+      </Card>
     </View>
   );
 }

@@ -68,6 +68,6 @@ test('members see who has picked — counts only — and outsiders see nothing',
   const mine = Object.fromEntries(rows.map((r) => [r.user_id, r]));
   expect(mine[mate]).toMatchObject({ picks: 1, has_lock: true });
   expect(mine[host]).toMatchObject({ picks: 0, has_lock: false });
-  expect(Object.keys(rows[0])).toEqual(['user_id', 'picks', 'has_lock']); // never which option
+  expect(Object.keys(rows[0])).toEqual(['user_id', 'picks', 'has_lock', 'confirmed']); // never which option
   await expect(as(outsider, () => db.query('select * from group_pick_progress($1, $2)', [g.id, s.id]))).rejects.toThrow(/not_a_member/);
 });

@@ -8,6 +8,9 @@ const FRIENDLY: Record<string, string> = {
   too_many_groups: 'You’re in the maximum number of groups.',
   group_full: 'That group is full.',
   not_signed_in: 'Please sign in again.',
+  picks_incomplete: 'Pick every question first, then confirm.',
+  pick_surprise_first: 'Choose “surprise entrant” first.',
+  answer_first: 'Answer the question first to see every answer.',
   already_answered: 'You’ve already answered this one — on to the next.',
   question_not_found: 'That question has gone — pull down to refresh.',
 };

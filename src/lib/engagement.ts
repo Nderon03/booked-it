@@ -71,3 +71,89 @@ export function rivalryLine(r: Rivalry, name: string): string {
   if (r.losses > r.wins) return `${name} leads you ${r.losses}–${r.wins}`;
   return `All square with ${name} ${r.wins}–${r.losses}`;
 }
+
+// ── Weekly head-to-head ─────────────────────────────────────────────────────────────────────
+/** Show week (Monday–Sunday, US Eastern so a Sunday-night PLE stays in its weekend). */
+export function showWeek(iso: string): number {
+  return weekIndex(new Date(Date.parse(iso) - 5 * 3600_000).toISOString());
+}
+
+/**
+ * Who plays whom in a given week: a round-robin over the group (sorted ids, so everyone sees the
+ * same pairs), rotating each week so you meet everyone in turn. Odd groups: one person sits out.
+ */
+export function pairings(memberIds: string[], week: number): [string, string | null][] {
+  const ids = [...new Set(memberIds)].sort();
+  if (ids.length < 2) return ids.map((id) => [id, null]);
+  const list: (string | null)[] = ids.length % 2 ? [...ids, null] : [...ids];
+  const n = list.length;
+  const round = ((week % (n - 1)) + (n - 1)) % (n - 1);
+  const rot = [list[0], ...list.slice(1).map((_, i) => list[1 + ((i + round) % (n - 1))])];
+  const out: [string, string | null][] = [];
+  for (let i = 0; i < n / 2; i++) {
+    const a = rot[i];
+    const b = rot[n - 1 - i];
+    if (a === null) out.push([b as string, null]);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+export function opponentFor(me: string, memberIds: string[], week: number): string | null {
+  for (const [a, b] of pairings(memberIds, week)) {
+    if (a === me) return b;
+    if (b === me) return a;
+  }
+  return null;
+}
+
+export interface HeadToHead {
+  week: number;
+  opponent: string | null;
+  me: number;
+  them: number;
+  /** finished weeks you won / lost / drew (weeks where at least one of you played) */
+  record: { wins: number; losses: number; draws: number };
+}
+
+/** This week's matchup (points from this group's confirmed scores) and your record in past weeks. */
+export function headToHead(me: string, memberIds: string[], groupRows: ScoreRow[], shows: Pick<Show, 'id' | 'starts_at'>[], now: Date): HeadToHead {
+  const weekOf = new Map(shows.map((s) => [s.id, showWeek(s.starts_at)]));
+  const pts = (user: string, week: number) => groupRows.filter((r) => r.user_id === user && weekOf.get(r.show_id) === week).reduce((a, r) => a + r.points, 0);
+  const played = (user: string, week: number) => groupRows.some((r) => r.user_id === user && weekOf.get(r.show_id) === week);
+  const thisWeek = showWeek(now.toISOString());
+  const record = { wins: 0, losses: 0, draws: 0 };
+  const weeks = [...new Set(groupRows.filter((r) => r.user_id === me).map((r) => weekOf.get(r.show_id)).filter((w): w is number => w !== undefined && w < thisWeek))];
+  for (const w of weeks) {
+    const opp = opponentFor(me, memberIds, w);
+    if (!opp || !(played(me, w) || played(opp, w))) continue;
+    const [a, b] = [pts(me, w), pts(opp, w)];
+    if (a > b) record.wins++;
+    else if (a < b) record.losses++;
+    else record.draws++;
+  }
+  const opponent = opponentFor(me, memberIds, thisWeek);
+  return { week: thisWeek, opponent, me: pts(me, thisWeek), them: opponent ? pts(opponent, thisWeek) : 0, record };
+}
+
+// ── Blinder of the Week ─────────────────────────────────────────────────────────────────────
+export interface Blinder { userId: string; showId: string; questionId: string; optionId: string; share: number; points: number }
+
+/**
+ * The rarest correct call on any card from the last 7 days (everyone, global league). Only
+ * counts real long shots (25% or fewer) and never a show the viewer is hiding with Spoiler Shield.
+ */
+export function blinderOfTheWeek(globalRows: ScoreRow[], shows: Pick<Show, 'id' | 'starts_at' | 'status'>[], hidden: Set<string>, now: Date): Blinder | null {
+  const recent = new Set(shows.filter((s) => s.status === 'settled' && !hidden.has(s.id) && now.getTime() - Date.parse(s.starts_at) <= 7 * 86400_000).map((s) => s.id));
+  let best: Blinder | null = null;
+  for (const r of globalRows) {
+    if (r.group_id !== null || !recent.has(r.show_id)) continue;
+    for (const b of r.breakdown) {
+      if (!b.correct || b.void || b.share > 0.25) continue;
+      if (!best || b.share < best.share || (b.share === best.share && b.points > best.points)) {
+        best = { userId: r.user_id, showId: r.show_id, questionId: b.questionId, optionId: b.optionId, share: b.share, points: b.points };
+      }
+    }
+  }
+  return best;
+}

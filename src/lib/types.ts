@@ -18,7 +18,7 @@ export interface QuestionRow {
   status: 'open' | 'settled' | 'void'; correct_option_ids: string[]; void_reason: string | null; resolved_by: string | null; created_at?: string;
   options: OptionRow[];
 }
-export interface PickRow { user_id: string; question_id: string; option_id: string; show_id: string; is_lock: boolean; picked_at: string }
+export interface PickRow { user_id: string; question_id: string; option_id: string; show_id: string; is_lock: boolean; picked_at: string; called_name?: string | null }
 export interface Group { id: string; name: string; invite_code: string; created_by: string; created_at: string }
 export interface ScoreRow {
   show_id: string; group_id: string | null; user_id: string; points: number; correct: number; bold_correct: number; first_pick_at: string;

@@ -22,6 +22,20 @@ export function useDeepCutResults(enabled: boolean) {
   return useQuery({ queryKey: ['deepcut', 'results', userId], enabled: enabled && !!userId, queryFn: () => rpc<Results>('deepcut_results'), refetchInterval: 60_000 });
 }
 
+export type DeepCutWeek = { week_start: string; week_end: string; players: number; me: { rank: number; total: number; days: number } | null; leaders: { name: string; total: number; days: number; rank: number; me: boolean }[] };
+
+/** This week's DEEP CUT league (best 5 days count) — everyone, or one group. */
+export function useDeepCutWeek(groupId: string | null) {
+  const { userId } = useAuth();
+  return useQuery({ queryKey: ['deepcut', 'week', userId, groupId], enabled: !!userId, queryFn: () => rpc<DeepCutWeek>('deepcut_week', { p_group: groupId }), refetchInterval: 5 * 60_000 });
+}
+
+/** Your DEEP CUT record, for badges. */
+export function useDeepCutStats() {
+  const { userId } = useAuth();
+  return useQuery({ queryKey: ['deepcut', 'stats', userId], enabled: !!userId, queryFn: () => rpc<{ days: number; best_streak: number; unique_answers: number; weekly_wins: number }>('deepcut_my_stats'), staleTime: 10 * 60_000 });
+}
+
 export function useDeepCutSubmit() {
   const qc = useQueryClient();
   return useMutation({

@@ -76,8 +76,6 @@ function rumblePack(m: MatchDef): QuestionDef[] {
     q('most_eliminations', `${t}: who gets the most eliminations? (ties: all leaders count)`, people(20, 30), { multiCorrect: true }),
     q('entrant_1', `${t}: who enters at #1?`, people(15, 25)),
     q('entrant_30', `${t}: who enters at #30?`, people(20, 30)),
-    q('winner_entry_band', `${t}: what number does the winner enter at?`, [opt('#1–10', 15), opt('#11–20', 12), opt('#21–30', 10)], { adminConfirmOnly: true }),
-    q('surprise_count', `${t}: how many unannounced entrants?`, [opt('0–2', 15), opt('3–5', 15), opt('6 or more', 20, 0, { key: '6-plus' })], { adminConfirmOnly: true }),
   ];
 }
 

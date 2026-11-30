@@ -43,7 +43,7 @@ describe('each match type asks its own questions (remembered per type)', () => {
   });
 
   it('Royal Rumble keeps its full pack incl. most eliminations and Iron Man', () => {
-    expect(kinds({ key: 'rr', stipulation: 'rumble', name: "Men's Royal Rumble", sides: singles(['A1', 'B1']) })).toEqual(['winner', 'first_eliminated', 'iron_man', 'most_eliminations', 'entrant_1', 'entrant_30', 'winner_entry_band', 'surprise_count']);
+    expect(kinds({ key: 'rr', stipulation: 'rumble', name: "Men's Royal Rumble", sides: singles(['A1', 'B1']) })).toEqual(['winner', 'first_eliminated', 'iron_man', 'most_eliminations', 'entrant_1', 'entrant_30']);
   });
 
   it('Hell in a Cell: pinfall/submission finish, no DQ option; TLC / ladder: winner only', () => {

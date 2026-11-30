@@ -50,7 +50,7 @@ describe('Royal Rumble pack', () => {
   const qs = matchQuestions(rumble);
 
   it('has the full set of Rumble questions', () => {
-    expect(qs.map((q) => q.kind)).toEqual(['winner', 'first_eliminated', 'iron_man', 'most_eliminations', 'entrant_1', 'entrant_30', 'winner_entry_band', 'surprise_count']);
+    expect(qs.map((q) => q.kind)).toEqual(['winner', 'first_eliminated', 'iron_man', 'most_eliminations', 'entrant_1', 'entrant_30']);
   });
 
   it('every person question includes a surprise option, worth more', () => {

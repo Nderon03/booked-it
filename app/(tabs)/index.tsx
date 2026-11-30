@@ -6,7 +6,7 @@ import { standings } from '@/lib/leaderboard';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useGroup, useLeagueScores, useMyGroups, useMyPicks, useMyProgress, useQuestions, useReveals, useShows } from '@/lib/data';
-import { weeklyStreak } from '@/lib/engagement';
+import { blinderOfTheWeek, weeklyStreak } from '@/lib/engagement';
 import { useDeepCutToday } from '@/deepcut/api';
 import { Intro } from '@/components/Intro';
 import { supabase } from '@/lib/supabase';
@@ -52,6 +52,7 @@ export default function Shows() {
       {next ? <NextUp show={next} now={now} /> : null}
 
       <DeepCutPromo />
+      <BlinderCard />
       <QuickTiles />
       <LevelStrip />
 
@@ -222,6 +223,35 @@ function DeepCutPromo() {
         <Ionicons name="chevron-forward" size={20} color={c.muted} />
       </Row>
       {done && !finished ? <ProgressBar value={done / qs.length} color={c.futures} /> : null}
+    </Card>
+  );
+}
+
+/** Blinder of the Week: the rarest correct call anyone made in the last 7 days. */
+function BlinderCard() {
+  const global = useLeagueScores('global');
+  const shows = useShows();
+  const reveals = useReveals();
+  const { profile } = useAuth();
+  const best = React.useMemo(() => {
+    const hidden = hiddenShows(shows.data ?? [], reveals.data ?? new Set(), profile?.spoiler_free !== false);
+    return blinderOfTheWeek(global.data ?? [], shows.data ?? [], hidden, new Date());
+  }, [global.data, shows.data, reveals.data, profile?.spoiler_free]);
+  const qs = useQuestions(best?.showId);
+  const who = useQuery({ queryKey: ['name', best?.userId], enabled: !!best, queryFn: async () => (await supabase.from('profiles').select('display_name').eq('id', best!.userId).single()).data?.display_name as string | undefined });
+  if (!best) return null;
+  const q = qs.data?.find((x) => x.id === best.questionId);
+  const o = q?.options.find((x) => x.id === best.optionId);
+  const show = shows.data?.find((x) => x.id === best.showId);
+  if (!q || !o || !who.data) return null;
+  return (
+    <Card onPress={() => router.push(`/show/${best.showId}`)} tone="gold" style={{ padding: space(4), gap: space(2) }}>
+      <Row gap={2}>
+        <Ionicons name="flash" size={15} color={c.gold} />
+        <Label color={c.gold}>Blinder of the week</Label>
+      </Row>
+      <Text style={{ fontFamily: font.displayHeavy, fontSize: 22, color: c.text, textTransform: 'uppercase' }} numberOfLines={2}>{who.data} called {o.label}</Text>
+      <P muted style={{ fontSize: 13.5 }} numberOfLines={2}>{q.prompt} · {show?.title} · only {Math.max(1, Math.round(best.share * 100))}% saw it coming · +{best.points}</P>
     </Card>
   );
 }

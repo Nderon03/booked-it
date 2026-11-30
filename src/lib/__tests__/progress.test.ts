@@ -1,4 +1,4 @@
-import { badgesFor, levelFor, LEVELS, RUNGS, showXp, statsFor } from '../progress';
+import { badgesFor, levelFor, LEVELS, lockStreaks, RUNGS, showXp, statsFor } from '../progress';
 import type { ScoreRow } from '../types';
 
 type B = ScoreRow['breakdown'][number];
@@ -53,7 +53,29 @@ describe('badges', () => {
   it('are earned from real results only', () => {
     const rows = [row('s1', 'me', 80, [pick(true, 0.05, { isLock: true }), pick(true), pick(true), pick(true), pick(true)], 1), row('s1', 'x', 10)];
     const earned = badgesFor('me', rows).filter((b) => b.earned).map((b) => b.key);
-    expect(earned).toEqual(['debut', 'called-it', 'cash-in', 'upset', 'show-stealer', 'five-star']);
-    expect(badgesFor('me', rows).find((b) => b.key === 'iron-man')?.progress).toBe('1 / 10');
+    expect(earned).toEqual(['perfect', 'blinder', 'show-stealer']);
+  });
+  it('upgrade Bronze → Silver → Gold → Hall of Fame as you do it again', () => {
+    const perfect = (n: number) => Array.from({ length: n }, (_, i) => row(`s${i}`, 'me', 50, [pick(true), pick(true), pick(true)]));
+    const at = (n: number) => badgesFor('me', perfect(n)).find((b) => b.key === 'perfect')!;
+    expect(at(0)).toMatchObject({ tier: 0, tierName: null, next: 1, earned: false });
+    expect(at(1)).toMatchObject({ tier: 1, tierName: 'Bronze', next: 3 });
+    expect(at(3)).toMatchObject({ tier: 2, tierName: 'Silver', next: 10 });
+    expect(at(25)).toMatchObject({ tier: 4, tierName: 'Hall of Fame', next: null });
+  });
+  it('lock streaks count Locks that landed in a row, in show order', () => {
+    const start = new Map([['a', '2026-01-01'], ['b', '2026-01-02'], ['c', '2026-01-03'], ['d', '2026-01-04']]);
+    const rows = [
+      row('c', 'me', 10, [pick(true, 0.5, { isLock: true })]),
+      row('a', 'me', 10, [pick(true, 0.5, { isLock: true })]),
+      row('b', 'me', 10, [pick(true, 0.5, { isLock: true })]),
+      row('d', 'me', 10, [pick(false, 0.5, { isLock: true })]),
+    ];
+    expect(lockStreaks('me', rows, start)).toEqual({ best: 3, current: 0 });
+  });
+  it('DEEP CUT and group badges use the numbers they are given', () => {
+    const b = badgesFor('me', [], { deepcut: { days: 40, best_streak: 31, unique_answers: 12, weekly_wins: 0 }, headToHeadWins: 1, weekStreakBest: 4 });
+    const t = Object.fromEntries(b.map((x) => [x.key, x.tierName]));
+    expect(t).toMatchObject({ 'deep-diver': 'Silver', 'deepest-cut': 'Silver', 'dc-champ': null, 'head-to-head': 'Bronze', 'week-streak': 'Bronze' });
   });
 });

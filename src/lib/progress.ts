@@ -107,32 +107,74 @@ export function statsFor(userId: string, globalRows: ScoreRow[]): Stats {
   };
 }
 
-// ── Badges ──────────────────────────────────────────────────────────────────────────────────
+// ── Badges (tiered: earn it again and it upgrades) ──────────────────────────────────────────
+export const TIERS = ['Bronze', 'Silver', 'Gold', 'Hall of Fame'] as const;
+export type TierName = (typeof TIERS)[number];
+
 export interface Badge {
   key: string;
   name: string;
+  /** what counts, e.g. "Cards where every pick was right" */
   how: string;
   icon: string; // Ionicons name
+  /** how many you've done */
+  count: number;
+  /** thresholds for Bronze → Hall of Fame */
+  steps: [number, number, number, number];
+  /** 0 = not yet, 1–4 = Bronze…Hall of Fame */
+  tier: number;
+  tierName: TierName | null;
+  /** next threshold (null at Hall of Fame) */
+  next: number | null;
   earned: boolean;
-  /** e.g. "3 / 10" while still working towards it */
-  progress?: string;
 }
 
-export function badgesFor(userId: string, globalRows: ScoreRow[]): Badge[] {
+export interface DeepCutStats { days: number; best_streak: number; unique_answers: number; weekly_wins: number }
+
+function tiered(key: string, name: string, how: string, icon: string, count: number, steps: [number, number, number, number]): Badge {
+  const tier = steps.filter((t) => count >= t).length;
+  return { key, name, how, icon, count, steps, tier, tierName: tier ? TIERS[tier - 1] : null, next: tier < 4 ? steps[tier] : null, earned: tier > 0 };
+}
+
+/** Longest run of Locks that landed, in show order (a wrong Lock resets it; a void one is skipped). */
+export function lockStreaks(userId: string, rows: ScoreRow[], showStart?: Map<string, string>): { best: number; current: number } {
+  const mine = rows.filter((r) => r.user_id === userId && r.group_id === null);
+  const ordered = showStart ? [...mine].sort((a, b) => (showStart.get(a.show_id) ?? '').localeCompare(showStart.get(b.show_id) ?? '')) : mine;
+  let best = 0;
+  let run = 0;
+  for (const r of ordered) {
+    const lock = r.breakdown.find((b) => b.isLock && !b.void);
+    if (!lock) continue;
+    run = lock.correct ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return { best, current: run };
+}
+
+/** Cards where every (non-void) pick was right — at least 3 picks. */
+export function perfectCards(userId: string, rows: ScoreRow[]): number {
+  return rows.filter((r) => {
+    if (r.user_id !== userId || r.group_id !== null) return false;
+    const live = r.breakdown.filter((b) => !b.void);
+    return live.length >= 3 && live.every((b) => b.correct);
+  }).length;
+}
+
+export function badgesFor(userId: string, globalRows: ScoreRow[], extra: { showStart?: Map<string, string>; weekStreakBest?: number; deepcut?: DeepCutStats | null; headToHeadWins?: number } = {}): Badge[] {
   const s = statsFor(userId, globalRows);
   const mine = globalRows.filter((r) => r.user_id === userId && r.group_id === null);
-  const upset = mine.some((r) => r.breakdown.some((b) => b.correct && b.share <= 0.1));
-  const fiveStar = mine.some((r) => {
-    const live = r.breakdown.filter((b) => !b.void);
-    return live.length >= 5 && live.every((b) => b.correct);
-  });
+  const blinders = mine.reduce((n, r) => n + r.breakdown.filter((b) => b.correct && !b.void && b.share <= 0.1).length, 0);
+  const dc = extra.deepcut;
   return [
-    { key: 'debut', name: 'Debut', how: 'Play your first card', icon: 'mic-outline', earned: s.shows >= 1 },
-    { key: 'called-it', name: 'Called It', how: 'Get a pick right that 25% or fewer made', icon: 'flame-outline', earned: s.boldCalls >= 1 },
-    { key: 'cash-in', name: 'Cash-In', how: 'Land a Lock', icon: 'briefcase-outline', earned: s.locksLanded >= 1 },
-    { key: 'upset', name: 'Upset Special', how: 'Get a pick right that 10% or fewer made', icon: 'flash-outline', earned: upset },
-    { key: 'show-stealer', name: 'Show Stealer', how: 'Top the global table for a show', icon: 'star-outline', earned: s.showWins >= 1 },
-    { key: 'five-star', name: 'Five-Star Card', how: 'Get every pick right on a card (5+ picks)', icon: 'sparkles-outline', earned: fiveStar },
-    { key: 'iron-man', name: 'Iron Man', how: 'Play 10 cards', icon: 'barbell-outline', earned: s.shows >= 10, progress: s.shows < 10 ? `${s.shows} / 10` : undefined },
+    tiered('perfect', 'Perfect Card', 'Every pick right on a card', 'sparkles', perfectCards(userId, globalRows), [1, 3, 10, 25]),
+    tiered('blinder', 'Blinder', 'Right when 10% or fewer saw it coming', 'flash', blinders, [1, 5, 20, 50]),
+    tiered('lock-streak', 'Lock Streak', 'Locks landed in a row (best run)', 'lock-closed', lockStreaks(userId, globalRows, extra.showStart).best, [3, 5, 10, 20]),
+    tiered('show-stealer', 'Show Stealer', 'Topped everyone on a card', 'star', s.showWins, [1, 5, 15, 40]),
+    tiered('head-to-head', 'Head-to-Head', 'Weekly group head-to-heads won', 'people', extra.headToHeadWins ?? 0, [1, 10, 25, 50]),
+    tiered('regular', 'Regular', 'Cards played', 'tv', s.shows, [5, 25, 75, 150]),
+    tiered('week-streak', 'Every Week', 'Weeks in a row with a card played (best)', 'calendar', extra.weekStreakBest ?? 0, [4, 10, 26, 52]),
+    tiered('deep-diver', 'Deep Diver', 'DEEP CUT days in a row (best)', 'diamond', dc?.best_streak ?? 0, [7, 30, 100, 365]),
+    tiered('deepest-cut', 'Deepest Cut', 'DEEP CUT answers nobody else gave', 'eye', dc?.unique_answers ?? 0, [1, 10, 50, 150]),
+    tiered('dc-champ', 'Trivia Champ', 'DEEP CUT weeks finished top', 'trophy', dc?.weekly_wins ?? 0, [1, 5, 15, 40]),
   ];
 }

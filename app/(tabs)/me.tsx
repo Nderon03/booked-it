@@ -3,9 +3,10 @@ import { Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
-import { useLeagueScores, useReveals, useShows } from '@/lib/data';
+import { useHeadToHeadWins, useLeagueScores, useReveals, useShows } from '@/lib/data';
 import { hiddenShows } from '@/lib/leaderboard';
-import { badgesFor, levelFor, statsFor, RUNGS, XP_PER_BOLD_CALL, XP_PER_CORRECT_LOCK, XP_PER_SHOW } from '@/lib/progress';
+import { badgesFor, levelFor, statsFor, RUNGS, XP_PER_BOLD_CALL, XP_PER_CORRECT_LOCK, XP_PER_SHOW, type Badge } from '@/lib/progress';
+import { useDeepCutStats } from '@/deepcut/api';
 import { weeklyStreak } from '@/lib/engagement';
 import { usernameAvailable } from '@/lib/auth';
 import { usernameProblem } from '@/lib/validation';
@@ -42,9 +43,14 @@ export default function Me() {
 
   const stats = useMemo(() => statsFor(userId ?? '', global.data ?? []), [userId, global.data]);
   const level = levelFor(stats.xp);
-  const badges = useMemo(() => badgesFor(userId ?? '', global.data ?? []), [userId, global.data]);
-  const earned = badges.filter((b) => b.earned).length;
   const streak = weeklyStreak(userId ?? '', global.data, shows.data ?? [], new Date());
+  const dcStats = useDeepCutStats();
+  const h2h = useHeadToHeadWins(shows.data);
+  const badges = useMemo(
+    () => badgesFor(userId ?? '', global.data ?? [], { showStart: new Map((shows.data ?? []).map((x) => [x.id, x.starts_at])), weekStreakBest: streak.best, deepcut: dcStats.data ?? null, headToHeadWins: h2h.data ?? 0 }),
+    [userId, global.data, shows.data, streak.best, dcStats.data, h2h.data],
+  );
+  const earned = badges.filter((b) => b.earned).length;
 
   async function save(patch: { display_name?: string; spoiler_free?: boolean; name_set?: boolean; username?: string }) {
     setSaving(true); setError(null);
@@ -149,17 +155,7 @@ export default function Me() {
       <View style={{ gap: space(3) }}>
         <SectionHeader title="Badges" action={<P muted style={{ fontSize: 13 }}>{earned} of {badges.length}</P>} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
-          {badges.map((b) => (
-            <View key={b.key} style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: b.earned ? `${c.gold}66` : c.border, padding: space(3), gap: space(1.5), opacity: b.earned ? 1 : 0.6 }}>
-              <Row gap={2}>
-                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: b.earned ? c.goldSoft : c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name={(b.earned ? b.icon : 'lock-closed-outline') as never} size={16} color={b.earned ? c.gold : c.faint} />
-                </View>
-                <Strong style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>{b.name}</Strong>
-              </Row>
-              <P muted style={{ fontSize: 12.5, lineHeight: 17 }}>{b.how}{b.progress ? ` · ${b.progress}` : ''}</P>
-            </View>
-          ))}
+          {badges.map((b) => <BadgeTile key={b.key} b={b} />)}
         </View>
       </View>
 
@@ -204,6 +200,35 @@ function Stat({ label, value, sub, icon }: { label: string; value: string; sub?:
       </Row>
       <Text style={{ fontFamily: font.displayHeavy, fontSize: 26, color: c.text }}>{value}</Text>
       {sub ? <P faint style={{ fontSize: 11.5 }}>{sub}</P> : null}
+    </View>
+  );
+}
+
+const TIER_COLOR = [c.faint, c.bronze, c.silver, c.gold, '#A88BFA'];
+
+/** A badge that levels up: Bronze → Silver → Gold → Hall of Fame, with progress to the next tier. */
+function BadgeTile({ b }: { b: Badge }) {
+  const color = TIER_COLOR[b.tier];
+  const prev = b.tier ? b.steps[b.tier - 1] : 0;
+  const pct = b.next === null ? 1 : Math.max(0, Math.min(1, (b.count - prev) / (b.next - prev)));
+  return (
+    <View style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: b.earned ? `${color}77` : c.border, padding: space(3), gap: space(2) }}>
+      <Row gap={2}>
+        <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: b.earned ? `${color}22` : c.surfaceAlt, borderWidth: b.earned ? 1.5 : 0, borderColor: color, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={b.icon as never} size={16} color={b.earned ? color : c.faint} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Strong style={{ fontSize: 14 }} numberOfLines={1}>{b.name}</Strong>
+          <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', color: b.earned ? color : c.faint }}>{b.tierName ?? 'Not yet'}</Text>
+        </View>
+      </Row>
+      <P muted style={{ fontSize: 12, lineHeight: 16 }}>{b.how}</P>
+      <View style={{ gap: 4 }}>
+        <View style={{ height: 5, borderRadius: 3, backgroundColor: c.surfaceAlt, overflow: 'hidden' }}>
+          <View style={{ width: `${pct * 100}%`, height: '100%', backgroundColor: b.earned ? color : c.borderStrong }} />
+        </View>
+        <P faint style={{ fontSize: 11 }}>{b.next === null ? `${b.count} · maxed out` : `${b.count} / ${b.next} for ${b.tier < 4 ? ['Bronze', 'Silver', 'Gold', 'Hall of Fame'][b.tier] : ''}`}</P>
+      </View>
     </View>
   );
 }

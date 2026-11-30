@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { q, rpc } from './api';
 import type { Group, MatchRow, PickRow, Profile, QuestionRow, ScoreRow, Season, Show, StorylineRow } from './types';
 import { useAuth } from '@/providers/AuthProvider';
+import { headToHead } from './engagement';
 
 export function useShows() {
   return useQuery({
@@ -98,6 +99,36 @@ export function useClearPick(showId: string) {
   });
 }
 
+/** Typed name for a surprise-entrant pick (shown to your group after the lock). */
+export function useCallSurprise(showId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { questionId: string; name: string }) => rpc('call_surprise', { p_question: v.questionId, p_name: v.name }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['picks', showId] }),
+  });
+}
+
+/** Whether you've confirmed your picks for a card. */
+export function useMyConfirmation(showId: string | undefined) {
+  const { userId } = useAuth();
+  return useQuery({
+    queryKey: ['confirmed', showId, userId],
+    enabled: !!showId && !!userId,
+    queryFn: async () => (await q<{ confirmed_at: string }[]>(supabase.from('pick_confirmations').select('confirmed_at').eq('show_id', showId!).eq('user_id', userId!))).length > 0,
+  });
+}
+
+export function useConfirmPicks(showId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => rpc('confirm_picks', { p_show: showId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['confirmed', showId] });
+      qc.invalidateQueries({ queryKey: ['progress'] });
+    },
+  });
+}
+
 export function useReveals() {
   const { userId } = useAuth();
   return useQuery({
@@ -145,6 +176,26 @@ export function useGroup(id: string | undefined) {
         supabase.from('memberships').select('user_id, role, joined_at, profiles(id, display_name)').eq('group_id', id!).is('left_at', null),
       );
       return { group, members };
+    },
+  });
+}
+
+/** Weekly head-to-heads you've won, across all your groups (for the Head-to-Head badge). */
+export function useHeadToHeadWins(shows: Pick<Show, 'id' | 'starts_at'>[] | undefined) {
+  const { userId } = useAuth();
+  return useQuery({
+    queryKey: ['h2h-wins', userId, shows?.length],
+    enabled: !!userId && !!shows,
+    queryFn: async () => {
+      const mine = await q<{ group_id: string }[]>(supabase.from('memberships').select('group_id').eq('user_id', userId!).is('left_at', null));
+      const ids = mine.map((m) => m.group_id);
+      if (!ids.length) return 0;
+      const [members, rows] = await Promise.all([
+        q<{ group_id: string; user_id: string }[]>(supabase.from('memberships').select('group_id, user_id').in('group_id', ids).is('left_at', null)),
+        q<ScoreRow[]>(supabase.from('scores').select('*').in('group_id', ids)),
+      ]);
+      const now = new Date();
+      return ids.reduce((n, g) => n + headToHead(userId!, members.filter((m) => m.group_id === g).map((m) => m.user_id), rows.filter((r) => r.group_id === g), shows!, now).record.wins, 0);
     },
   });
 }

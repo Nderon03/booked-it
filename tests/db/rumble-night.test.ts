@@ -159,20 +159,18 @@ test('a full Royal Rumble night', async () => {
     }
   }
 
-  // before the admin confirms the hand-checked questions, nothing publishes
+  // these short reports don't say whether the briefcase was used, so the cash-in waits: nothing publishes
   let out = await settle(ple.id);
   expect(out.complete).toBe(false);
   const manual = out.outcomes.filter((o) => o.state !== 'settled' && o.state !== 'void').map((o) => o.key).sort();
-  expect(manual).toEqual(['mens-royal-rumble:surprise_count', 'mens-royal-rumble:winner_entry_band', 'mitb:case-holder:cash_in', 'mitb:case-holder:cash_in_success'].sort());
+  expect(manual).toEqual(['mitb:case-holder:cash_in', 'mitb:case-holder:cash_in_success'].sort());
   expect(await sql('select count(*)::int as n from scores where show_id = $1', [ple.id]).then((r) => r.rows[0].n)).toBe(0);
 
-  // the admin confirms: he cashed in (and lost), winner entered at #21–30, 4 surprises
+  // the admin confirms: he cashed in (and lost)
   const confirm = (key: string, optKey: string | 'void') =>
     as(admin, () => sql(`insert into result_reports (question_id, source, answer, is_admin) values ($1, 'admin', $2, true)`, [qs.find((q) => q.key === key)!.id, JSON.stringify(optKey === 'void' ? 'void' : [opt(qs, key, optKey).o])]));
   await confirm('mitb:case-holder:cash_in', 'yes');
   await confirm('mitb:case-holder:cash_in_success', 'no');
-  await confirm('mens-royal-rumble:winner_entry_band', '21-30');
-  await confirm('mens-royal-rumble:surprise_count', '3-5');
 
   out = await settle(ple.id);
   expect(out.complete).toBe(true);

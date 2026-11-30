@@ -8,12 +8,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useGroup, useLeagueScores, useProfiles, useReveals, useSeasons, useShows } from '@/lib/data';
 import { rpc } from '@/lib/api';
 import { standings, hiddenShows } from '@/lib/leaderboard';
-import { rivalries, rivalryLine } from '@/lib/engagement';
+import { headToHead, rivalries, rivalryLine } from '@/lib/engagement';
 import { shareInvite } from '@/lib/invite';
 import { Avatar, Button, Card, Display, Empty, ErrorText, Input, Label, LoadError, Loading, P, Pill, Row, Screen, SectionHeader, Segmented, Strong } from '@/components/ui';
 import { countdown } from '@/lib/format';
 import { inviteUrl } from '@/lib/invite';
-import type { Show } from '@/lib/types';
+import type { ScoreRow, Show } from '@/lib/types';
 import { BeltMark } from '@/components/Logo';
 import { useConfirm } from '@/components/Confirm';
 import { useAuth } from '@/providers/AuthProvider';
@@ -132,29 +132,9 @@ export default function GroupScreen() {
         </Card>
       )}
 
-      {!isGlobal && userId ? (() => {
-        const rv = rivalries(userId, (scores.data ?? []).filter((r) => !hidden.has(r.show_id)));
-        if (!rv.length) return null;
-        return (
-          <View style={{ gap: space(3) }}>
-            <SectionHeader title="Rivalries" />
-            <Card style={{ gap: 0, padding: 0 }}>
-              {rv.map((r, i) => {
-                const name = nameOf(r.userId);
-                const color = r.wins > r.losses ? c.good : r.losses > r.wins ? c.bad : c.muted;
-                return (
-                  <Row key={r.userId} gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
-                    <Avatar name={name} size={30} />
-                    <P style={{ flex: 1, fontSize: 14 }}>{rivalryLine(r, name)}</P>
-                    <Text style={{ fontFamily: font.displayHeavy, fontSize: 18, color }}>{r.wins}–{r.losses}{r.draws ? `–${r.draws}` : ''}</Text>
-                  </Row>
-                );
-              })}
-            </Card>
-            <P faint style={{ fontSize: 12.5 }}>Head-to-head on every show you’ve both played: whoever scored more takes the win.</P>
-          </View>
-        );
-      })() : null}
+      {!isGlobal && userId && members.length > 1 ? (
+        <HeadToHeadSection me={userId} memberIds={members.map((mm) => mm.user_id)} rows={(scores.data ?? []).filter((r) => !hidden.has(r.show_id))} shows={shows.data ?? []} nameOf={nameOf} />
+      ) : null}
 
       {!isGlobal && members.length ? (
         <View style={{ gap: space(3) }}>
@@ -184,11 +164,11 @@ function NextCard({ groupId, groupName, code, members }: { groupId: string; grou
   const shows = useShows();
   const next = (shows.data ?? []).find((s: Show) => s.status === 'published' && Date.parse(s.locks_at) > Date.now());
   const questions = useQuery({ queryKey: ['qcount', next?.id], enabled: !!next, queryFn: async () => (await supabase.from('questions').select('id', { count: 'exact', head: true }).eq('show_id', next!.id).eq('status', 'open')).count ?? 0 });
-  const progress = useQuery({ queryKey: ['progress', groupId, next?.id], enabled: !!next, refetchInterval: 60_000, queryFn: () => rpc<{ user_id: string; picks: number; has_lock: boolean }[]>('group_pick_progress', { p_group: groupId, p_show: next!.id }) });
+  const progress = useQuery({ queryKey: ['progress', groupId, next?.id], enabled: !!next, refetchInterval: 60_000, queryFn: () => rpc<{ user_id: string; picks: number; has_lock: boolean; confirmed: boolean }[]>('group_pick_progress', { p_group: groupId, p_show: next!.id }) });
   if (!next) return null;
   const total = questions.data ?? 0;
   const rows = progress.data ?? [];
-  const done = rows.filter((r) => total > 0 && r.picks >= total).length;
+  const done = rows.filter((r) => r.confirmed || (total > 0 && r.picks >= total)).length;
   const nameOf = (uid: string) => members.find((m) => m.user_id === uid)?.profiles?.display_name ?? 'Someone';
   async function nudge() {
     const text = `${next!.title} locks in ${countdown(next!.locks_at)} — ${members.length - done} of us still to pick in ${groupName}. ${inviteUrl(code).replace(/\/join\/.*/, '')}`;
@@ -205,13 +185,13 @@ function NextCard({ groupId, groupName, code, members }: { groupId: string; grou
           <Strong style={{ fontSize: 16, flex: 1 }}>{next.title}</Strong>
           <Pill label={`Locks in ${countdown(next.locks_at)}`} icon="time-outline" color={c.primary} />
         </Row>
-        <P muted style={{ fontSize: 13 }}>{done} of {members.length} have made all their picks</P>
+        <P muted style={{ fontSize: 13 }}>{done} of {members.length} ready</P>
         {rows.sort((a, b) => b.picks - a.picks).map((r) => (
           <Row key={r.user_id} gap={3}>
             <Avatar name={nameOf(r.user_id)} size={28} />
             <P style={{ flex: 1, fontSize: 14 }}>{nameOf(r.user_id)}</P>
             {r.has_lock ? <Ionicons name="lock-closed" size={13} color={c.gold} /> : null}
-            <P style={{ fontSize: 13, color: total && r.picks >= total ? c.good : r.picks ? c.text : c.faint }}>{total && r.picks >= total ? '✓ done' : r.picks ? (total ? `${r.picks}/${total}` : `${r.picks} pick${r.picks === 1 ? '' : 's'}`) : 'not started'}</P>
+            <P style={{ fontSize: 13, color: r.confirmed ? c.good : total && r.picks >= total ? c.text : r.picks ? c.text : c.faint }}>{r.confirmed ? '✓ confirmed' : total && r.picks >= total ? 'all picked' : r.picks ? (total ? `${r.picks}/${total}` : `${r.picks} pick${r.picks === 1 ? '' : 's'}`) : 'not started'}</P>
           </Row>
         ))}
       </Card>
@@ -250,5 +230,58 @@ function HostTools({ group, members, me }: { group: { id: string; name: string; 
       <Button small variant="danger" icon="trash-outline" title="Delete group" loading={busy === 'delete'} onPress={() => act('delete', async () => { await rpc('delete_group', { p_group: group.id }); router.replace('/groups'); }, `Delete ${group.name} for everyone? Picks and personal scores are kept.`)} />
       <ErrorText error={error} />
     </Card>
+  );
+}
+
+/**
+ * This week's head-to-head (everyone is paired up, a new opponent each week) plus your record
+ * against each member over every show you've both played. One section, no repeats.
+ */
+function HeadToHeadSection({ me, memberIds, rows, shows, nameOf }: { me: string; memberIds: string[]; rows: ScoreRow[]; shows: Show[]; nameOf: (id: string) => string }) {
+  const h = headToHead(me, memberIds, rows, shows, new Date());
+  const rv = rivalries(me, rows);
+  const opp = h.opponent;
+  const lead = h.me === h.them ? c.muted : h.me > h.them ? c.good : c.bad;
+  return (
+    <View style={{ gap: space(3) }}>
+      <SectionHeader title="Head-to-head" action={<P muted style={{ fontSize: 13 }}>Weeks {h.record.wins}–{h.record.losses}{h.record.draws ? `–${h.record.draws}` : ''}</P>} />
+      <Card style={{ gap: space(3) }}>
+        <Label>This week</Label>
+        {opp ? (
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ alignItems: 'center', flex: 1, gap: 4 }}>
+              <Avatar name={nameOf(me)} size={40} highlight />
+              <Strong numberOfLines={1}>You</Strong>
+            </View>
+            <View style={{ alignItems: 'center', gap: 2 }}>
+              <Text style={{ fontFamily: font.displayHeavy, fontSize: 34, color: lead }}>{h.me}<Text style={{ color: c.faint }}> – </Text>{h.them}</Text>
+              <P faint style={{ fontSize: 11.5 }}>points this week</P>
+            </View>
+            <View style={{ alignItems: 'center', flex: 1, gap: 4 }}>
+              <Avatar name={nameOf(opp)} size={40} />
+              <Strong numberOfLines={1}>{nameOf(opp)}</Strong>
+            </View>
+          </Row>
+        ) : (
+          <P muted>You sit this week out (odd number in the group). Back next week.</P>
+        )}
+        <P faint style={{ fontSize: 12.5 }}>Everyone gets a new opponent each Monday. Most points across the week’s shows wins.</P>
+      </Card>
+      {rv.length ? (
+        <Card style={{ gap: 0, padding: 0 }}>
+          {rv.map((r, i) => {
+            const name = nameOf(r.userId);
+            const color = r.wins > r.losses ? c.good : r.losses > r.wins ? c.bad : c.muted;
+            return (
+              <Row key={r.userId} gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
+                <Avatar name={name} size={28} />
+                <P style={{ flex: 1, fontSize: 14 }}>{rivalryLine(r, name)}</P>
+                <Text style={{ fontFamily: font.displayHeavy, fontSize: 17, color }}>{r.wins}–{r.losses}{r.draws ? `–${r.draws}` : ''}</Text>
+              </Row>
+            );
+          })}
+        </Card>
+      ) : null}
+    </View>
   );
 }
