@@ -20,6 +20,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { collect, fetchText, matchKeyFor, once, push, settle, syncCard } from '../_shared/io.ts';
 import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
+import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
 import { easternDate, findResultsArticle, findSpoilers, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
@@ -214,8 +215,8 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
   const weekly = s.kind === 'raw' || s.kind === 'smackdown';
   const date = s.source_page.match(/\d{4}-\d{2}-\d{2}/)?.[0];
   const index = await page(WWE + (weekly ? `/shows/${s.kind}` : s.source_page));
-  if (!index) return false; // WWE.com unreachable: change nothing
-  const links = weekly ? previewLinks(index, s.kind).filter((l) => l.date === date) : linksUnder(index, s.source_page);
+  if (!index && !weekly) return false; // WWE.com unreachable: change nothing
+  const links = !index ? [] : weekly ? previewLinks(index, s.kind).filter((l) => l.date === date) : linksUnder(index, s.source_page);
   // "healthy" = the page clearly lists this show's previews; only then can a missing one mean "pulled"
   const pageHealthy = links.length > 0;
 
@@ -272,12 +273,23 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
   }
 
   // ── 2. New announcements ──
+  // WWE.com previews first. If WWE.com has none for a weekly show (late, or its page is blocked),
+  // fall back to the lineup in Fightful's preview article for that date.
+  type Item = { src: string; load: () => Promise<{ headline: string; description: string }>; parse: (h: string, d: string) => ReturnType<typeof parseAnnouncement> };
+  const items: Item[] = links.map((l) => ({ src: WWE + l.path, load: () => read(l.path, l.text), parse: parseAnnouncement }));
+  if (weekly && !links.length && date) {
+    const fIndex = await page(FIGHTFUL_INDEX);
+    const preview = fIndex ? findLineupPreview(fIndex, s.kind, date) : null;
+    const lineup = preview ? extractLineup((await page(preview)) ?? '') : [];
+    if (lineup.length) log.push(`${s.title}: WWE.com has no previews yet — using the lineup from ${preview}`);
+    for (const line of lineup) items.push({ src: `${preview}#${slug(line)}`, load: async () => ({ headline: line, description: '' }), parse: (h) => parseLineupLine(h) });
+  }
   const namesOnCard = () => new Set(card.filter((m) => !m.missingSince).flatMap((m) => m.sides.flatMap((sd) => [sd.label, ...sd.names])).map((n) => slug(n)));
-  for (const l of links) {
-    const src = WWE + l.path;
+  for (const it of items) {
+    const src = it.src;
     if (known.has(src) || card.some((m) => m.sourceUrl === src)) continue;
-    const { headline, description } = await read(l.path, l.text);
-    const a = parseAnnouncement(headline, description);
+    const { headline, description } = await it.load();
+    const a = it.parse(headline, description);
 
     const t = startTimeET(description);
     if (t && !dry) await maybeMoveStart(db, s, t, log);
