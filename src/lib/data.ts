@@ -59,18 +59,41 @@ export function useAllPicks(showId: string | undefined, enabled: boolean) {
   });
 }
 
+/** Picks show instantly (with a tick) and stay that way; the server's answer replaces them a moment later. */
 export function useSubmitPick(showId: string) {
   const qc = useQueryClient();
+  const { userId } = useAuth();
   return useMutation({
     mutationFn: (v: { questionId: string; optionId: string; isLock: boolean }) => rpc('submit_pick', { p_question: v.questionId, p_option: v.optionId, p_lock: v.isLock }),
+    onMutate: async (v) => {
+      const key = ['picks', showId, userId];
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<PickRow[]>(key);
+      qc.setQueryData<PickRow[]>(key, (old = []) => {
+        const others = old.filter((p) => p.question_id !== v.questionId).map((p) => (v.isLock ? { ...p, is_lock: false } : p));
+        const prev = old.find((p) => p.question_id === v.questionId);
+        return [...others, { ...(prev ?? ({ user_id: userId, show_id: showId, question_id: v.questionId } as PickRow)), option_id: v.optionId, is_lock: v.isLock }];
+      });
+      return { before, key };
+    },
+    onError: (_e, _v, ctx) => { if (ctx) qc.setQueryData(ctx.key, ctx.before); },
     onSettled: () => qc.invalidateQueries({ queryKey: ['picks', showId] }),
   });
 }
 
 export function useClearPick(showId: string) {
   const qc = useQueryClient();
+  const { userId } = useAuth();
   return useMutation({
     mutationFn: (questionId: string) => rpc('clear_pick', { p_question: questionId }),
+    onMutate: async (questionId) => {
+      const key = ['picks', showId, userId];
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<PickRow[]>(key);
+      qc.setQueryData<PickRow[]>(key, (old = []) => old.filter((p) => p.question_id !== questionId));
+      return { before, key };
+    },
+    onError: (_e, _v, ctx) => { if (ctx) qc.setQueryData(ctx.key, ctx.before); },
     onSettled: () => qc.invalidateQueries({ queryKey: ['picks', showId] }),
   });
 }

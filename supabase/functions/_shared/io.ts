@@ -44,7 +44,7 @@ export async function load(db: SupabaseClient, showId: string) {
 /** Read each results page; keep only answers that map onto this card's options. */
 export async function collect(db: SupabaseClient, showId: string) {
   const { show, questions, options, matches, reports } = await load(db, showId);
-  const pq = questions.map((q) => ({ id: q.id, kind: q.kind, matchKey: q.match_key, options: options.filter((o) => o.question_id === q.id).map((o) => ({ id: o.id, key: o.key, label: o.label, isCatchAll: o.is_catch_all })) }));
+  const pq = questions.map((q) => ({ id: q.id, kind: q.kind, prompt: q.prompt, matchKey: q.match_key, options: options.filter((o) => o.question_id === q.id).map((o) => ({ id: o.id, key: o.key, label: o.label, isCatchAll: o.is_catch_all })) }));
   const pm = matches.map((m) => ({ key: m.key, sides: m.sides, name: m.name, stipulation: m.stipulation, championSide: m.champion_side }));
   const out: { source: string; answers: number; error?: string }[] = [];
   for (const pageUrl of show.result_source_urls ?? []) {

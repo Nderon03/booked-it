@@ -328,12 +328,24 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
         </View>
       ) : null}
 
-      {!locked && pick && q.lockable ? (
-        <Row style={{ justifyContent: 'space-between' }} gap={3}>
-          <P muted style={{ fontSize: 12.5, flex: 1 }}>
-            {isLock ? `Locked in: ×2 if right, ${ifWrong}.` : myLockQuestion ? `Move your Lock here? ×2 if right, ${ifWrong}.` : `Lock it: ×2 if right, ${ifWrong}.`}
-          </P>
-          <Button small variant={isLock ? 'secondary' : 'gold'} icon={isLock ? 'lock-open-outline' : 'lock-closed'} title={isLock ? 'Unlock' : 'Lock it'} onPress={() => { buzz(true); submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock }); }} />
+      {!locked && pick ? (
+        <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }} gap={2}>
+          <Row gap={1.5}>
+            <Ionicons name={submit.isPending || clear.isPending ? 'ellipsis-horizontal-circle' : 'checkmark-circle'} size={16} color={submit.isPending || clear.isPending ? c.muted : c.good} />
+            <P style={{ fontSize: 13, color: submit.isPending || clear.isPending ? c.muted : c.good }}>{submit.isPending || clear.isPending ? 'Saving…' : isLock ? `Pick saved · your Lock (×2, ${ifWrong})` : 'Pick saved'}</P>
+          </Row>
+          {q.lockable ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isLock ? 'Remove your Lock from this pick' : 'Make this pick your Lock'}
+              hitSlop={8}
+              onPress={() => { buzz(true); submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock }); }}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: isLock ? c.gold : c.borderStrong, backgroundColor: isLock ? c.goldSoft : 'transparent', opacity: pressed ? 0.7 : 1 })}
+            >
+              <Ionicons name={isLock ? 'lock-closed' : 'lock-open-outline'} size={12} color={isLock ? c.gold : c.muted} />
+              <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: isLock ? c.gold : c.muted }}>{isLock ? 'Locked ×2' : myLockQuestion ? 'Move Lock here' : 'Lock ×2'}</Text>
+            </Pressable>
+          ) : null}
         </Row>
       ) : null}
       {revealResults && breakdown?.correct && breakdown.share <= 0.25 ? (
@@ -361,7 +373,7 @@ function VersusTile({ o, chosen, right, pct, who, locked, showSplit, onPress }: 
     >
       {showSplit ? <View style={{ position: 'absolute', left: 0, bottom: 0, right: 0, height: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
       <Row style={{ justifyContent: 'space-between' }}>
-        {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="radio-button-on" size={18} color={c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
+        {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="checkmark-circle" size={18} color={c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
         <P muted style={{ fontSize: 12.5 }}>{showSplit ? `${pct}%` : `+${o.points}`}</P>
       </Row>
       <View>
@@ -383,7 +395,7 @@ function OptionRowView({ o, chosen, right, pct, who, locked, showSplit, compact,
       {showSplit ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
       <Row style={{ paddingHorizontal: space(3), paddingVertical: compact ? space(2.25) : space(3), justifyContent: 'space-between' }}>
         <Row gap={2.5} style={{ flex: 1 }}>
-          {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="radio-button-on" size={18} color={c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
+          {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="checkmark-circle" size={18} color={c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
           <View style={{ flex: 1 }}>
             <P numberOfLines={compact ? 1 : undefined} style={compact ? { fontSize: 14, color: muted ? c.muted : c.text } : undefined}>{o.label}</P>
             {who.length ? <P muted numberOfLines={2} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}

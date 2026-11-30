@@ -71,7 +71,7 @@ describe('show-level questions', () => {
     const qs = showQuestions({ kind: 'raw', matches: [], mitbHolders: [{ name: 'Holder One', briefcase: "men's" }] });
     const cash = qs.find((q) => q.kind === 'mitb_cash_in')!;
     expect(cash.prompt).toContain('Holder One');
-    expect(cash.adminConfirmOnly).toBe(true);
+    expect(cash.adminConfirmOnly).toBe(false); // read from two full results reports (see cashin.test.ts)
     const no = cash.options.find((o) => o.key === 'no')!;
     expect(no.points).toBe(3);
     expect(no.lockPenalty).toBe(25); // you can't farm a safe Lock every week

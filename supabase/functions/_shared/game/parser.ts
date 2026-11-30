@@ -24,6 +24,8 @@ export interface ParsableOption {
 export interface ParsableQuestion {
   id: string;
   kind: string;
+  /** shown question text — cash-in questions name the briefcase holder in it */
+  prompt?: string | null;
   matchKey?: string | null;
   options: ParsableOption[];
 }
@@ -460,6 +462,53 @@ function soleSurvivor(lines: string[], q: ParsableQuestion, winnerNames: string[
   return ids.length === 1 ? { questionId: q.id, answer: ids, evidence: hits[0].line } : { questionId: q.id, answer: null, evidence: hits.map((h) => h.line).join(' ⟂ ') };
 }
 
+// ── Money in the Bank cash-ins ─────────────────────────────────────────────────────────────
+/** The holder named in a cash-in question: "Will Penta (men's briefcase) cash in…" / "If Penta cashes in…". */
+export function cashInHolder(prompt: string | null | undefined): string | null {
+  const m = (prompt ?? '').match(/^Will (.+?)(?: \([^)]*\))? cash in\b/) ?? (prompt ?? '').match(/^If (.+?) cashes in\b/);
+  return m ? m[1].trim() : null;
+}
+
+const CASH = /\bcash(?:es|ed|ing)?[- ]in\b|\bcash-in\b|\bcashed in\b/i;
+// a cash-in that was teased, stopped or only threatened isn't a cash-in: a person decides
+const NOT_REALLY = /\b(will|would|could|might|may|plans? to|threaten\w*|teas\w*|almost|attempt\w*|tr(?:y|ied|ies) to|nearly|stopp\w*|prevent\w*|thwart\w*|before (?:he|she|they) could|didn't|did not|never|no cash-?in|hasn't|has not|yet to|still holds?)\b/i;
+const WON = /\b(won|wins|win|to become|became|new [\w' ]*champion|captur\w*|claim\w*|successful(?:ly)?)\b/i;
+const LOST = /\b(failed|unsuccessful(?:ly)?|lost|loses|came up short|retain\w*|survived)\b/i;
+
+/**
+ * Did the holder cash in tonight? "Yes" needs a plain sentence saying so. "No" is only given from a
+ * full results report (long enough to be the whole show) that never mentions them cashing in.
+ * Anything teased, stopped or unclear goes to the admin.
+ */
+function readCashIn(lines: string[], textLength: number, q: ParsableQuestion): ParsedAnswer | null {
+  const holder = cashInHolder(q.prompt);
+  if (!holder) return null;
+  const forms = [holder, holder.split(' ').length > 1 ? holder.split(' ').slice(-1)[0] : null].filter((x): x is string => !!x && x.length > 2);
+  const named = (l: string) => forms.some((f) => new RegExp(`\\b${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(l));
+  const hits = lines.filter((l) => CASH.test(l) && named(l));
+  const clear = hits.filter((l) => !NOT_REALLY.test(l));
+  const opt = (k: string) => q.options.find((o) => o.key === k)?.id;
+  let cashed: 'yes' | 'no' | null = null;
+  let evidence = '';
+  if (clear.length) { cashed = 'yes'; evidence = clear[0]; }
+  else if (hits.length) return { questionId: q.id, answer: null, evidence: hits[0] };
+  else if (textLength > 2500) { cashed = 'no'; evidence = `No cash-in by ${holder} in the full results`; }
+  if (!cashed) return null;
+
+  if (q.kind === 'mitb_cash_in') {
+    const id = opt(cashed);
+    return id ? { questionId: q.id, answer: [id], evidence } : null;
+  }
+  // success question: void when there was no cash-in
+  if (cashed === 'no') return { questionId: q.id, answer: 'void', evidence };
+  const around = clear.join(' ');
+  const won = WON.test(around.replace(CASH, ''));
+  const lost = LOST.test(around);
+  if (won === lost) return { questionId: q.id, answer: null, evidence };
+  const id = opt(won ? 'yes' : 'no');
+  return id ? { questionId: q.id, answer: [id], evidence } : null;
+}
+
 // ── main ────────────────────────────────────────────────────────────────────────────────────
 export function parseResults(text: string, questions: ParsableQuestion[], matches: ParsableMatch[], opts: ParseOptions = {}): ParsedAnswer[] {
   const lines = splitSentences(text).filter((l) => !aboutAnotherShow(l, opts.showDate));
@@ -475,6 +524,11 @@ export function parseResults(text: string, questions: ParsableQuestion[], matche
   const pick = (q: ParsableQuestion, key: string) => q.options.find((o) => o.key === key);
 
   for (const q of questions) {
+    if (q.kind === 'mitb_cash_in' || q.kind === 'mitb_cash_in_success') {
+      const r = readCashIn(lines, text.length, q);
+      if (r) out.push(r);
+      continue;
+    }
     const m = q.matchKey ? mByKey.get(q.matchKey) : undefined;
     if (!m) continue;
 

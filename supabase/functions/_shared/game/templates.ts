@@ -191,7 +191,8 @@ export function showQuestions(spec: ShowSpec): QuestionDef[] {
 
   for (const h of spec.mitbHolders ?? []) {
     const k = slug(h.name);
-    const who = h.briefcase ? `${h.name} (${h.briefcase} briefcase)` : h.name;
+    const brief = (h.briefcase ?? '').replace(/\s*briefcase\s*$/i, '').trim();
+    const who = brief ? `${h.name} (${brief} briefcase)` : h.name;
     out.push({
       key: `mitb:${k}:cash_in`,
       kind: 'mitb_cash_in',
@@ -199,7 +200,7 @@ export function showQuestions(spec: ShowSpec): QuestionDef[] {
       // "No" is right almost every week, so it pays little and a wrong Lock on it hurts.
       options: [opt('Yes', 30, 0, { key: 'yes' }), opt('No', 3, 25, { key: 'no' })],
       lockable: true,
-      adminConfirmOnly: true,
+      adminConfirmOnly: false, // read from results: two full reports must agree
     });
     out.push({
       key: `mitb:${k}:cash_in_success`,
@@ -207,7 +208,7 @@ export function showQuestions(spec: ShowSpec): QuestionDef[] {
       prompt: `If ${h.name} cashes in tonight, do they win the title? (void if no cash-in)`,
       options: [opt('Yes', 10, 0, { key: 'yes' }), opt('No', 30, 0, { key: 'no' })],
       lockable: true,
-      adminConfirmOnly: true,
+      adminConfirmOnly: false,
     });
   }
   return out;

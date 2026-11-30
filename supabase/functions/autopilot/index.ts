@@ -21,6 +21,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { collect, fetchText, matchKeyFor, once, push, settle, syncCard } from '../_shared/io.ts';
 import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
 import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
+import { currentHolders, holderChanges, MITB_LIST_URL } from '../_shared/auto/mitbHolders.ts';
 import { easternDate, findResultsArticle, findSpoilers, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
@@ -76,6 +77,10 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
   const slot = `ple-scan:${new Date(now).toISOString().slice(0, 10)}-${Math.floor(new Date(now).getUTCHours() / 6)}`;
   if (dry || (await once(db, slot))) await scanPles(db, log, dry, now, listing);
 
+  // 0a. Money in the Bank briefcase holders (every 6 hours) → cash-in questions on open cards
+  const mitbSlot = `mitb-scan:${new Date(now).toISOString().slice(0, 10)}-${Math.floor(new Date(now).getUTCHours() / 6)}`;
+  const storyChanged = !dry && (await once(db, mitbSlot)) ? await syncMitbHolders(db, log) : false;
+
   // 0b. Weekly slots follow WWE (e.g. Raw moving to 7 ET or to another night)
   if (listing.length && !dry) await followWeeklySlots(db, listing, log, now);
 
@@ -114,7 +119,7 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
 
     // 2. Announce (until the bell)
     if (!locked && s.source_page) {
-      const added = await importAnnouncements(db, s, page, log, dry);
+      const added = (await importAnnouncements(db, s, page, log, dry)) || storyChanged;
       if (added && !dry) {
         const r = await syncCard(db, s.id);
         if (r.changed) log.push(`${s.title}: card updated (${r.changed} change(s))`);
@@ -351,6 +356,24 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
 }
 
 /** Every 6 hours: upcoming PLEs on WWE.com → created as drafts (with Rumble matches for a Rumble). */
+/** Briefcase holders from Wikipedia's Money in the Bank list. Returns true if anything changed. */
+async function syncMitbHolders(db: SupabaseClient, log: string[]): Promise<boolean> {
+  const html = await fetchText(MITB_LIST_URL).catch(() => null);
+  const found = html ? currentHolders(html) : null;
+  if (!found) { log.push('Money in the Bank holders: Wikipedia list unreadable this time — unchanged'); return false; }
+  const { data: active } = await db.from('storyline').select('id, holder, title, auto').eq('kind', 'mitb').eq('active', true);
+  const { add, retire } = holderChanges(found.holders, active ?? []);
+  for (const h of add) {
+    await db.from('storyline').insert({ kind: 'mitb', title: h.briefcase, holder: h.name, since: new Date().toISOString().slice(0, 10), active: true, auto: true });
+    log.push(`Money in the Bank: ${h.name} holds the ${h.briefcase} briefcase — cash-in question added to open cards`);
+  }
+  if (retire.length) {
+    await db.from('storyline').update({ active: false, updated_at: new Date().toISOString() }).in('id', retire);
+    log.push(`Money in the Bank: ${retire.length} briefcase(s) no longer held`);
+  }
+  return add.length + retire.length > 0;
+}
+
 async function scanPles(db: SupabaseClient, log: string[], dry: boolean, now: number, listing: WatchEntry[]) {
   const index = await fetchText(`${WWE}/shows`).catch(() => null);
   if (!index) return log.push('PLE scan: WWE.com /shows unavailable');
