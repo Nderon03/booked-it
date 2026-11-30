@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -143,31 +143,35 @@ export default function ShowScreen() {
 
       {qs.length === 0 ? <Empty icon="hourglass-outline" title="Card coming soon" body="The card fills in automatically as WWE announces matches — usually 1–3 days before the show. Check back, or watch for the “New card” notification." /> : null}
 
-      {sections.map((sec) => (
-        <View key={sec.key} style={{ gap: space(2.5) }}>
-          {sec.match ? <MatchHeader match={sec.match} /> : <ShowPropsHeader />}
-          <Card style={{ gap: 0, padding: 0 }}>
-            {sec.questions.map((q, i) => (
-              <QuestionBlock
-                key={q.id}
-                first={i === 0}
-                showId={s.id}
-                q={q}
-                match={sec.match}
-                pick={myPicks.get(q.id)}
-                isNew={!locked && !!firstPickAt && !!q.created_at && q.created_at > firstPickAt && !myPicks.has(q.id)}
-                myLockQuestion={myLock?.question_id}
-                locked={locked}
-                revealResults={settled && !shielded}
-                split={split.data?.filter((x) => x.question_id === q.id)}
-                groupPicks={league !== 'global' ? (allPicks.data ?? []).filter((p) => p.question_id === q.id && names.has(p.user_id)) : []}
-                names={names}
-                breakdown={myScore?.breakdown.find((b) => b.questionId === q.id)}
-              />
-            ))}
-          </Card>
-        </View>
-      ))}
+      {sections.map((sec) => {
+        const blockProps = (q: QuestionRow, i: number) => ({
+          first: i === 0,
+          showId: s.id,
+          q,
+          match: sec.match,
+          pick: myPicks.get(q.id),
+          isNew: !locked && !!firstPickAt && !!q.created_at && q.created_at > firstPickAt && !myPicks.has(q.id),
+          myLockQuestion: myLock?.question_id,
+          locked,
+          revealResults: settled && !shielded,
+          split: split.data?.filter((x) => x.question_id === q.id),
+          groupPicks: league !== 'global' ? (allPicks.data ?? []).filter((p) => p.question_id === q.id && names.has(p.user_id)) : [],
+          names,
+          breakdown: myScore?.breakdown.find((b) => b.questionId === q.id),
+        });
+        return (
+          <View key={sec.key} style={{ gap: space(2.5) }}>
+            {sec.match ? <MatchHeader match={sec.match} /> : <ShowPropsHeader />}
+            {!locked && sec.questions.length > 1 ? (
+              <MatchStepper questions={sec.questions} picks={myPicks} renderBlock={(q, onPicked) => <QuestionBlock key={q.id} {...blockProps(q, 0)} onPicked={onPicked} />} />
+            ) : (
+              <Card style={{ gap: 0, padding: 0 }}>
+                {sec.questions.map((q, i) => <QuestionBlock key={q.id} {...blockProps(q, i)} />)}
+              </Card>
+            )}
+          </View>
+        );
+      })}
       <Disclaimer />
     </Screen>
   );
@@ -190,6 +194,129 @@ function HowItWorks() {
           </View>
         </Row>
       ))}
+    </Card>
+  );
+}
+
+/** Short tab names for the questions inside one match. */
+const STEP_LABEL: Record<string, string> = {
+  winner: 'Winner', finish: 'Finish', fall: 'The fall', title_change: 'Title', first_eliminated: 'First out', most_eliminations: 'Most elims',
+  iron_man: 'Iron man', sole_survivor: 'Sole survivor', entrant_1: '#1', entrant_30: '#30', winner_entry_band: "Winner's #", surprise_count: 'Surprises',
+  title_changes_count: 'Title changes', any_dq: 'Any DQ', mitb_cash_in: 'Cash-in', mitb_cash_in_success: 'Cash-in wins', futures_winner: 'Pick',
+};
+
+/**
+ * One match = one compact card. Its questions sit behind small tabs; pick an answer and it slides
+ * on to the next question you haven't answered. When every question is picked the card folds into
+ * a one-line-per-pick summary (tap to change). No endless scrolling on big cards.
+ */
+function MatchStepper({ questions, picks, renderBlock }: { questions: QuestionRow[]; picks: Map<string, PickRow>; renderBlock: (q: QuestionRow, onPicked: () => void) => React.ReactNode }) {
+  const live = questions.filter((q) => q.status !== 'void');
+  const firstOpen = Math.max(0, live.findIndex((q) => !picks.has(q.id)));
+  const [step, setStep] = useState(firstOpen);
+  const allPicked = live.length > 0 && live.every((q) => picks.has(q.id));
+  const [editing, setEditing] = useState(!allPicked);
+  const x = React.useRef(new Animated.Value(0)).current;
+  const fade = React.useRef(new Animated.Value(1)).current;
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const tabs = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const tabX = React.useRef<number[]>([]);
+  useEffect(() => { tabs.current?.scrollTo({ x: Math.max(0, (tabX.current[step] ?? 0) - 24), animated: true }); }, [step]);
+  const native = Platform.OS !== 'web';
+  // picks arrive after the first render: start on the first unanswered question (until you tap around)
+  const touched = React.useRef(false);
+  useEffect(() => {
+    if (touched.current) return;
+    setStep(firstOpen);
+    setEditing(!allPicked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picks.size]);
+
+  const go = (to: number) => {
+    touched.current = true;
+    if (to === step || to < 0 || to >= live.length) return;
+    const dir = to > step ? 1 : -1;
+    x.setValue(dir * 36);
+    fade.setValue(0);
+    setStep(to);
+    Animated.parallel([
+      Animated.timing(x, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+      Animated.timing(fade, { toValue: 1, duration: 200, useNativeDriver: native }),
+    ]).start();
+  };
+  const onPicked = (index: number) => () => {
+    touched.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      // next unanswered after this one, then any unanswered, else fold up
+      const after = live.findIndex((q, i) => i > index && !picks.has(q.id) && q.id !== live[index].id);
+      const any = live.findIndex((q, i) => i !== index && !picks.has(q.id));
+      const next = after >= 0 ? after : any;
+      if (next >= 0) go(next);
+      else setEditing(false);
+    }, 420);
+  };
+
+  if (!editing && allPicked) {
+    return (
+      <Card onPress={() => { touched.current = true; setEditing(true); setStep(0); }} style={{ gap: space(2), padding: space(4) }}>
+        {live.map((q) => {
+          const p = picks.get(q.id)!;
+          const label = q.options.find((o) => o.id === p.option_id)?.label ?? '';
+          return (
+            <Row key={q.id} gap={2}>
+              <Ionicons name="checkmark-circle" size={16} color={c.good} />
+              <P muted style={{ fontSize: 13, width: 92 }} numberOfLines={1}>{STEP_LABEL[q.kind] ?? 'Pick'}</P>
+              <Strong style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>{label}</Strong>
+              {p.is_lock ? <Ionicons name="lock-closed" size={14} color={c.gold} /> : null}
+            </Row>
+          );
+        })}
+        <P faint style={{ fontSize: 12, textAlign: 'right' }}>Tap to change</P>
+      </Card>
+    );
+  }
+
+  const q = live[Math.min(step, live.length - 1)];
+  return (
+    <Card style={{ gap: 0, padding: 0, overflow: 'hidden' }}>
+      <ScrollView ref={tabs} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: space(4), paddingTop: space(3.5) }}>
+        {live.map((qq, i) => {
+          const done = picks.has(qq.id);
+          const on = i === step;
+          return (
+            <Pressable
+              key={qq.id}
+              onLayout={(e) => { tabX.current[i] = e.nativeEvent.layout.x; }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              onPress={() => go(i)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? c.primary : c.border, backgroundColor: on ? c.primarySoft : 'transparent' }}
+            >
+              {done ? <Ionicons name="checkmark" size={12} color={on ? c.text : c.good} /> : <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: c.faint }}>{i + 1}</Text>}
+              <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: on ? c.text : done ? c.muted : c.faint }}>{STEP_LABEL[qq.kind] ?? `Q${i + 1}`}</Text>
+              {picks.get(qq.id)?.is_lock ? <Ionicons name="lock-closed" size={11} color={c.gold} /> : null}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Animated.View style={{ opacity: fade, transform: [{ translateX: x }] }}>
+        {renderBlock(q, onPicked(step))}
+      </Animated.View>
+      <Row style={{ justifyContent: 'space-between', paddingHorizontal: space(4), paddingBottom: space(3) }}>
+        <Pressable onPress={() => go(step - 1)} disabled={step === 0} hitSlop={8} style={{ opacity: step === 0 ? 0.3 : 1 }}>
+          <Row gap={1}><Ionicons name="chevron-back" size={14} color={c.muted} /><P muted style={{ fontSize: 12.5 }}>Back</P></Row>
+        </Pressable>
+        <P faint style={{ fontSize: 12 }}>{step + 1} of {live.length}</P>
+        {allPicked ? (
+          <Pressable onPress={() => { touched.current = true; setEditing(false); }} hitSlop={8}><Row gap={1}><P style={{ fontSize: 12.5, color: c.good }}>Done</P><Ionicons name="checkmark" size={14} color={c.good} /></Row></Pressable>
+        ) : (
+          <Pressable onPress={() => go(step + 1)} disabled={step >= live.length - 1} hitSlop={8} style={{ opacity: step >= live.length - 1 ? 0.3 : 1 }}>
+            <Row gap={1}><P muted style={{ fontSize: 12.5 }}>Skip</P><Ionicons name="chevron-forward" size={14} color={c.muted} /></Row>
+          </Pressable>
+        )}
+      </Row>
     </Card>
   );
 }
@@ -239,7 +366,8 @@ function shortPrompt(q: QuestionRow, match?: MatchRow): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown }: {
+function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown, onPicked }: {
+  onPicked?: () => void;
   showId: string;
   q: QuestionRow;
   match?: MatchRow;
@@ -270,7 +398,10 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
     if (locked) return;
     buzz();
     if (pick?.option_id === o.id) clear.mutate(q.id);
-    else submit.mutate({ questionId: q.id, optionId: o.id, isLock });
+    else {
+      submit.mutate({ questionId: q.id, optionId: o.id, isLock });
+      onPicked?.();
+    }
   }
 
   const optionState = (o: OptionRow) => {
@@ -343,7 +474,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: isLock ? c.gold : c.borderStrong, backgroundColor: isLock ? c.goldSoft : 'transparent', opacity: pressed ? 0.7 : 1 })}
             >
               <Ionicons name={isLock ? 'lock-closed' : 'lock-open-outline'} size={12} color={isLock ? c.gold : c.muted} />
-              <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: isLock ? c.gold : c.muted }}>{isLock ? 'Locked ×2' : myLockQuestion ? 'Move Lock here' : 'Lock ×2'}</Text>
+              <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: isLock ? c.gold : c.muted }}>{isLock ? 'Locked' : myLockQuestion ? 'Move Lock here' : 'Use my Lock'}</Text>
             </Pressable>
           ) : null}
         </Row>

@@ -145,7 +145,9 @@ export async function syncCard(db: SupabaseClient, showId: string) {
   const changed: PlanAction['type'][] = [];
   for (const a of plan) {
     if (a.type === 'keep') {
-      await db.from('questions').update({ sort: sortOf.get(a.key) ?? 0, ...(a.updatePrompt ? { prompt: a.updatePrompt } : {}) }).eq('id', a.id);
+      const def = generated.find((g) => g.key === a.key);
+      // rules can change (e.g. cash-ins are now read from results): keep the question, follow the rule
+      await db.from('questions').update({ sort: sortOf.get(a.key) ?? 0, ...(a.updatePrompt ? { prompt: a.updatePrompt } : {}), ...(def ? { admin_confirm_only: def.adminConfirmOnly } : {}) }).eq('id', a.id);
       continue;
     }
     changed.push(a.type);

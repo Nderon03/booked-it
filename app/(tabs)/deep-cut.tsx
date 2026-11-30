@@ -41,7 +41,7 @@ export default function DeepCut() {
     <Screen refreshControl={refresh}>
       <Header today={t} />
       {last ? (
-        <Answered key={last.q.slot} q={last.q} r={last.r} onNext={() => { setLast(null); today.refetch(); }} isLast={!next} />
+        <Answered key={last.q.slot} day={t.day} q={last.q} r={last.r} onNext={() => { setLast(null); today.refetch(); }} isLast={!next} />
       ) : !next ? (
         <Final />
       ) : answered === 0 && !started ? (
@@ -173,7 +173,7 @@ function Ask({ q, total, onAnswered }: { q: TodayQuestion; total: number; onAnsw
   );
 }
 
-function Answered({ q, r, onNext, isLast }: { q: TodayQuestion; r: SubmitResult; onNext: () => void; isLast: boolean }) {
+function Answered({ day, q, r, onNext, isLast }: { day: string; q: TodayQuestion; r: SubmitResult; onNext: () => void; isLast: boolean }) {
   const [done, setDone] = useState(false);
   const rr = rarity(r.points, q.bonus);
   const label = r.correct ? rarityLabel(rr, true) : 'Not on the list';
@@ -199,8 +199,58 @@ function Answered({ q, r, onNext, isLast }: { q: TodayQuestion; r: SubmitResult;
           </>
         )}
         <TopAnswers top={r.top} mine={r.correct ? r.name : null} />
+        <AllAnswers day={day} slot={q.slot} pool={r.pool} mine={r.correct ? r.name : null} />
       </Card>
       <Button title={isLast ? 'See my results' : 'Next question'} icon="arrow-forward" onPress={onNext} variant={done || passed ? 'primary' : 'secondary'} />
+    </View>
+  );
+}
+
+/**
+ * Every accepted answer, opened on demand: most-said first, then the ones only a few found,
+ * then the ones nobody thought of (the deepest cuts). Your answer is highlighted.
+ */
+function AllAnswers({ day, slot, pool, mine }: { day: string; slot: number; pool: number; mine: string | null }) {
+  const [open, setOpen] = useState(false);
+  const all = useQuery({ queryKey: ['deepcut', 'all', day, slot], enabled: open, queryFn: () => rpc<{ name: string; count: number; share: number }[]>('deepcut_all_answers', { p_day: day, p_slot: slot }) });
+  const groups = useMemo(() => {
+    const a = all.data ?? [];
+    return [
+      { title: 'Most said', note: '15% or more', items: a.filter((x) => x.share >= 0.15), color: c.muted },
+      { title: 'Found by a few', note: 'under 15%', items: a.filter((x) => x.count > 0 && x.share < 0.15), color: c.good },
+      { title: 'Nobody said', note: 'the deepest cuts', items: a.filter((x) => x.count === 0), color: '#A88BFA' },
+    ].filter((g) => g.items.length);
+  }, [all.data]);
+  return (
+    <View style={{ gap: space(3) }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { tap(); setOpen((o) => !o); }} hitSlop={6}>
+        <Row gap={1.5}>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={15} color={c.gold} />
+          <P style={{ fontSize: 13.5, color: c.gold }}>{open ? 'Hide answers' : `See all ${pool} accepted answers`}</P>
+        </Row>
+      </Pressable>
+      {open ? (
+        all.isLoading ? <P faint style={{ fontSize: 13 }}>Loading…</P> : all.isError ? <P style={{ color: c.bad, fontSize: 13 }}>{(all.error as Error).message}</P> : (
+          <View style={{ gap: space(3) }}>
+            {groups.map((g) => (
+              <View key={g.title} style={{ gap: space(2) }}>
+                <Row gap={2}><Label color={g.color}>{g.title}</Label><P faint style={{ fontSize: 11.5 }}>{g.note} · {g.items.length}</P></Row>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {g.items.map((x) => {
+                    const me = x.name === mine;
+                    return (
+                      <View key={x.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill, borderWidth: 1, borderColor: me ? c.gold : c.border, backgroundColor: me ? c.goldSoft : c.surfaceAlt }}>
+                        <Text style={{ fontFamily: font.bodyMedium, fontSize: 12.5, color: me ? c.gold : c.text }}>{x.name}</Text>
+                        {x.count ? <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: c.faint }}>{share(x.share)}</Text> : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+          </View>
+        )
+      ) : null}
     </View>
   );
 }
@@ -298,6 +348,7 @@ function Final() {
               <P muted style={{ fontSize: 14, flex: 1 }}>{q.mine?.name ?? 'Passed'}{q.mine?.correct && q.mine.share != null ? ` · ${share(q.mine.share)} said this` : ''}</P>
             </Row>
             {q.deepest && q.deepest.name !== q.mine?.name ? <P faint style={{ fontSize: 13 }}>Deepest cut so far: {q.deepest.name}</P> : null}
+            {q.mine || r.final ? <AllAnswers day={r.day} slot={q.slot} pool={q.pool} mine={q.mine?.correct ? q.mine.name : null} /> : null}
             {q.source ? <Pressable onPress={() => Linking.openURL(q.source)}><P faint style={{ fontSize: 12, textDecorationLine: 'underline' }}>Answers checked against Wikipedia</P></Pressable> : null}
           </Card>
         ))}
