@@ -7,7 +7,7 @@
 //   action "auto"    — scheduler: collect + settle every show that ended in the last 24h
 //   force: true      — skip the cool-down (admin only)
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { collect, settle } from '../_shared/io.ts';
+import { collect, settle, isServerKey } from '../_shared/io.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
 
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   let actor: string | null = null;
-  if (token !== serviceKey) {
+  if (!(await isServerKey(token, url, serviceKey))) {
     const { data: u } = await db.auth.getUser(token);
     if (!u.user) return fail('unauthorised', 'Sign in first', 401);
     const { data: p } = await db.from('profiles').select('is_admin').eq('id', u.user.id).single();

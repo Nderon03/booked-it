@@ -229,3 +229,17 @@ async function sendWebPush(db: SupabaseClient, rows: { id: string; web_push: unk
     console.error('web push unavailable', (e as Error).message);
   }
 }
+
+// ── server-to-server calls (the 15-minute schedule) ─────────────────────────────────────────
+/**
+ * Is this request from the server itself? Accepts the legacy service_role key (eyJ…) and the
+ * newer secret API keys (sb_secret_…): a secret key is checked by asking Supabase Auth to list
+ * users with it, which only a secret/service key is allowed to do.
+ */
+export async function isServerKey(token: string, url: string, serviceKey: string): Promise<boolean> {
+  if (!token) return false;
+  if (token === serviceKey) return true;
+  if (!token.startsWith('sb_secret_')) return false;
+  const res = await fetch(`${url}/auth/v1/admin/users?per_page=1`, { headers: { apikey: token, Authorization: `Bearer ${token}` } }).catch(() => null);
+  return !!res && res.ok;
+}
