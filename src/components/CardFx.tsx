@@ -186,7 +186,7 @@ function useLoop(duration: number, delay = 0, reduced = false) {
   return v;
 }
 
-function Shimmer({ width, height }: { width: number; height: number }) {
+export function Shimmer({ width, height }: { width: number; height: number }) {
   const t = useLoop(1800, 2200);
   const id = useSvgId();
   const band = width * 0.35;
@@ -260,7 +260,7 @@ function Confetti({ i, width, height }: { i: number; width: number; height: numb
 
 const FIREWORK = ['#F2C14E', '#E5483F', '#4D86F7', '#A88BFA', '#4CC38A'];
 /** a firework: a ring of dots bursting out and fading */
-function Burst({ i, width, height }: { i: number; width: number; height: number }) {
+export function Burst({ i, width, height }: { i: number; width: number; height: number }) {
   const t = useLoop(1400, i * 700 + rand(i, 81) * 600);
   const scale = t.interpolate({ inputRange: [0, 1], outputRange: [0.1, 1] });
   const opacity = t.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 1, 0.8, 0] });

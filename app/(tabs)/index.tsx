@@ -20,6 +20,8 @@ import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { brandColor, c, font, radius, space } from '@/theme/tokens';
 import { PosterBackdrop } from '@/components/Broadcast';
+import { EventBackdrop } from '@/components/EventBackdrop';
+import { eventTheme } from '@/lib/eventTheme';
 import { InstallPrompt } from '@/components/AppSettings';
 import { ResultsReveal } from '@/components/ResultsReveal';
 import { UnlockMoment } from '@/components/UnlockMoment';
@@ -123,22 +125,24 @@ function NextUp({ show, now }: { show: Show; now: number }) {
   const locked = picks.data?.some((p) => p.is_lock);
   const upFor = open.reduce((sum, q) => sum + Math.max(0, ...q.options.map((o) => o.points)), 0);
   const taped = !!show.taping_starts_at && show.taping_starts_at < show.starts_at;
-  const color = brandColor(show.kind);
+  const theme = eventTheme(show);
+  const color = theme ? theme.accent : brandColor(show.kind);
   const ms = Math.max(0, Date.parse(show.locks_at) - now);
   const parts = [['Days', Math.floor(ms / 86400_000)], ['Hrs', Math.floor((ms % 86400_000) / 3600_000)], ['Mins', Math.floor((ms % 3600_000) / 60_000)]] as const;
   const pickedFriends = (friends.data ?? []).filter((f) => f.picks > 0);
   const nameOf = (uid: string) => members.data?.members.find((m) => m.user_id === uid)?.profiles?.display_name ?? '?';
   return (
-    <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5), backgroundColor: '#0E0F14', borderColor: `${color}55` }}>
-      <PosterBackdrop color={color} />
+    <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5), backgroundColor: '#0E0F14', borderColor: theme?.prestige === 'mega' ? color : `${color}55`, borderWidth: theme?.prestige === 'mega' ? 2 : undefined }}>
+      {theme ? <EventBackdrop theme={theme} /> : <PosterBackdrop color={color} />}
       <Row style={{ justifyContent: 'space-between' }}>
         <Slant color={color} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
-          <Text style={{ fontFamily: font.displayHeavy, fontSize: 13, letterSpacing: 1.2, color: show.kind === 'ple' ? c.onGold : '#fff', textTransform: 'uppercase' }}>Next up · {SHOW_KIND_LABEL[show.kind]}</Text>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 13, letterSpacing: 1.2, color: show.kind === 'ple' ? '#14151B' : '#fff', textTransform: 'uppercase' }}>Next up · {SHOW_KIND_LABEL[show.kind]}</Text>
         </Slant>
         {taped ? <Pill label="Taped" icon="videocam-outline" color={c.gold} /> : null}
       </Row>
       <View style={{ gap: space(1) }}>
-        <Display numberOfLines={2}>{show.title}</Display>
+        <Display numberOfLines={2} style={theme?.prestige === 'mega' ? { fontSize: 44, lineHeight: 46, color: '#FFF6D8', textShadowColor: color, textShadowRadius: 18 } : undefined}>{show.title}</Display>
+        {theme ? <Text style={{ fontFamily: font.bodySemi, fontSize: 12, letterSpacing: 1.6, color, textTransform: 'uppercase' }}>{theme.tag}</Text> : null}
         <P muted style={{ fontSize: 13.5 }}>{when(show.starts_at)}</P>
       </View>
 
@@ -314,6 +318,7 @@ function OnAirCard({ show, phase, now }: { show: Show; phase: OnAirPhase; now: n
     loop.start();
     return () => loop.stop();
   }, [phase, pulse]);
+  const theme = eventTheme(show);
   const color = brandColor(show.kind);
   const mine = picks.data ?? [];
   const total = (questions.data ?? []).filter((q) => q.status !== 'void').length;
@@ -326,7 +331,7 @@ function OnAirCard({ show, phase, now }: { show: Show; phase: OnAirPhase; now: n
     : mine.length ? `Your ${mine.length} of ${total} picks are in.${lockLabel ? ` Lock on ${lockLabel}.` : ''}` : 'You didn’t make picks for this one — follow along anyway.';
   return (
     <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(3), paddingVertical: space(5), backgroundColor: '#0E0F14', borderColor: `${c.primary}88` }}>
-      <PosterBackdrop color={color} />
+      {theme ? <EventBackdrop theme={theme} /> : <PosterBackdrop color={color} />}
       <Row gap={2}>
         <Animated.View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary, opacity: phase === 'live' ? pulse : 1 }} />
         <Slant color={c.primary} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
@@ -341,11 +346,13 @@ function OnAirCard({ show, phase, now }: { show: Show; phase: OnAirPhase; now: n
 }
 
 function ShowRow({ show, subtitle, right }: { show: Show; subtitle?: string; right?: React.ReactNode }) {
+  const theme = eventTheme(show);
   return (
-    <Card stripe={brandColor(show.kind)} onPress={() => router.push(`/show/${show.id}`)} style={{ paddingVertical: space(3.5) }}>
+    <Card stripe={theme ? theme.accent : brandColor(show.kind)} onPress={() => router.push(`/show/${show.id}`)} style={{ paddingVertical: space(3.5), overflow: 'hidden', borderColor: theme?.prestige === 'mega' ? theme.accent : undefined }}>
+      {theme ? <EventBackdrop theme={theme} style={{ opacity: theme.prestige === 'ple' ? 0.55 : 0.8 }} /> : null}
       <Row style={{ justifyContent: 'space-between' }} gap={3}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Label color={brandColor(show.kind)}>{SHOW_KIND_LABEL[show.kind]}</Label>
+          <Label color={theme ? theme.accent : brandColor(show.kind)}>{theme ? `${SHOW_KIND_LABEL[show.kind]} · ${theme.tag}` : SHOW_KIND_LABEL[show.kind]}</Label>
           <Strong style={{ fontSize: 16 }}>{show.title}</Strong>
           <P muted style={{ fontSize: 13 }}>{subtitle ?? when(show.starts_at)}</P>
         </View>

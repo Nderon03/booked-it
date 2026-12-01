@@ -5,6 +5,8 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Celebration } from '@/components/Celebration';
 import { bell } from '@/lib/sound';
 import { GoldPlate, PosterBackdrop, TaleOfTape } from '@/components/Broadcast';
+import { EventBackdrop } from '@/components/EventBackdrop';
+import { eventTheme } from '@/lib/eventTheme';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAllPicks, useCallSurprise, useClearPick, useConfirmPicks, useMyConfirmation, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useShows, useSubmitPick } from '@/lib/data';
@@ -123,14 +125,27 @@ export default function ShowScreen() {
   const myScore = showScores.find((r) => r.user_id === userId);
   const names = new Map((groupInfo.data?.members ?? []).map((m) => [m.user_id, m.profiles?.display_name ?? 'Someone']));
   const color = brandColor(s.kind);
+  const theme = eventTheme(s);
 
   return (
     <Screen>
       <Stack.Screen options={{ title: '' }} />
 
       <View style={{ gap: space(3) }}>
-        <Label color={color}>{SHOW_KIND_LABEL[s.kind]} · {when(s.starts_at)}</Label>
-        <Display>{s.title}</Display>
+        {theme ? (
+          // a premium live event gets its own banner, in its own colours
+          <View style={{ borderRadius: radius.lg, overflow: 'hidden', borderWidth: theme.prestige === 'mega' ? 2 : 1, borderColor: theme.prestige === 'mega' ? theme.accent : `${theme.accent}66`, paddingHorizontal: space(4), paddingVertical: theme.prestige === 'mega' ? space(8) : space(6), gap: space(1.5) }}>
+            <EventBackdrop theme={theme} />
+            <Text style={{ fontFamily: font.bodySemi, fontSize: 11.5, letterSpacing: 2, color: theme.accent }}>{SHOW_KIND_LABEL[s.kind].toUpperCase()} · {when(s.starts_at).toUpperCase()}</Text>
+            <Display style={theme.prestige === 'mega' ? { fontSize: 46, lineHeight: 48, color: '#FFF6D8', textShadowColor: theme.accent, textShadowRadius: 18 } : { color: '#FFFFFF' }}>{s.title}</Display>
+            <Text style={{ fontFamily: font.bodySemi, fontSize: 12.5, letterSpacing: 1.6, color: theme.accent, textTransform: 'uppercase' }}>{theme.tag}</Text>
+          </View>
+        ) : (
+          <>
+            <Label color={color}>{SHOW_KIND_LABEL[s.kind]} · {when(s.starts_at)}</Label>
+            <Display>{s.title}</Display>
+          </>
+        )}
         <Row style={{ flexWrap: 'wrap' }}>
           {!locked ? <Pill label={`${taped ? 'Closes' : 'Bell'} in ${countdown(s.locks_at, now)}`} icon="notifications-outline" color={c.primary} /> : null}
           {taped && !locked ? <Pill label="Pre-taped" icon="videocam-outline" color={c.gold} /> : null}
