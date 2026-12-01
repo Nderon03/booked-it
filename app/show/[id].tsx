@@ -105,8 +105,7 @@ export default function ShowScreen() {
           {kickoffClose ? <Pill label="Closes at the Kickoff" icon="alarm-outline" color={c.gold} /> : null}
           {locked && !settled ? <Pill label="Picks locked" icon="lock-closed" color={c.muted} /> : null}
           {settled ? <Pill label="Results confirmed" icon="checkmark-circle" color={c.good} /> : null}
-          {!locked && openQs.length ? <Pill label={myLock ? 'Lock placed' : 'Lock unused'} icon={myLock ? 'lock-closed' : 'lock-open-outline'} color={myLock ? c.gold : c.faint} /> : null}
-          {!locked && lockRun >= 2 ? <Pill label={`${lockRun} Locks in a row`} icon="flame" color={c.primary} /> : null}
+          {!locked && openQs.length ? <Pill label={`${myLock ? 'Lock placed' : 'Lock unused'}${lockRun >= 2 ? ` · ${lockRun} in a row` : ''}`} icon={myLock ? 'lock-closed' : 'lock-open-outline'} color={myLock ? c.gold : c.faint} /> : null}
         </Row>
         {!locked && openQs.length ? (
           <View style={{ gap: space(1.5) }}>
@@ -169,7 +168,7 @@ export default function ShowScreen() {
         });
         return (
           <View key={sec.key} style={{ gap: space(2.5) }}>
-            {sec.match ? <MatchHeader match={sec.match} /> : <ShowPropsHeader />}
+            {sec.match ? <MatchHeader match={sec.match} picked={pickedSide(sec.match, sec.questions, myPicks)} /> : <ShowPropsHeader />}
             {!locked && sec.questions.length > 1 ? (
               <MatchStepper questions={sec.questions} picks={myPicks} renderBlock={(q, onPicked) => <QuestionBlock key={q.id} {...blockProps(q, 0)} onPicked={onPicked} />} />
             ) : (
@@ -262,6 +261,7 @@ function MatchStepper({ questions, picks, renderBlock }: { questions: QuestionRo
   const [step, setStep] = useState(firstOpen);
   const allPicked = live.length > 0 && live.every((q) => picks.has(q.id));
   const [editing, setEditing] = useState(!allPicked);
+  const [tallest, setTallest] = useState(0);
   const x = React.useRef(new Animated.Value(0)).current;
   const fade = React.useRef(new Animated.Value(1)).current;
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -300,7 +300,7 @@ function MatchStepper({ questions, picks, renderBlock }: { questions: QuestionRo
       const any = live.findIndex((q, i) => i !== index && !picks.has(q.id));
       const next = after >= 0 ? after : any;
       if (next >= 0) go(next);
-      else setEditing(false);
+      // last one picked: stay put (folding the card would yank the page) — "Done" folds it
     }, 420);
   };
 
@@ -347,9 +347,12 @@ function MatchStepper({ questions, picks, renderBlock }: { questions: QuestionRo
           );
         })}
       </ScrollView>
-      <Animated.View style={{ opacity: fade, transform: [{ translateX: x }] }}>
-        {renderBlock(q, onPicked(step))}
-      </Animated.View>
+      {/* the card never shrinks while you're in it, so nothing below jumps up under your finger */}
+      <View style={{ minHeight: tallest }}>
+        <Animated.View onLayout={(e) => { const h = e.nativeEvent.layout.height; if (h > tallest) setTallest(h); }} style={{ opacity: fade, transform: [{ translateX: x }] }}>
+          {renderBlock(q, onPicked(step))}
+        </Animated.View>
+      </View>
       <Row style={{ justifyContent: 'space-between', paddingHorizontal: space(4), paddingBottom: space(3) }}>
         <Pressable onPress={() => go(step - 1)} disabled={step === 0} hitSlop={8} style={{ opacity: step === 0 ? 0.3 : 1 }}>
           <Row gap={1}><Ionicons name="chevron-back" size={14} color={c.muted} /><P muted style={{ fontSize: 12.5 }}>Back</P></Row>
@@ -368,7 +371,15 @@ function MatchStepper({ questions, picks, renderBlock }: { questions: QuestionRo
 }
 
 /** Fight-card header: a tale-of-the-tape banner (red corner vs blue corner) with the title plate. */
-function MatchHeader({ match }: { match: MatchRow }) {
+/** Which side of a one-on-one you picked to win (for the banner), if any. */
+function pickedSide(match: MatchRow, questions: QuestionRow[], picks: Map<string, PickRow>): 0 | 1 | null {
+  const w = questions.find((q) => q.kind === 'winner');
+  const label = w && w.options.find((o) => o.id === picks.get(w.id)?.option_id)?.label;
+  const i = label ? match.sides.findIndex((sd) => sd.label === label) : -1;
+  return i === 0 || i === 1 ? i : null;
+}
+
+function MatchHeader({ match, picked }: { match: MatchRow; picked: 0 | 1 | null }) {
   const field = isFieldMatch(match.stipulation) || match.sides.length > 2;
   const tags = (
     <Row style={{ flexWrap: 'wrap' }} gap={1.5}>
@@ -392,7 +403,7 @@ function MatchHeader({ match }: { match: MatchRow }) {
   return (
     <View style={{ gap: space(2) }}>
       {tags}
-      <TaleOfTape left={match.sides[0]?.label ?? ''} right={match.sides[1]?.label ?? ''} />
+      <TaleOfTape left={match.sides[0]?.label ?? ''} right={match.sides[1]?.label ?? ''} picked={picked} />
     </View>
   );
 }
@@ -458,6 +469,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
   const optionState = (o: OptionRow) => {
     const count = Number(split?.find((x) => x.option_id === o.id)?.picks ?? 0);
     return {
+      dim: !locked && !!pick && pick.option_id !== o.id,
       chosen: pick?.option_id === o.id,
       right: revealResults && q.correct_option_ids.includes(o.id),
       pct: total ? Math.round((count / total) * 100) : 0,
@@ -580,16 +592,17 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
   if (chosen) {
     const isSurprise = chosen.is_catch_all;
     return (
-      <Row style={{ justifyContent: 'space-between', backgroundColor: c.primarySoft, borderRadius: radius.md, borderWidth: 2, borderColor: c.primary, paddingHorizontal: space(3), paddingVertical: space(3) }} gap={2}>
+      <Row style={{ justifyContent: 'space-between', backgroundColor: c.primary, borderRadius: 6, paddingHorizontal: space(3.5), paddingVertical: space(3), shadowColor: c.primary, shadowOpacity: 0.4, shadowRadius: 12 }} gap={2}>
         <Row gap={2} style={{ flex: 1 }}>
-          <Ionicons name="checkmark-circle" size={18} color={c.primary} />
+          <Ionicons name="checkmark-circle" size={20} color="#fff" />
           <View style={{ flex: 1 }}>
-            <Strong numberOfLines={1}>{isSurprise ? (pick?.called_name ? `${pick.called_name}` : 'A surprise entrant') : chosen.label}</Strong>
-            {isSurprise ? <P muted style={{ fontSize: 12 }}>Surprise entrant · +{chosen.points}</P> : <P muted style={{ fontSize: 12 }}>+{chosen.points}</P>}
+            <Text style={{ fontFamily: font.displayHeavy, fontSize: 11, letterSpacing: 1, color: 'rgba(255,255,255,0.8)' }}>YOUR PICK</Text>
+            <Text numberOfLines={1} style={{ fontFamily: font.displayHeavy, fontSize: 20, color: '#fff', textTransform: 'uppercase' }}>{isSurprise ? (pick?.called_name ? `${pick.called_name}` : 'A surprise entrant') : chosen.label}</Text>
+            <P style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)' }}>{isSurprise ? `Surprise entrant · +${chosen.points}` : `+${chosen.points}`}</P>
           </View>
         </Row>
         <Pressable onPress={() => { setText(''); onClear(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Change this pick">
-          <P style={{ fontSize: 13, color: c.muted, textDecorationLine: 'underline' }}>Change</P>
+          <P style={{ fontSize: 13, color: '#fff', textDecorationLine: 'underline' }}>Change</P>
         </Pressable>
       </Row>
     );
@@ -651,48 +664,52 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
   );
 }
 
-interface OptState { chosen: boolean; right: boolean; pct: number; who: string[] }
+interface OptState { chosen: boolean; dim: boolean; right: boolean; pct: number; who: string[] }
 
-function VersusTile({ o, chosen, right, pct, who, locked, showSplit, onPress }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; onPress: () => void }) {
+function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPress }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; onPress: () => void }) {
+  const mine = chosen && !locked; // while picking: your pick is solid red, the other side fades
   const border = right ? c.good : chosen ? c.primary : c.border;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: chosen, disabled: locked }}
+      accessibilityLabel={`${o.label}${chosen ? ', your pick' : ''}`}
       onPress={onPress}
-      style={({ pressed }) => [{ flex: 1, minHeight: 92, borderRadius: radius.md, borderWidth: chosen || right ? 2 : 1, borderColor: border, backgroundColor: chosen && !locked ? c.primarySoft : c.surfaceAlt, padding: space(3), justifyContent: 'space-between', overflow: 'hidden' }, pressed && !locked && { opacity: 0.85 }]}
+      style={({ pressed }) => [{ flex: 1, minHeight: 96, borderRadius: 6, borderWidth: chosen || right ? 2 : 1, borderColor: border, backgroundColor: mine ? c.primary : c.surfaceAlt, padding: space(3), justifyContent: 'space-between', overflow: 'hidden', opacity: dim ? 0.45 : 1 }, mine && { shadowColor: c.primary, shadowOpacity: 0.45, shadowRadius: 14 }, pressed && !locked && { opacity: 0.85 }]}
     >
       {showSplit ? <View style={{ position: 'absolute', left: 0, bottom: 0, right: 0, height: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
       <Row style={{ justifyContent: 'space-between' }}>
-        {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="checkmark-circle" size={18} color={c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
-        <P muted style={{ fontSize: 12.5 }}>{showSplit ? `${pct}%` : `+${o.points}`}</P>
+        {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="checkmark-circle" size={18} color={mine ? '#fff' : c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
+        {mine ? <Text style={{ fontFamily: font.displayHeavy, fontSize: 11.5, letterSpacing: 1, color: '#fff' }}>YOUR PICK</Text> : <P muted style={{ fontSize: 12.5 }}>{showSplit ? `${pct}%` : `+${o.points}`}</P>}
       </Row>
       <View>
-        <Text numberOfLines={2} style={{ fontFamily: font.display, fontSize: 19, lineHeight: 21, color: c.text, textTransform: 'uppercase' }}>{o.label}</Text>
+        <Text numberOfLines={2} style={{ fontFamily: font.displayHeavy, fontSize: 19, lineHeight: 21, color: mine ? '#fff' : c.text, textTransform: 'uppercase' }}>{o.label}</Text>
         {who.length ? <P muted numberOfLines={1} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}
       </View>
     </Pressable>
   );
 }
 
-function OptionRowView({ o, chosen, right, pct, who, locked, showSplit, compact, muted, hidePoints, onPress }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; compact?: boolean; muted?: boolean; hidePoints?: boolean; onPress: () => void }) {
+function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, compact, muted, hidePoints, onPress }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; compact?: boolean; muted?: boolean; hidePoints?: boolean; onPress: () => void }) {
+  const mine = chosen && !locked;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: chosen, disabled: locked }}
+      accessibilityLabel={`${o.label}${chosen ? ', your pick' : ''}`}
       onPress={onPress}
-      style={({ pressed }) => [{ borderRadius: radius.md, borderWidth: chosen || right ? 2 : 1, borderColor: right ? c.good : chosen ? c.primary : c.border, backgroundColor: chosen && !locked ? c.primarySoft : c.surfaceAlt, overflow: 'hidden' }, pressed && !locked && { opacity: 0.85 }]}
+      style={({ pressed }) => [{ borderRadius: 6, borderWidth: chosen || right ? 2 : 1, borderColor: right ? c.good : chosen ? c.primary : c.border, backgroundColor: mine ? c.primary : c.surfaceAlt, overflow: 'hidden', opacity: dim ? 0.45 : 1 }, pressed && !locked && { opacity: 0.85 }]}
     >
       {showSplit ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
       <Row style={{ paddingHorizontal: space(3), paddingVertical: compact ? space(2.25) : space(3), justifyContent: 'space-between' }}>
         <Row gap={2.5} style={{ flex: 1 }}>
-          {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="checkmark-circle" size={18} color={c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
+          {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="checkmark-circle" size={18} color={mine ? '#fff' : c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
           <View style={{ flex: 1 }}>
-            <P numberOfLines={compact ? 1 : undefined} style={compact ? { fontSize: 14, color: muted ? c.muted : c.text } : undefined}>{o.label}</P>
+            <P numberOfLines={compact ? 1 : undefined} style={{ ...(compact ? { fontSize: 14, color: muted ? c.muted : c.text } : {}), ...(mine ? { color: '#fff', fontFamily: font.bodySemi } : {}) }}>{o.label}</P>
             {who.length ? <P muted numberOfLines={2} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}
           </View>
         </Row>
-        {showSplit ? <P muted style={{ fontSize: 12.5 }}>{pct}%</P> : hidePoints && !o.is_catch_all ? null : <P muted style={{ fontSize: 12.5 }}>+{o.points}</P>}
+        {mine ? <Text style={{ fontFamily: font.displayHeavy, fontSize: 11.5, letterSpacing: 1, color: '#fff' }}>YOUR PICK</Text> : showSplit ? <P muted style={{ fontSize: 12.5 }}>{pct}%</P> : hidePoints && !o.is_catch_all ? null : <P muted style={{ fontSize: 12.5 }}>+{o.points}</P>}
       </Row>
     </Pressable>
   );

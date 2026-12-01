@@ -9,7 +9,7 @@ import { Text, View, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
 import { c, font } from '@/theme/tokens';
 
-export function TaleOfTape({ left, right, height = 92 }: { left: string; right: string; height?: number }) {
+export function TaleOfTape({ left, right, picked = null, height = 92 }: { left: string; right: string; picked?: 0 | 1 | null; height?: number }) {
   const size = (t: string) => (t.length > 22 ? 17 : t.length > 14 ? 21 : 26);
   return (
     <View style={{ height, borderRadius: 6, overflow: 'hidden', backgroundColor: '#0B0C10', borderWidth: 1, borderColor: c.border }}>
@@ -34,12 +34,27 @@ export function TaleOfTape({ left, right, height = 92 }: { left: string; right: 
         <Rect x="0" y="0" width="400" height="92" fill="url(#sheen)" />
       </Svg>
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 }}>
-        <Text numberOfLines={2} style={{ flex: 1, fontFamily: font.displayHeavy, fontSize: size(left), lineHeight: size(left) + 2, color: '#fff', textTransform: 'uppercase', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 6, transform: [{ skewX: '-6deg' }] }}>{left}</Text>
+        <View style={{ flex: 1, opacity: picked === 1 ? 0.4 : 1 }}>
+        <Text numberOfLines={2} style={{ fontFamily: font.displayHeavy, fontSize: size(left), lineHeight: size(left) + 2, color: '#fff', textTransform: 'uppercase', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 6, transform: [{ skewX: '-6deg' }] }}>{left}</Text>
+        {picked === 0 ? <PickTag /> : null}
+        </View>
         <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#0B0C10', borderWidth: 2, borderColor: c.gold, alignItems: 'center', justifyContent: 'center', marginHorizontal: 6 }}>
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 17, color: c.gold, letterSpacing: 0.5 }}>VS</Text>
         </View>
-        <Text numberOfLines={2} style={{ flex: 1, textAlign: 'right', fontFamily: font.displayHeavy, fontSize: size(right), lineHeight: size(right) + 2, color: '#fff', textTransform: 'uppercase', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 6, transform: [{ skewX: '-6deg' }] }}>{right}</Text>
+        <View style={{ flex: 1, alignItems: 'flex-end', opacity: picked === 0 ? 0.4 : 1 }}>
+        <Text numberOfLines={2} style={{ textAlign: 'right', fontFamily: font.displayHeavy, fontSize: size(right), lineHeight: size(right) + 2, color: '#fff', textTransform: 'uppercase', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 6, transform: [{ skewX: '-6deg' }] }}>{right}</Text>
+        {picked === 1 ? <PickTag end /> : null}
+        </View>
       </View>
+    </View>
+  );
+}
+
+/** "Your pick" tag under a name on the match banner. */
+function PickTag({ end = false }: { end?: boolean }) {
+  return (
+    <View style={{ marginTop: 4, alignSelf: end ? 'flex-end' : 'flex-start', backgroundColor: c.gold, paddingHorizontal: 6, paddingVertical: 1, transform: [{ skewX: '-12deg' }] }}>
+      <Text style={{ fontFamily: font.displayHeavy, fontSize: 11, letterSpacing: 1, color: c.onGold, transform: [{ skewX: '12deg' }] }}>✓ YOUR PICK</Text>
     </View>
   );
 }

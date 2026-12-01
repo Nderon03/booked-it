@@ -113,7 +113,7 @@ function Ask({ q, total, onAnswered }: { q: TodayQuestion; total: number; onAnsw
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const hits = useMemo(() => (chosen ? [] : searchPeople(people.data ?? [], text)), [people.data, text, chosen]);
   const exact = useMemo(() => exactPerson(people.data ?? [], chosen ?? text), [people.data, chosen, text]);
-  useEffect(() => { const id = setTimeout(() => input.current?.focus(), 250); return () => clearTimeout(id); }, []);
+  // no auto-focus: it would scroll the page (and pop the keyboard) before you've read the question
 
   const go = (answer: string | null) =>
     submit.mutate({ slot: q.slot, answer }, { onSuccess: (r) => { tap(r.correct); onAnswered(r); } });

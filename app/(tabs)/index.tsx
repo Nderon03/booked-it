@@ -53,9 +53,10 @@ export default function Shows() {
       {next ? <NextUp show={next} now={now} /> : null}
 
       <DeepCutPromo />
-      <BlinderCard />
       <QuickTiles />
       <LevelStrip />
+      {/* loads last, so it sits below the things you came for instead of pushing them down */}
+      <BlinderCard />
 
       {later.length ? (
         <View style={{ gap: space(3) }}>
@@ -142,7 +143,7 @@ function NextUp({ show, now }: { show: Show; now: number }) {
         </Row>
       </View>
 
-      <Row style={{ justifyContent: 'space-between' }}>
+      <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', rowGap: space(1.5) }}>
         {upFor > 0 ? <Row gap={1.5}><Ionicons name="trophy-outline" size={15} color={c.gold} /><P style={{ fontSize: 14, color: c.gold }}>Up to {upFor} pts on this card</P></Row> : <P muted style={{ fontSize: 13 }}>Questions appear as matches are confirmed</P>}
         <Row gap={1}>
           <Ionicons name={locked ? 'lock-closed' : 'lock-open-outline'} size={13} color={locked ? c.gold : c.faint} />

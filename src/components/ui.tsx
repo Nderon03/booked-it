@@ -28,8 +28,9 @@ export function Screen({ children, scroll = true, padded = true, refreshControl 
 export function ArenaBackdrop({ tint = c.primary, height = 520 }: { tint?: string; height?: number }) {
   const id = React.useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
-      <Svg width="100%" height="100%" viewBox="0 0 400 520" preserveAspectRatio="xMidYMin slice">
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, right: 0, top: 0, height, alignItems: 'center' }}>
+      {/* sized to the content column, so wide screens get the same lighting rather than giant beams */}
+      <Svg width="100%" height="100%" viewBox="0 0 400 520" preserveAspectRatio="xMidYMin slice" style={{ maxWidth: 720 }}>
         <Defs>
           <RadialGradient id={`haze${id}`} cx="50%" cy="0%" rx="75%" ry="60%" fx="50%" fy="0%">
             <Stop offset="0" stopColor={tint} stopOpacity="0.22" />
