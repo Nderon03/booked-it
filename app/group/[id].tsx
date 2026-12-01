@@ -16,6 +16,7 @@ import { inviteUrl } from '@/lib/invite';
 import type { ScoreRow, Show } from '@/lib/types';
 import { BeltMark } from '@/components/Logo';
 import { useConfirm } from '@/components/Confirm';
+import { useFriendships } from '@/lib/social';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -32,6 +33,9 @@ export default function GroupScreen() {
   const { profile, userId } = useAuth();
   const qc = useQueryClient();
   const [range, setRange] = useState<Range>('season');
+  // global table only: everyone, or just you and your friends
+  const [who, setWho] = useState<'everyone' | 'friends'>('everyone');
+  const friends = useFriendships();
   const confirm = useConfirm();
 
   const settled = (shows.data ?? []).filter((s) => s.status === 'settled');
@@ -41,13 +45,15 @@ export default function GroupScreen() {
   const nowIso = new Date().toISOString();
   const season = (seasons.data ?? []).find((s) => s.starts_at <= nowIso && nowIso < s.ends_at) ?? (seasons.data ?? []).slice(-1)[0];
 
-  const table = useMemo(() => standings({
+  const fullTable = useMemo(() => standings({
     scores: scores.data ?? [],
     shows: settled,
     hiddenShowIds: hidden,
     onlyShowId: range === 'last' ? lastShow?.id ?? '__none__' : null,
     range: range === 'season' && season ? { from: season.starts_at, to: season.ends_at } : null,
   }), [scores.data, settled, hidden, range, lastShow, season]);
+  const circle = useMemo(() => new Set([userId, ...(friends.data?.friends ?? [])]), [userId, friends.data]);
+  const table = isGlobal && who === 'friends' ? fullTable.filter((r) => circle.has(r.userId)) : fullTable;
 
   const ids = isGlobal ? table.slice(0, 100).map((r) => r.userId) : [];
   const globalNames = useProfiles(ids);
@@ -91,6 +97,18 @@ export default function GroupScreen() {
       {!isGlobal && g ? <NextCard groupId={g.id} groupName={g.name} code={g.invite_code} members={members} /> : null}
 
       <Segmented value={range} onChange={setRange} options={[{ value: 'last', label: 'Last show' }, { value: 'season', label: season?.name ?? 'Season' }, { value: 'all', label: 'All time' }]} />
+      {isGlobal ? (
+        <Segmented value={who} onChange={setWho} options={[{ value: 'everyone', label: 'Everyone' }, { value: 'friends', label: `You + friends${friends.data ? ` (${friends.data.friends.length})` : ''}` }]} />
+      ) : null}
+      {isGlobal && who === 'friends' && !friends.data?.friends.length ? (
+        <Card style={{ paddingVertical: space(3) }}>
+          <Row gap={3}>
+            <Ionicons name="person-add-outline" size={18} color={c.primary} />
+            <P style={{ flex: 1, fontSize: 14 }}>No friends yet. Tap anyone in the table to see their card and add them.</P>
+            <Button small variant="secondary" title="Find people" onPress={() => router.push('/friends')} />
+          </Row>
+        </Card>
+      ) : null}
       {range === 'last' && lastShow ? <P muted style={{ fontSize: 13, marginTop: -space(2) }}>{lastShow.title}</P> : null}
 
       {hidden.size > 0 ? (
@@ -119,7 +137,7 @@ export default function GroupScreen() {
                 <Avatar name={nameOf(r.userId)} size={34} highlight={me} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Strong numberOfLines={1}>{nameOf(r.userId)}{me ? <Text style={{ color: c.muted, fontFamily: font.body }}>  (you)</Text> : null}</Strong>
-                  {i === 0 && table.length > 1 && r.points > 0 ? (
+                  {i === 0 && table.length > 1 && r.points > 0 && who === 'everyone' ? (
                     range === 'last'
                       ? <Pill label="Stole the show" icon="star" color={c.gold} />
                       : <Row gap={1.5}><BeltMark size={11} /><P style={{ fontSize: 12, color: c.gold, fontFamily: font.bodySemi }}>{range === 'season' ? 'Holds the title' : 'All-time leader'}</P></Row>

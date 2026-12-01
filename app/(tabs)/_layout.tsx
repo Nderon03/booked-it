@@ -4,6 +4,7 @@ import { Tabs, router } from 'expo-router';
 import { useAuth } from '@/providers/AuthProvider';
 import { Ionicons } from '@expo/vector-icons';
 import { Logo } from '@/components/Logo';
+import { useFriendships } from '@/lib/social';
 import { c, font } from '@/theme/tokens';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
@@ -17,6 +18,8 @@ const icon = (on: Icon, off: Icon) => ({ color, focused, size }: { color: string
 
 export default function TabsLayout() {
   const { profile } = useAuth();
+  // friend requests waiting on you show as a badge on the Me tab
+  const requests = useFriendships().data?.incoming.length ?? 0;
   const adminButton = profile?.is_admin
     ? () => (
         <Pressable accessibilityRole="button" accessibilityLabel="Admin" hitSlop={10} onPress={() => router.push('/admin')} style={{ paddingHorizontal: 16 }}>
@@ -42,7 +45,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Shows', headerTitle: () => <Logo size={22} />, headerRight: adminButton, tabBarIcon: icon('flash', 'flash-outline') as never }} />
       <Tabs.Screen name="deep-cut" options={{ title: 'Deep Cut', headerTitle: 'DEEP CUT', headerShown: false, tabBarIcon: icon('diamond', 'diamond-outline') as never }} />
       <Tabs.Screen name="groups" options={{ title: 'Groups', headerTitle: 'GROUPS', tabBarIcon: icon('people', 'people-outline') as never }} />
-      <Tabs.Screen name="me" options={{ title: 'Me', headerTitle: 'ME', tabBarIcon: icon('person-circle', 'person-circle-outline') as never }} />
+      <Tabs.Screen name="me" options={{ title: 'Me', headerTitle: 'ME', tabBarIcon: icon('person-circle', 'person-circle-outline') as never, tabBarBadge: requests || undefined, tabBarBadgeStyle: { backgroundColor: c.primary, color: '#fff', fontFamily: font.bodySemi, fontSize: 11 } }} />
     </Tabs>
   );
 }
