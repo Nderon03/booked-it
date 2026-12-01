@@ -1,4 +1,4 @@
-import { EMBLEMS, GEAR_COLORS, lookFor, nextUnlock, shownBadges, toggleShowcase } from '../cosmetics';
+import { ARTS, EFFECTS, EMBLEMS, GEAR_COLORS, PATTERNS, TITLES, lookFor, nextUnlock, shownBadges, toggleShowcase } from '../cosmetics';
 import type { Badge } from '../progress';
 
 const badge = (key: string, tier: number): Badge => ({ key, name: key, how: '', icon: 'star', count: tier, steps: [1, 2, 3, 4], tier, tierName: tier ? 'Bronze' : null, next: 1, earned: tier > 0 });
@@ -35,7 +35,27 @@ describe('badges on the card', () => {
 
 describe('nextUnlock', () => {
   it('points at the next level with something new, and nothing at the top', () => {
-    expect(nextUnlock(1)).toEqual({ level: 2, items: ['Blue Brand colours', 'Lightning emblem'] });
+    expect(nextUnlock(1)).toEqual({ level: 2, items: ['Blue Brand colours', 'Lightning emblem', 'Spotlights pattern', 'Shine effect'] });
     expect(nextUnlock(10)).toBeNull();
   });
 });
+
+describe('card extras', () => {
+  it('art, arena and effect unlock by level; locked ones show the default', () => {
+    expect(lookFor({ card_art: 'belt', card_pattern: 'crowd', card_effect: 'confetti' }, 4)).toMatchObject({ art: { key: 'medallion' }, pattern: { key: 'ropes' }, effect: { key: 'none' } });
+    expect(lookFor({ card_art: 'belt', card_pattern: 'crowd', card_effect: 'confetti' }, 9)).toMatchObject({ art: { key: 'belt' }, pattern: { key: 'crowd' }, effect: { key: 'confetti' } });
+  });
+  it("titles need the badge tier (or level), checked against the owner's real badges", () => {
+    const badges = [badge('blinder', 1), badge('perfect', 1), badge('week-streak', 3)];
+    expect(lookFor({ card_title: 'the_blinder' }, 1, badges).title?.name).toBe('The Blinder');
+    expect(lookFor({ card_title: 'perfectionist' }, 1, badges).title).toBeNull(); // needs Silver
+    expect(lookFor({ card_title: 'iron_booker' }, 1, badges).title?.name).toBe('Iron Booker');
+    expect(lookFor({ card_title: 'the_blinder' }, 1).title).toBeNull();
+    expect(lookFor({ card_title: 'hall_of_famer' }, 10).title?.name).toBe('Hall of Famer');
+  });
+  it('keys are unique and level 1 has a choice of arena', () => {
+    for (const list of [ARTS, PATTERNS, EFFECTS, TITLES]) expect(new Set(list.map((x: { key: string }) => x.key)).size).toBe(list.length);
+    expect(PATTERNS.filter((p) => p.unlock === 1).length).toBeGreaterThan(1);
+  });
+});
+

@@ -5,9 +5,10 @@
  */
 import React, { useId } from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { BeltMark } from './Logo';
+import { Belt, CardEffect, CardPattern, Mask } from './CardFx';
 import { frameFor, type Look } from '@/lib/cosmetics';
 import type { Badge, LevelInfo } from '@/lib/progress';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -36,11 +37,6 @@ function Background({ look, width, height }: { look: Look; width: number; height
         <LinearGradient id={`bg${id}`} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={a} /><Stop offset="1" stopColor={b} /></LinearGradient>
       </Defs>
       <Rect x={0} y={0} width={width} height={height} fill={`url(#bg${id})`} />
-      {/* ring ropes */}
-      {[0.3, 0.45, 0.6].map((y) => (
-        <Rect key={y} x={0} y={height * y} width={width} height={3} fill={look.color.accent} opacity={0.08} />
-      ))}
-      <Polygon points={`${width * 0.62},0 ${width * 0.7},0 ${width * 0.4},${height} ${width * 0.32},${height}`} fill={look.color.accent} opacity={0.1} />
     </Svg>
   );
 }
@@ -68,6 +64,8 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
       style={{ width, height, borderRadius: radius.xl, overflow: 'hidden', borderWidth: 3, borderColor: frame }}
     >
       <Background look={look} width={width} height={height} />
+      <CardPattern look={look} width={width} height={height} />
+      <CardEffect look={look} width={width} height={height} />
       {/* the emblem, big and faded on the side */}
       <View style={{ position: 'absolute', right: -height * 0.08, bottom: -height * 0.1, opacity: 0.14 }}>
         <Ionicons name={look.emblem.icon as never} size={height * 0.75} color={ink} />
@@ -91,12 +89,21 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
-          <View style={{ width: emblemSize, height: emblemSize, borderRadius: emblemSize / 2, backgroundColor: 'rgba(12,12,16,0.55)', borderWidth: 2, borderColor: look.color.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontFamily: font.displayHeavy, fontSize: emblemSize * 0.42, color: look.color.light ? look.color.colors[0] : look.color.accent }}>{initials(name)}</Text>
-          </View>
+          {look.art.key === 'belt' ? <Belt look={look} label={initials(name)} width={Math.round(width * 0.4)} />
+            : look.art.key === 'mask' ? <Mask look={look} size={Math.round(emblemSize * 1.15)} />
+            : (
+              <View style={{ width: emblemSize, height: emblemSize, borderRadius: emblemSize / 2, backgroundColor: 'rgba(12,12,16,0.55)', borderWidth: 2, borderColor: look.color.accent, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontFamily: font.displayHeavy, fontSize: emblemSize * 0.42, color: look.color.light ? look.color.colors[0] : look.color.accent }}>{initials(name)}</Text>
+              </View>
+            )}
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: font.displayHeavy, fontSize: Math.min(32, width * 0.08), color: ink, textTransform: 'uppercase' }} numberOfLines={1}>{name}</Text>
             {username ? <Text style={{ fontFamily: font.body, fontSize: 12, color: soft }} numberOfLines={1}>@{username}</Text> : null}
+            {look.title ? (
+              <View style={{ alignSelf: 'flex-start', marginTop: 4, borderWidth: 1, borderColor: c.gold, backgroundColor: 'rgba(12,12,16,0.6)', paddingHorizontal: 6, paddingVertical: 1, transform: [{ skewX: '-12deg' }] }}>
+                <Text style={{ fontFamily: font.bodySemi, fontSize: 10, letterSpacing: 1, color: c.gold }}>★ {look.title.name.toUpperCase()}</Text>
+              </View>
+            ) : null}
             {look.catchphrase ? <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: ink, marginTop: 4, fontStyle: 'italic' }} numberOfLines={2}>“{look.catchphrase}”</Text> : null}
           </View>
         </View>

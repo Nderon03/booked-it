@@ -39,6 +39,60 @@ export const EMBLEMS: Emblem[] = [
   { key: 'trophy', name: 'Trophy', icon: 'trophy', unlock: 9 },
 ];
 
+/** What sits beside your name. */
+export interface CardArt { key: 'medallion' | 'mask' | 'belt'; name: string; unlock: number }
+export const ARTS: CardArt[] = [
+  { key: 'medallion', name: 'Medallion', unlock: 1 },
+  { key: 'mask', name: 'Mask', unlock: 3 },
+  { key: 'belt', name: 'Title belt', unlock: 5 },
+];
+
+/** The arena behind your card. */
+export interface Pattern { key: string; name: string; unlock: number }
+export const PATTERNS: Pattern[] = [
+  { key: 'ropes', name: 'Ring ropes', unlock: 1 },
+  { key: 'canvas', name: 'Canvas', unlock: 1 },
+  { key: 'spotlight', name: 'Spotlights', unlock: 2 },
+  { key: 'cage', name: 'Steel cage', unlock: 3 },
+  { key: 'stars', name: 'Starry', unlock: 4 },
+  { key: 'flames', name: 'Flames', unlock: 6 },
+  { key: 'tron', name: 'Entrance stage', unlock: 7 },
+  { key: 'crowd', name: 'Sold out', unlock: 8 },
+];
+
+/** Something moving on the card. */
+export interface Effect { key: string; name: string; unlock: number }
+export const EFFECTS: Effect[] = [
+  { key: 'none', name: 'None', unlock: 1 },
+  { key: 'shimmer', name: 'Shine', unlock: 2 },
+  { key: 'flashes', name: 'Camera flashes', unlock: 4 },
+  { key: 'sweep', name: 'Spotlight sweep', unlock: 6 },
+  { key: 'pyro', name: 'Pyro', unlock: 7 },
+  { key: 'confetti', name: 'Confetti', unlock: 9 },
+];
+
+/** A title under your name, earned with a badge tier (or a level). Checked whenever the card is shown. */
+export interface Title { key: string; name: string; badge?: string; tier?: number; level?: number }
+export const TITLES: Title[] = [
+  { key: 'the_blinder', name: 'The Blinder', badge: 'blinder', tier: 1 },
+  { key: 'show_stealer', name: 'Show Stealer', badge: 'show-stealer', tier: 1 },
+  { key: 'deep_diver', name: 'Deep Diver', badge: 'deep-diver', tier: 1 },
+  { key: 'trivia_king', name: 'Trivia Royalty', badge: 'dc-champ', tier: 1 },
+  { key: 'perfectionist', name: 'The Perfectionist', badge: 'perfect', tier: 2 },
+  { key: 'lock_specialist', name: 'Lock Specialist', badge: 'lock-streak', tier: 2 },
+  { key: 'ever_present', name: 'Ever-Present', badge: 'regular', tier: 2 },
+  { key: 'deepest_cut', name: 'Deepest Cut', badge: 'deepest-cut', tier: 2 },
+  { key: 'iron_booker', name: 'Iron Booker', badge: 'week-streak', tier: 3 },
+  { key: 'hall_of_famer', name: 'Hall of Famer', level: 10 },
+];
+export const TIER_NAMES = ['', 'Bronze', 'Silver', 'Gold', 'Hall of Fame'];
+
+/** Has this title been earned, given someone's level and badges? */
+export function titleEarned(t: Title, level: number, badges: Pick<Badge, 'key' | 'tier'>[]): boolean {
+  if (t.level !== undefined) return level >= t.level;
+  return (badges.find((b) => b.key === t.badge)?.tier ?? 0) >= (t.tier ?? 1);
+}
+
 export const CATCHPHRASE_MAX = 40;
 export const FAV_MAX = 30;
 export const SHOWCASE_MAX = 3;
@@ -54,17 +108,25 @@ export interface CardChoices {
   card_emblem?: string | null;
   catchphrase?: string | null;
   fav_wrestler?: string | null;
+  card_art?: string | null;
+  card_pattern?: string | null;
+  card_effect?: string | null;
+  card_title?: string | null;
 }
-export interface Look { color: GearColor; emblem: Emblem; catchphrase: string | null; favWrestler: string | null }
+export interface Look { color: GearColor; emblem: Emblem; catchphrase: string | null; favWrestler: string | null; art: CardArt; pattern: Pattern; effect: Effect; title: Title | null }
 
 /** What everyone actually sees: the owner's choices, with anything they haven't unlocked swapped for the default. */
-export function lookFor(choices: CardChoices | null | undefined, level: number): Look {
+export function lookFor(choices: CardChoices | null | undefined, level: number, badges: Pick<Badge, 'key' | 'tier'>[] = []): Look {
   const ch = choices ?? {};
   return {
     color: GEAR_COLORS.find((x) => x.key === ch.card_color && x.unlock <= level) ?? GEAR_COLORS[0],
     emblem: EMBLEMS.find((x) => x.key === ch.card_emblem && x.unlock <= level) ?? EMBLEMS[0],
     catchphrase: ch.catchphrase?.trim().slice(0, CATCHPHRASE_MAX) || null,
     favWrestler: ch.fav_wrestler?.trim().slice(0, FAV_MAX) || null,
+    art: ARTS.find((x) => x.key === ch.card_art && x.unlock <= level) ?? ARTS[0],
+    pattern: PATTERNS.find((x) => x.key === ch.card_pattern && x.unlock <= level) ?? PATTERNS[0],
+    effect: EFFECTS.find((x) => x.key === ch.card_effect && x.unlock <= level) ?? EFFECTS[0],
+    title: TITLES.find((x) => x.key === ch.card_title && titleEarned(x, level, badges)) ?? null,
   };
 }
 
@@ -88,6 +150,9 @@ export function nextUnlock(level: number): { level: number; items: string[] } | 
   const items = [
     ...GEAR_COLORS.filter((x) => x.unlock > level).map((x) => ({ at: x.unlock, name: `${x.name} colours` })),
     ...EMBLEMS.filter((x) => x.unlock > level).map((x) => ({ at: x.unlock, name: `${x.name} emblem` })),
+    ...ARTS.filter((x) => x.unlock > level).map((x) => ({ at: x.unlock, name: `${x.name} art` })),
+    ...PATTERNS.filter((x) => x.unlock > level).map((x) => ({ at: x.unlock, name: `${x.name} pattern` })),
+    ...EFFECTS.filter((x) => x.unlock > level).map((x) => ({ at: x.unlock, name: `${x.name} effect` })),
   ];
   if (!items.length) return null;
   const at = Math.min(...items.map((i) => i.at));

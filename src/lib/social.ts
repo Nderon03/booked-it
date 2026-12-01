@@ -14,8 +14,8 @@ import { badgesFor, levelFor, statsFor, type DeepCutStats } from './progress';
 import { weeklyStreak } from './engagement';
 import { useAuth } from '@/providers/AuthProvider';
 
-export const CARD_COLUMNS = 'id, display_name, username, showcase, card_color, card_emblem, catchphrase, fav_wrestler';
-export type PlayerProfile = Pick<Profile, 'id' | 'display_name' | 'username' | 'showcase' | 'card_color' | 'card_emblem' | 'catchphrase' | 'fav_wrestler'>;
+export const CARD_COLUMNS = 'id, display_name, username, showcase, card_color, card_emblem, catchphrase, fav_wrestler, card_art, card_pattern, card_effect, card_title';
+export type PlayerProfile = Pick<Profile, 'id' | 'display_name' | 'username' | 'showcase' | 'card_color' | 'card_emblem' | 'catchphrase' | 'fav_wrestler' | 'card_art' | 'card_pattern' | 'card_effect' | 'card_title'>;
 
 export function usePlayer(id: string | undefined) {
   return useQuery({

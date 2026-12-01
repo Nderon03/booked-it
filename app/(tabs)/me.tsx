@@ -59,8 +59,8 @@ export default function Me() {
   const earned = badges.filter((b) => b.earned).length;
   const friends = useFriendships();
   const showcase = profile?.showcase ?? [];
-  const look = lookFor(profile, level.level);
-  const cardChoices: CardChoices = { card_color: profile?.card_color ?? null, card_emblem: profile?.card_emblem ?? null, catchphrase: profile?.catchphrase ?? null, fav_wrestler: profile?.fav_wrestler ?? null };
+  const look = lookFor(profile, level.level, badges);
+  const cardChoices: CardChoices = { card_color: profile?.card_color ?? null, card_emblem: profile?.card_emblem ?? null, catchphrase: profile?.catchphrase ?? null, fav_wrestler: profile?.fav_wrestler ?? null, card_art: profile?.card_art ?? null, card_pattern: profile?.card_pattern ?? null, card_effect: profile?.card_effect ?? null, card_title: profile?.card_title ?? null };
   async function saveCard(patch: CardChoices | { showcase: string[] }) {
     const { error } = await supabase.from('profiles').update(patch as never).eq('id', userId!);
     if (error) throw error;
@@ -132,7 +132,7 @@ export default function Me() {
       {profile ? (
         <View style={{ gap: space(3) }}>
           <SectionHeader title="Your player card" action={<Button small variant="ghost" icon="eye-outline" title="As others see it" onPress={() => router.push(`/player/${userId}`)} />} />
-          <P muted style={{ fontSize: 13, marginTop: -space(1.5) }}>This is what everyone sees when they tap your name. Better colours and emblems unlock as you climb the ladder; show off badges from the Badges tab.</P>
+          <P muted style={{ fontSize: 13, marginTop: -space(1.5) }}>This is what everyone sees when they tap your name. Colours, emblems, art, arenas and animated effects unlock as you climb the ladder; titles come with badges. Show off badges from the Badges tab.</P>
           <CardEditor
             key={JSON.stringify(cardChoices)}
             name={profile.display_name}
@@ -140,6 +140,7 @@ export default function Me() {
             level={level}
             streak={streak.current}
             badges={shownBadges(showcase, badges)}
+            allBadges={badges}
             saved={cardChoices}
             onSave={saveCard}
           />
