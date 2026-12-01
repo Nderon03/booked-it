@@ -10,6 +10,7 @@ import { specFromRows } from './game/cardSpec.ts';
 import type { QuestionDef } from './game/types.ts';
 import type { KnownAnswer } from './game/derive.ts';
 import { storylineActions } from './auto/storyline.ts';
+import { runningOrder } from './auto/order.ts';
 
 export const UA = 'BookedItBot/0.2 (+fan prediction game; results checker)';
 const NIL = '00000000-0000-0000-0000-000000000000';
@@ -52,6 +53,9 @@ export async function collect(db: SupabaseClient, showId: string) {
     try {
       const text = htmlToText(await fetchText(pageUrl));
       const parsed = parseResults(text, pq, pm, { showDate: show.starts_at });
+      // the card follows the real running order once a results page reports the show
+      const running = runningOrder(text, matches.map((m) => ({ key: m.key, sort: m.sort, name: m.name, sides: m.sides })));
+      if (running) for (const m of matches) { const want = running.get(m.key); if (want && want !== m.sort) { await db.from('matches').update({ sort: want }).eq('id', m.id); m.sort = want; } }
       const rows = parsed
         .filter((p) => {
           const prev = reports.filter((r) => r.question_id === p.questionId && r.source === source).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];

@@ -22,6 +22,7 @@ import { collect, fetchText, matchKeyFor, once, push, settle, syncCard } from '.
 import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
 import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
 import { currentHolders, holderChanges, MITB_LIST_URL } from '../_shared/auto/mitbHolders.ts';
+import { announcedOrder } from '../_shared/auto/order.ts';
 import { easternDate, findResultsArticle, findSpoilers, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
@@ -355,6 +356,16 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
     }
     if (!dry) await db.from('match_suggestions').insert({ show_id: s.id, source_url: src, headline, description, kind: a.type, parsed: a, reason, status });
     if (status === 'pending') log.push(`${s.title}: needs a look — "${headline}" (${reason})`);
+  }
+
+  // ── 2b. Card order follows the source's order (until the results give the real running order) ──
+  if (!dry && items.length) {
+    const { data: now } = await db.from('matches').select('id, key, sort, source_url, name, sides').eq('show_id', s.id);
+    const order = announcedOrder((now ?? []).map((m) => ({ key: m.key, sort: m.sort, sourceUrl: m.source_url, name: m.name, sides: m.sides })), items.map((i) => i.src));
+    for (const m of now ?? []) {
+      const want = order.get(m.key);
+      if (want && want !== m.sort) await db.from('matches').update({ sort: want }).eq('id', m.id);
+    }
   }
 
   // ── 3. Tell players whose picks were on a match that changed ──

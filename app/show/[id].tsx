@@ -82,7 +82,9 @@ export default function ShowScreen() {
       }
       sec.questions.push(q);
     }
-    return [...out.filter((x) => x.key !== '__show__'), ...out.filter((x) => x.key === '__show__')];
+    // card order = the match order (announced order before the show, running order once it's on)
+    const ordered = out.filter((x) => x.key !== '__show__').sort((a, b) => (a.match?.sort ?? 999) - (b.match?.sort ?? 999));
+    return [...ordered, ...out.filter((x) => x.key === '__show__')];
   }, [questions.data, matches.data]);
 
   if (show.isLoading || questions.isLoading) return <Loading />;
