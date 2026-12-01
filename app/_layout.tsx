@@ -10,6 +10,7 @@ import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { H1, Loading, P, Screen } from '@/components/ui';
 import { BackButton } from '@/components/BackButton';
 import { ConfirmProvider } from '@/components/Confirm';
+import { Entrance } from '@/components/Entrance';
 import { c, font } from '@/theme/tokens';
 import { isConfigured } from '@/lib/env';
 import { startPwa } from '@/lib/pwa';
@@ -107,6 +108,7 @@ export default function RootLayout() {
           <ConfirmProvider>
             <StatusBar style="light" />
             {isConfigured ? <Gate /> : <NotConfigured />}
+            <Entrance />
           </ConfirmProvider>
         </AuthProvider>
       </QueryClientProvider>

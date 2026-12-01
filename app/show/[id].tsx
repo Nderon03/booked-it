@@ -504,7 +504,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
   const callSurprise = useCallSurprise(showId);
   const total = (split ?? []).reduce((a, b) => a + Number(b.picks), 0);
   const isLock = !!pick?.is_lock;
-  const voided = revealResults && q.status === 'void';
+  const voided = (revealResults || locked) && q.status === 'void';
   const pickedOption = q.options.find((o) => o.id === pick?.option_id);
   const penalty = pickedOption?.lock_penalty ?? 0;
   const ifWrong = penalty > 0 ? `−${penalty} if wrong (a safe bet costs if it misses)` : 'nothing lost if wrong';
@@ -525,10 +525,11 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
   const optionState = (o: OptionRow) => {
     const count = Number(split?.find((x) => x.option_id === o.id)?.picks ?? 0);
     return {
-      dim: !locked && !!pick && pick.option_id !== o.id,
+      dim: voided || (!locked && !!pick && pick.option_id !== o.id),
+      strike: voided,
       live: liveResult && liveResult.option_ids.includes(o.id) ? (liveResult.confirmed ? 'confirmed' as const : 'early' as const) : null,
       chosen: pick?.option_id === o.id,
-      right: revealResults && q.correct_option_ids.includes(o.id),
+      right: revealResults && !voided && q.correct_option_ids.includes(o.id),
       pct: total ? Math.round((count / total) * 100) : 0,
       who: groupPicks.filter((p) => p.option_id === o.id).map((p) => (names.get(p.user_id) ? `${names.get(p.user_id)}${p.called_name ? ` (said ${p.called_name})` : ''}` : null)).filter(Boolean) as string[],
     };
@@ -542,7 +543,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
   const grid = !versus && rest.filter((o) => !o.is_catch_all).length >= 5 && rest.every((o) => o.is_catch_all || o.label.length <= 20);
 
   return (
-    <View style={{ padding: space(4), gap: space(3), borderTopWidth: first ? 0 : 1, borderTopColor: c.border, opacity: voided ? 0.55 : 1 }}>
+    <View style={{ padding: space(4), gap: space(3), borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: voided ? '#08090C' : undefined }}>
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={3}>
         <View style={{ flex: 1 }}>
           <Strong style={{ fontSize: 15.5 }}>{shortPrompt(q, match)}</Strong>
@@ -552,7 +553,17 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
         {isLock ? <Pill label="Lock" icon="lock-closed" color={c.gold} solid /> : null}
         {revealResults && breakdown ? <Points value={breakdown.points} /> : null}
       </Row>
-      {voided ? <P muted style={{ fontSize: 13 }}>Void — {q.void_reason ?? 'did not happen'}. No points either way{isLock ? '; your Lock is refunded' : ''}.</P> : null}
+      {voided ? (
+        <Row gap={3} style={{ backgroundColor: '#14151B', borderRadius: 6, borderWidth: 1, borderColor: c.borderStrong, padding: space(3) }}>
+          <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#000', borderWidth: 2, borderColor: c.faint, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="close" size={20} color={c.muted} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: font.displayHeavy, fontSize: 18, letterSpacing: 2, color: c.muted }}>VOID</Text>
+            <P faint style={{ fontSize: 12.5 }}>{q.void_reason ?? 'It didn’t happen'} — no points either way{isLock ? ', and your Lock is refunded' : ''}.</P>
+          </View>
+        </Row>
+      ) : null}
 
       {versus ? (
         <Row gap={2} style={{ alignItems: 'stretch' }}>
@@ -721,9 +732,9 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
   );
 }
 
-interface OptState { chosen: boolean; dim: boolean; right: boolean; pct: number; who: string[]; live?: 'confirmed' | 'early' | null }
+interface OptState { chosen: boolean; dim: boolean; right: boolean; pct: number; who: string[]; live?: 'confirmed' | 'early' | null; strike?: boolean }
 
-function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPress, live }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; onPress: () => void }) {
+function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPress, live, strike }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; onPress: () => void }) {
   const mine = chosen && !locked; // while picking: your pick is solid red, the other side fades
   const border = right || live === 'confirmed' ? c.good : live === 'early' ? c.gold : chosen ? c.primary : c.border;
   return (
@@ -741,14 +752,14 @@ function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPres
       </Row>
       <View>
         {live ? <LiveTag kind={live} /> : null}
-        <Text numberOfLines={2} style={{ fontFamily: font.displayHeavy, fontSize: 19, lineHeight: 21, color: mine ? '#fff' : c.text, textTransform: 'uppercase' }}>{o.label}</Text>
+        <Text numberOfLines={2} style={{ fontFamily: font.displayHeavy, fontSize: 19, lineHeight: 21, color: mine ? '#fff' : c.text, textTransform: 'uppercase', textDecorationLine: strike ? 'line-through' : 'none' }}>{o.label}</Text>
         {who.length ? <P muted numberOfLines={1} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}
       </View>
     </Pressable>
   );
 }
 
-function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, compact, muted, hidePoints, onPress, live }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; compact?: boolean; muted?: boolean; hidePoints?: boolean; onPress: () => void }) {
+function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, compact, muted, hidePoints, onPress, live, strike }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; compact?: boolean; muted?: boolean; hidePoints?: boolean; onPress: () => void }) {
   const mine = chosen && !locked;
   return (
     <Pressable
@@ -763,7 +774,7 @@ function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, com
         <Row gap={2.5} style={{ flex: 1 }}>
           {right ? <Ionicons name="checkmark-circle" size={18} color={c.good} /> : chosen ? <Ionicons name="checkmark-circle" size={18} color={mine ? '#fff' : c.primary} /> : <Ionicons name="radio-button-off" size={18} color={c.faint} />}
           <View style={{ flex: 1 }}>
-            <P numberOfLines={compact ? 1 : undefined} style={{ ...(compact ? { fontSize: 14, color: muted ? c.muted : c.text } : {}), ...(mine ? { color: '#fff', fontFamily: font.bodySemi } : {}) }}>{o.label}</P>
+            <P numberOfLines={compact ? 1 : undefined} style={{ ...(compact ? { fontSize: 14, color: muted ? c.muted : c.text } : {}), ...(mine ? { color: '#fff', fontFamily: font.bodySemi } : {}), ...(strike ? { textDecorationLine: 'line-through' as const } : {}) }}>{o.label}</P>
             {who.length ? <P muted numberOfLines={2} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}
             {live ? <LiveTag kind={live} /> : null}
           </View>

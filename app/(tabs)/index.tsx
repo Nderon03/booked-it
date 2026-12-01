@@ -21,6 +21,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { brandColor, c, font, radius, space } from '@/theme/tokens';
 import { PosterBackdrop } from '@/components/Broadcast';
 import { InstallPrompt } from '@/components/AppSettings';
+import { ResultsReveal } from '@/components/ResultsReveal';
 import { onAir, type OnAirPhase } from '@/lib/onair';
 
 export default function Shows() {
@@ -47,6 +48,7 @@ export default function Shows() {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={shows.isRefetching} onRefresh={() => { shows.refetch(); }} tintColor={c.primary} />}>
+      <ResultsReveal />
       {profile && profile.name_set === false ? <PickName /> : <Welcome />}
       <Intro />
 
