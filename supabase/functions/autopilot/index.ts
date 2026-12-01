@@ -18,7 +18,7 @@
 // POST { dry_run: true }     (admin JWT: shows what it would do — no writes)
 // POST { run: true }         (admin JWT: run now)
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { collect, fetchText, matchKeyFor, once, push, settle, syncCard } from '../_shared/io.ts';
+import { collect, fetchText, matchKeyFor, once, push, settle, syncCard, isServerKey } from '../_shared/io.ts';
 import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
 import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
 import { currentHolders, holderChanges, MITB_LIST_URL } from '../_shared/auto/mitbHolders.ts';
@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
   const db = createClient(url, serviceKey, { auth: { persistSession: false } });
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const body = await req.json().catch(() => ({}));
-  if (token !== serviceKey) {
+  if (!(await isServerKey(token, url, serviceKey))) {
     const { data: u } = await db.auth.getUser(token);
     const { data: p } = u.user ? await db.from('profiles').select('is_admin').eq('id', u.user.id).single() : { data: null };
     if (!p?.is_admin) return json({ error: { code: 'forbidden', message: 'Admins only' } }, 403);
