@@ -1,6 +1,7 @@
 /** Friends and player cards: requests, accepting, who can see what, and the card's limits. */
 import { Client } from 'pg';
 import { randomUUID } from 'crypto';
+import { PROFILE_COLUMNS } from '../../src/lib/types';
 
 const db = new Client({ connectionString: process.env.DATABASE_URL });
 const sql = (text: string, params: unknown[] = []) => db.query(text, params);
@@ -85,5 +86,19 @@ describe('player card', () => {
     const [a, b] = [await user('cc'), await user('cd')];
     const { rows: [r] } = await as(a, () => sql('select deepcut_player_stats($1) as s', [b]));
     expect(r.s).toMatchObject({ days: 0, best_streak: 0, unique_answers: 0, weekly_wins: 0 });
+  });
+});
+
+describe('push details are private', () => {
+  it('nobody can read push_token or web_push, but the app\'s columns and push updates still work', async () => {
+    const [a, b] = [await user('pa'), await user('pb')];
+    await as(a, () => sql(`update profiles set push_token = 'ExponentPushToken[secret]', web_push = '{"endpoint":"x"}' where id = $1`, [a]));
+    await expect(as(b, () => sql('select push_token from profiles where id = $1', [a]))).rejects.toThrow(/permission denied/);
+    await expect(as(a, () => sql('select web_push from profiles where id = $1', [a]))).rejects.toThrow(/permission denied/);
+    await expect(as(b, () => sql('select * from profiles where id = $1', [a]))).rejects.toThrow(/permission denied/);
+    const { rows: [p] } = await as(a, () => sql(`select ${PROFILE_COLUMNS} from profiles where id = $1`, [a]));
+    expect(p.id).toBe(a);
+    const { rows: [raw] } = await sql('select push_token from profiles where id = $1', [a]);
+    expect(raw.push_token).toBe('ExponentPushToken[secret]');
   });
 });

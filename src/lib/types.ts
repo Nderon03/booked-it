@@ -1,6 +1,8 @@
 import type { Side } from '@game/types.ts';
 
-export interface Profile { id: string; display_name: string; username?: string; is_admin: boolean; spoiler_free: boolean; push_token: string | null; name_set?: boolean;
+/** What the app may read from profiles (push details are private — see migration 20261220000001). */
+export const PROFILE_COLUMNS = 'id, display_name, is_admin, spoiler_free, created_at, name_set, username, showcase, card_color, card_emblem, catchphrase, fav_wrestler';
+export interface Profile { id: string; display_name: string; username?: string; is_admin: boolean; spoiler_free: boolean; push_token?: string | null; name_set?: boolean;
   showcase?: string[]; card_color?: string | null; card_emblem?: string | null; catchphrase?: string | null; fav_wrestler?: string | null }
 export type ShowKind = 'raw' | 'smackdown' | 'ple' | 'futures';
 export interface Show {

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { q } from '@/lib/api';
-import type { Profile } from '@/lib/types';
+import { PROFILE_COLUMNS, type Profile } from '@/lib/types';
 
 interface AuthCtx {
   session: Session | null;
@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const profile = useQuery({
     queryKey: ['profile', userId],
     enabled: !!userId,
-    queryFn: () => q<Profile>(supabase.from('profiles').select('*').eq('id', userId!).single()),
+    queryFn: () => q<Profile>(supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId!).single()),
   });
 
   const value = useMemo<AuthCtx>(() => ({
