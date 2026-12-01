@@ -19,7 +19,10 @@ export async function signUpWithPassword(email: string, password: string, userna
     options: { emailRedirectTo: authRedirect(), data: { username, display_name: displayName.trim() } },
   });
   if (error) throw error;
-  return { needsConfirmation: !data.session };
+  // Supabase answers an already-registered email like a new sign-up (so nobody can probe emails),
+  // but with no login identities attached. Accounts are shared with GRAND PIX (same project).
+  const alreadyRegistered = !!data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0;
+  return { needsConfirmation: !data.session && !alreadyRegistered, alreadyRegistered };
 }
 
 export async function signInWithPassword(email: string, password: string) {
