@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { googleEnabled, signInWithGoogle, signInWithPassword } from '@/lib/auth';
 import { emailProblem, friendlyAuthError } from '@/lib/validation';
 import { Button, ErrorText, Input, P } from '@/components/ui';
 import { AuthShell, GoogleButton, LinkText, OrDivider } from '@/components/AuthShell';
 
 export default function SignIn() {
-  const [email, setEmail] = useState('');
+  const params = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(typeof params.email === 'string' ? params.email : '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState<'pw' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export default function SignIn() {
     <AuthShell
       kicker="Welcome back"
       title="Back to the ring."
-      subtitle="Sign in to make your picks before the bell."
+      subtitle="Play GRAND PIX? It’s the same login — sign in with it."
       footer={<P muted>New to BOOKED IT? <LinkText onPress={() => router.replace('/sign-up')}>Create an account</LinkText></P>}
     >
       {googleEnabled ? (

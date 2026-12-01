@@ -21,6 +21,7 @@ export default function SignUp() {
   const [busy, setBusy] = useState<'go' | 'google' | 'resend' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [existing, setExisting] = useState<string | null>(null);
 
   // live "is it free?" while typing
   useEffect(() => {
@@ -46,12 +47,22 @@ export default function SignUp() {
     setBusy('go'); setError(null);
     try {
       const r = await signUpWithPassword(email, password, username, name);
-      if (r.needsConfirmation) setSentTo(email.trim());
+      if (r.alreadyRegistered) setExisting(email.trim());
+      else if (r.needsConfirmation) setSentTo(email.trim());
     } catch (e) { setError(friendlyAuthError(e)); } finally { setBusy(null); }
   }
   async function google() {
     setBusy('google'); setError(null);
     try { await signInWithGoogle(); } catch (e) { setError(friendlyAuthError(e)); } finally { setBusy(null); }
+  }
+
+  if (existing) {
+    return (
+      <AuthShell kicker="Already in the ring" title="You have an account." subtitle={`${existing} is already signed up — it’s the same login for BOOKED IT and GRAND PIX. Sign in with that password.`} footer={<P muted>Not you? <LinkText onPress={() => { setExisting(null); setStep(2); }}>Use another email</LinkText></P>}>
+        <Button title="Sign in" icon="log-in-outline" onPress={() => router.replace({ pathname: '/sign-in', params: { email: existing } })} />
+        <P style={{ textAlign: 'center', fontSize: 14 }}><LinkText onPress={() => router.push('/forgot-password')}>Forgot the password?</LinkText></P>
+      </AuthShell>
+    );
   }
 
   if (sentTo) {
