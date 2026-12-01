@@ -35,3 +35,9 @@ test('a lineup page (no results yet) or fans talking about a cash-in proves noth
   expect(read(`${filler} Commenter Fig says what we're all thinking: "Penta should cash in on Roman."`)).toEqual({ c: ['n'], s: 'void' });
   expect(read(`${filler} Will Penta cash in at the PLE? We'll see.`)).toEqual({ c: ['n'], s: 'void' });
 });
+
+test('opinion about a future cash-in is not a cash-in (real Bleacher Report sentence)', () => {
+  const opinion = 'WWE is pushing Penta so hard at this point, and justifiably so, that it is becoming increasingly difficult to imagine a scenario where he does not win the WWE or World Heavyweight Championship when he cashes in Money in the Bank.';
+  expect(read(`${filler} ${opinion}`)).toEqual({ c: ['n'], s: 'void' });
+  expect(read(`${filler} Penta cashes in Money in the Bank and pins Gunther to become World Heavyweight Champion!`)).toEqual({ c: ['y'], s: ['sy'] });
+});

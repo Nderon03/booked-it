@@ -89,7 +89,7 @@ const kindWord = (s: ShowRef) =>
  * Every results article for the show, at most one per site (so two sites can confirm each other).
  * Within a site, prefer the one that names the date. Up to `max` sites.
  */
-export function findResultsArticles(items: FeedItem[], show: ShowRef, max = 3): FeedItem[] {
+export function findResultsArticles(items: FeedItem[], show: ShowRef, max = 6): FeedItem[] {
   const when = dateForms(show.date);
   const hits = items.filter((i) => kindWord(show).test(i.title) && /\bresults?\b|live updates|live coverage/i.test(i.title) && !/\bspoiler|taping|preview|predictions?|card\b|lineup/i.test(i.title) && (when.test(i.title) || sameShowDay(i.published, show.date)));
   const bySite = new Map<string, FeedItem>();
@@ -199,3 +199,33 @@ export function parseWatchSchedule(html: string): WatchEntry[] {
 }
 
 export const slugName = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
+
+// ── Bleacher Report (no RSS): its wrestling page links each show's "Winners, Live Grades" article ──
+export const BLEACHER_INDEX = 'https://bleacherreport.com/wrestling';
+
+/** Candidate results articles for a weekly show, newest first as listed. */
+export function bleacherCandidates(html: string, kind: string): string[] {
+  const word = kind === 'smackdown' ? 'smackdown' : kind === 'raw' ? 'raw' : null;
+  const re = /href="(\/articles\/\d+-[a-z0-9-]+)"/g;
+  const out: string[] = [];
+  for (const m of html.matchAll(re)) {
+    const path = m[1];
+    if (!/winners|results|grades/.test(path)) continue;
+    if (word ? !new RegExp(`-wwe-${word}-`).test(path) : !/-wwe-/.test(path)) continue;
+    const url = `https://bleacherreport.com${path}`;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out.slice(0, 4);
+}
+
+/** When an article says it was published (schema.org datePublished), if it says. */
+export function publishedAt(html: string): string | null {
+  return html.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1] ?? null;
+}
+
+/** Is that publish time this show's night (from 12h before the bell to a day after)? */
+export function sameNight(published: string | null, startsAt: string): boolean {
+  if (!published) return false;
+  const t = Date.parse(published), s = Date.parse(startsAt);
+  return t >= s - 12 * 3600_000 && t <= s + 30 * 3600_000;
+}

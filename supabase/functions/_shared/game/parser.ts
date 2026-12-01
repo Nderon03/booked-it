@@ -233,12 +233,35 @@ interface MatchReading {
   units: Unit[];
 }
 
+/**
+ * "Winner: Chad Gable via Pinfall", "Winners and STILL Tag Team Champions: Evans & Penta",
+ * "The winner of the Singles Match, Chad Gable!" — a line that declares the winner on its own,
+ * naming only them. Returns the named part, or null.
+ */
+const DECLARED = /^(?:[-–—•*\s]*)(?:the\s+)?winners?\b(?:\s+(?:and|&)\s+(?:still|new)\b[^:,!]{0,90})?(?:\s+of\s+(?:the\s+)?[^:,!]{1,60})?\s*[:,]\s*(.+?)[!.]?$/i;
+export interface DeclaredWinner { line: string; side: number }
+
+/** Each declared-winner line, given to the one match (and side) it names — skipped if it could be two. */
+function declaredWinners(lines: string[], matches: ParsableMatch[]): Map<string, DeclaredWinner[]> {
+  const out = new Map<string, DeclaredWinner[]>();
+  for (const line of lines) {
+    const d = line.match(DECLARED);
+    if (!d || NOT_A_RESULT.test(line)) continue;
+    const who = norm(d[1]);
+    const hits = matches.flatMap((mm) => mm.sides.map((sd, i) => ({ key: mm.key, i, sd })).filter((x) => spans(who, x.sd).length > 0));
+    if (new Set(hits.map((h) => h.key)).size !== 1 || new Set(hits.map((h) => h.i)).size !== 1) continue;
+    out.set(hits[0].key, [...(out.get(hits[0].key) ?? []), { line, side: hits[0].i }]);
+  }
+  return out;
+}
+
 /** Everything one page says about one match, with internal contradictions turned into "unknown". */
-function readMatch(units: Unit[], m: ParsableMatch): MatchReading {
+function readMatch(units: Unit[], m: ParsableMatch, declared: DeclaredWinner[] = []): MatchReading {
   const need = Math.min(2, m.sides.length);
   const about = units.filter((u) => sidesNamed(u.text, m) >= need && !NOT_A_RESULT.test(u.text));
 
   const votes = new Map<string, Unit>();
+  for (const d of declared) if (!votes.has(String(d.side))) votes.set(String(d.side), { text: d.line, line: d.line });
   const structured = about.filter((u) => NO_RESULT.test(u.text) || structuredWinner(u.text, m) !== null);
   const pool = structured.length ? structured : about.filter((u) => VERB_RE.test(norm(u.text)));
   for (const u of pool) {
@@ -257,7 +280,7 @@ function readMatch(units: Unit[], m: ParsableMatch): MatchReading {
   }
 
   const finishes = new Map<string, Unit>();
-  for (const u of structured.length ? structured : about) {
+  for (const u of [...(structured.length ? structured : about), ...declared.map((d) => ({ text: d.line, line: d.line }))]) {
     const f = finishOf(u.text);
     if (f) finishes.set(f, u);
   }
@@ -265,7 +288,7 @@ function readMatch(units: Unit[], m: ParsableMatch): MatchReading {
   const finishEvidence = [...finishes.values()].map((u) => u.line).join(' ⟂ ');
 
   const titleVotes = new Map<string, Unit>();
-  for (const u of about) {
+  for (const u of [...about, ...declared.map((d) => ({ text: d.line, line: d.line }))]) {
     const r = RETAIN.test(u.text), c = CHANGE.test(u.text);
     if (r && !c) titleVotes.set('no', u);
     else if (c && !r) titleVotes.set('yes', u);
@@ -471,11 +494,13 @@ export function cashInHolder(prompt: string | null | undefined): string | null {
 
 const CASH = /\bcash(?:es|ed|ing)?[- ]in\b|\bcash-in\b|\bcashed in\b/i;
 // talk about a cash-in that hasn't happened (predictions, fans, "should") is ignored completely
-const SPECULATION = /\b(will|would|could|should|might|may|plans? to|wants? to|threaten\w*|teas\w*|hint\w*|future|someday|eventually|rumou?r\w*|predict\w*|commenter|comments?|fans?|didn't|did not|never|no cash-?in|hasn't|has not|yet to|still holds?|holder|holding)\b|\?/i;
+const SPECULATION = /\b(will|would|could|should|might|may|plans? to|wants? to|threaten\w*|teas\w*|hint\w*|future|someday|eventually|rumou?r\w*|predict\w*|commenter|comments?|fans?|didn't|did not|never|no cash-?in|hasn't|has not|yet to|still holds?|holder|holding|when|whenever|if|once|imagine|scenario|whether|until|difficult|likely|expect\w*|possib\w*|chance)\b|\?/i;
+// "yes" needs it to have happened: past tense, or a cash-in that ended in a result
+const HAPPENED = /\bcashed in\b|\bcash-?in (?:was|attempt was) (?:successful|unsuccessful)|\b(?:successful|failed|unsuccessful) cash-?in\b|\bcash(?:es|ing)? in\b.{0,80}\b(?:wins?|won|pins?|pinned|becomes?|became|captur\w*|defeat\w*|to win)\b/i;
 // a cash-in that was started but stopped is unclear: a person decides
 const NOT_REALLY = /\b(almost|attempt\w*|tr(?:y|ied|ies) to|nearly|stopp\w*|prevent\w*|thwart\w*|before (?:he|she|they) could|interrupt\w*)\b/i;
 // a page only counts as a full report if it actually reports results (not just the advertised lineup)
-const RESULT_LINE = /\b(def\.|defeated|defeats|retain(?:s|ed)|pinned|via (?:pinfall|submission|disqualification|count-?out)|picked up the win|earn(?:s|ed)? the win)\b/i;
+const RESULT_LINE = /\b(def\.|defeated|defeats|retain(?:s|ed)|pinned|via (?:pinfall|submission|disqualification|count-?out)|picked up the win|earn(?:s|ed)? the win)\b|^(?:[-–—•*\s]*)(?:the\s+)?winners?\b.{0,100}[:,]/i;
 const WON = /\b(won|wins|win|to become|became|new [\w' ]*champion|captur\w*|claim\w*|successful(?:ly)?)\b/i;
 const LOST = /\b(failed|unsuccessful(?:ly)?|lost|loses|came up short|retain\w*|survived)\b/i;
 
@@ -490,7 +515,7 @@ function readCashIn(lines: string[], q: ParsableQuestion): ParsedAnswer | null {
   const forms = [holder, holder.split(' ').length > 1 ? holder.split(' ').slice(-1)[0] : null].filter((x): x is string => !!x && x.length > 2);
   const named = (l: string) => forms.some((f) => new RegExp(`\\b${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(l));
   const hits = lines.filter((l) => CASH.test(l) && named(l) && !SPECULATION.test(l));
-  const clear = hits.filter((l) => !NOT_REALLY.test(l));
+  const clear = hits.filter((l) => !NOT_REALLY.test(l) && HAPPENED.test(l));
   const fullReport = lines.filter((l) => RESULT_LINE.test(l)).length >= 2;
   const opt = (k: string) => q.options.find((o) => o.key === k)?.id;
   let cashed: 'yes' | 'no' | null = null;
@@ -522,8 +547,9 @@ export function parseResults(text: string, questions: ParsableQuestion[], matche
   const out: ParsedAnswer[] = [];
   const mByKey = new Map(matches.map((m) => [m.key, m]));
   const readings = new Map<string, MatchReading>();
+  const declared = declaredWinners(lines, matches.filter((mm) => mm.stipulation !== 'rumble'));
   const reading = (m: ParsableMatch) => {
-    if (!readings.has(m.key)) readings.set(m.key, readMatch(units, m));
+    if (!readings.has(m.key)) readings.set(m.key, readMatch(units, m, declared.get(m.key) ?? []));
     return readings.get(m.key)!;
   };
   const pick = (q: ParsableQuestion, key: string) => q.options.find((o) => o.key === key);

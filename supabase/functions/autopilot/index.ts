@@ -23,7 +23,7 @@ import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/ann
 import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
 import { currentHolders, holderChanges, MITB_LIST_URL } from '../_shared/auto/mitbHolders.ts';
 import { announcedOrder } from '../_shared/auto/order.ts';
-import { easternDate, findResultsArticles, findSpoilers, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
+import { BLEACHER_INDEX, bleacherCandidates, easternDate, findResultsArticles, findSpoilers, publishedAt, sameNight, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
 
@@ -33,7 +33,14 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 const WWE = 'https://www.wwe.com';
-const FEEDS = ['https://www.wrestlinginc.com/feed/', 'https://www.fightful.com/rss.xml'];
+// results sources (one article per site; two independent sites must agree before anything scores)
+const FEEDS = [
+  'https://www.wrestlinginc.com/feed/',
+  'https://www.fightful.com/rss.xml',
+  'https://www.pwmania.com/feed',
+  'https://www.ringsidenews.com/feed/',
+  'https://www.wrestleview.com/feed/',
+];
 const HOUR = 3600_000;
 
 Deno.serve(async (req) => {
@@ -102,6 +109,18 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
       }
     }
     return feedItems;
+  };
+
+  /** Bleacher Report's article for this show, if its publish date matches the night. */
+  const bleacher = async (s: { kind: string; starts_at: string; result_source_urls?: string[] | null }): Promise<string[]> => {
+    if ((s.result_source_urls ?? []).some((u) => u.includes('bleacherreport.com'))) return [];
+    const index = await page(BLEACHER_INDEX);
+    if (!index) return [];
+    for (const url of bleacherCandidates(index, s.kind)) {
+      const html = await page(url);
+      if (html && sameNight(publishedAt(html), s.starts_at)) return [url];
+    }
+    return [];
   };
 
   for (const s of shows ?? []) {
@@ -192,14 +211,14 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
     // 6. Results — read while the show is on (live results for players), score only once it's over
     const live = Date.parse(s.starts_at) + 20 * 60_000 <= now;
     if (live && !ended && s.status === 'published' && !dry) {
-      const found = findResultsArticles(await feeds(), ref).map((a) => a.link);
+      const found = [...findResultsArticles(await feeds(), ref).map((a) => a.link), ...(await bleacher(s))];
       const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
       if (urls.length !== (s.result_source_urls ?? []).length) await db.from('shows').update({ result_source_urls: urls }).eq('id', s.id);
       await collect(db, s.id);
       log.push(`${s.title}: live results checked`);
     }
     if (ended && s.status === 'published') {
-      const found = findResultsArticles(await feeds(), ref).map((a) => a.link);
+      const found = [...findResultsArticles(await feeds(), ref).map((a) => a.link), ...(await bleacher(s))];
       const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
       if (urls.length !== (s.result_source_urls ?? []).length) {
         log.push(`${s.title}: results sources ${urls.join(', ')}`);

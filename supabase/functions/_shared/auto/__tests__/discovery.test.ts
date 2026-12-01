@@ -1,4 +1,4 @@
-import { findResultsArticles, previewLinks, pageMeta, parseFeed, findResultsArticle, findSpoilers, dateForms, easternDate } from '../discovery.ts';
+import { bleacherCandidates, publishedAt, sameNight, findResultsArticles, previewLinks, pageMeta, parseFeed, findResultsArticle, findSpoilers, dateForms, easternDate } from '../discovery.ts';
 
 describe('WWE.com show index', () => {
   it('finds the next episode’s preview links (not results), with their headlines', () => {
@@ -66,5 +66,18 @@ describe('results from more than one site', () => {
   it('finds one article per site for the show (so two sites can agree)', () => {
     const found = findResultsArticles(items as never, { kind: 'raw', title: 'Raw — Mon 30 Nov', date: '2026-11-30' } as never);
     expect(found.map((f) => f.link)).toEqual(['https://www.fightful.com/wrestling-news/wwe-raw-results-11-30-2026', 'https://www.wrestlinginc.com/2330765/wwe-raw-november-30-2026-results/']);
+  });
+});
+
+describe('Bleacher Report', () => {
+  const html = `<a href="/articles/25535770-wwe-smackdown-winners-live-grades-reaction-and-highlights-november-20">x</a>
+    <a href="/articles/25539761-wwe-raw-winners-live-grades-reaction-and-highlights-after-survivor-series-wargames-2026">x</a>
+    <a href="/articles/25537123-cody-rhodes-vs-cm-punk-will-be-epic-more-raw-fallout">x</a>`;
+  it('finds the show-night article and checks its date', () => {
+    expect(bleacherCandidates(html, 'raw')).toEqual(['https://bleacherreport.com/articles/25539761-wwe-raw-winners-live-grades-reaction-and-highlights-after-survivor-series-wargames-2026']);
+    expect(bleacherCandidates(html, 'smackdown')).toHaveLength(1);
+    expect(publishedAt('<script>{"datePublished":"2026-12-01T01:00:00.000Z"}</script>')).toBe('2026-12-01T01:00:00.000Z');
+    expect(sameNight('2026-12-01T01:00:00.000Z', '2026-12-01T01:00:00Z')).toBe(true);
+    expect(sameNight('2026-11-24T01:00:00.000Z', '2026-12-01T01:00:00Z')).toBe(false); // last week's
   });
 });
