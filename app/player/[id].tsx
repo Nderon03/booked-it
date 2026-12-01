@@ -27,7 +27,7 @@ export default function PlayerProfile() {
   if (player.isLoading) return <Loading />;
   if (player.isError || !player.data) return <LoadError error={player.error} onRetry={() => player.refetch()} />;
   const p = player.data;
-  const look = lookFor(p, career.level.level, career.badges);
+  const look = lookFor(p, career.level.level, career.badges, career.eventTier);
   const shown = shownBadges(p.showcase, career.badges);
   const s = career.stats;
   const h2h = me || !userId ? null : versus(userId, p.id, career.rows);

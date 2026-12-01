@@ -7,6 +7,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Pattern as SvgPattern, Polygon, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import type { Look } from '@/lib/cosmetics';
+import { EVENT_TIER_COLOR } from '@/lib/events';
 
 const native = Platform.OS !== 'web';
 const useSvgId = () => useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -130,9 +131,42 @@ export function CardPattern({ look, width, height }: { look: Look; width: number
         </G>
       ) : null}
 
+      {k === 'ple' ? <PleArena width={width} height={height} tier={look.eventTier} /> : null}
+
       {/* a soft shade at the bottom so text always reads */}
       <Rect x={0} y={height * 0.6} width={width} height={height * 0.4} fill={b} opacity={0.15} />
     </Svg>
+  );
+}
+
+/** The PLE arena: a giant screen, lighting rigs and the entrance ramp, lit in your tier's colour. */
+function PleArena({ width, height, tier }: { width: number; height: number; tier: number }) {
+  const col = EVENT_TIER_COLOR[Math.max(1, tier)];
+  const t = Math.max(1, tier);
+  const sw = width * 0.42;
+  const sx = width * 0.53;
+  return (
+    <G>
+      {/* the screen */}
+      <Rect x={sx} y={height * 0.1} width={sw} height={height * 0.42} rx={6} fill="#000" opacity={0.35} stroke={col} strokeWidth={2} />
+      <Rect x={sx + 6} y={height * 0.1 + 6} width={sw - 12} height={height * 0.42 - 12} rx={3} fill={col} opacity={0.12 + t * 0.04} />
+      <Polygon points={star(sx + sw / 2, height * 0.31, height * 0.12)} fill={col} opacity={0.55} />
+      {/* lighting rigs: more lights the better you finished */}
+      {[width * 0.04, width * 0.97].map((x) => (
+        <G key={x}>
+          <Rect x={x - 3} y={0} width={6} height={height} fill="#000" opacity={0.25} />
+          {Array.from({ length: 2 + t * 2 }, (_, i) => <Circle key={i} cx={x} cy={8 + i * ((height * 0.85) / (2 + t * 2))} r={2.6} fill={col} opacity={0.9} />)}
+        </G>
+      ))}
+      <Rect x={0} y={height * 0.04} width={width} height={4} fill="#000" opacity={0.25} />
+      {Array.from({ length: 3 + t * 2 }, (_, i) => {
+        const x = width * (0.08 + (i / (2 + t * 2)) * 0.84);
+        return <Polygon key={i} points={`${x - 2},${height * 0.04} ${x + 2},${height * 0.04} ${x + width * 0.06},${height} ${x - width * 0.06},${height}`} fill={col} opacity={0.05} />;
+      })}
+      {/* the ramp to the ring */}
+      <Polygon points={`${width * 0.62},${height * 0.62} ${width * 0.86},${height * 0.62} ${width},${height} ${width * 0.48},${height}`} fill="#000" opacity={0.3} />
+      <Path d={`M${width * 0.62} ${height * 0.62} L${width * 0.48} ${height} M${width * 0.86} ${height * 0.62} L${width} ${height}`} stroke={col} strokeWidth={2} opacity={0.6} />
+    </G>
   );
 }
 
@@ -224,10 +258,39 @@ function Confetti({ i, width, height }: { i: number; width: number; height: numb
   return <Animated.View style={{ position: 'absolute', left: width * rand(i, 74), top: 0, width: 5, height: 8, backgroundColor: CONFETTI[i % CONFETTI.length], opacity: 0.85, transform: [{ translateY: y }, { translateX: drift }, { rotate }] }} />;
 }
 
+const FIREWORK = ['#F2C14E', '#E5483F', '#4D86F7', '#A88BFA', '#4CC38A'];
+/** a firework: a ring of dots bursting out and fading */
+function Burst({ i, width, height }: { i: number; width: number; height: number }) {
+  const t = useLoop(1400, i * 700 + rand(i, 81) * 600);
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [0.1, 1] });
+  const opacity = t.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 1, 0.8, 0] });
+  const size = height * (0.45 + rand(i, 82) * 0.25);
+  const col = FIREWORK[i % FIREWORK.length];
+  return (
+    <Animated.View style={{ position: 'absolute', left: width * (0.15 + rand(i, 83) * 0.7) - size / 2, top: height * (0.1 + rand(i, 84) * 0.35) - size / 2, width: size, height: size, opacity, transform: [{ scale }] }}>
+      {Array.from({ length: 12 }, (_, k) => {
+        const a = (k / 12) * Math.PI * 2;
+        return <View key={k} style={{ position: 'absolute', left: size / 2 + Math.cos(a) * size * 0.45 - 2, top: size / 2 + Math.sin(a) * size * 0.45 - 2, width: 4, height: 4, borderRadius: 2, backgroundColor: col }} />;
+      })}
+    </Animated.View>
+  );
+}
+
+/** golden pyro: four fountains of gold shooting up across the stage */
+function Fountain({ i, width, height }: { i: number; width: number; height: number }) {
+  const t = useLoop(650 + rand(i) * 400, rand(i, 91) * 900);
+  const col = i % 4;
+  const sx = width * (0.14 + col * 0.24) + (rand(i, 92) - 0.5) * 10;
+  const x = t.interpolate({ inputRange: [0, 1], outputRange: [sx, sx + (rand(i, 93) - 0.5) * 26] });
+  const y = t.interpolate({ inputRange: [0, 1], outputRange: [height, height * (0.15 + rand(i, 94) * 0.35)] });
+  const opacity = t.interpolate({ inputRange: [0, 0.8, 1], outputRange: [1, 0.9, 0] });
+  return <Animated.View style={{ position: 'absolute', left: 0, top: 0, width: 3, height: 7, borderRadius: 2, backgroundColor: rand(i, 95) > 0.35 ? '#F2C14E' : '#FFF6D8', opacity, transform: [{ translateX: x }, { translateY: y }] }} />;
+}
+
 export function CardEffect({ look, width, height }: { look: Look; width: number; height: number }) {
   const reduced = useReducedMotion();
   const k = look.effect.key;
-  const items = useMemo(() => Array.from({ length: k === 'confetti' ? 22 : k === 'pyro' ? 16 : 7 }, (_, i) => i), [k]);
+  const items = useMemo(() => Array.from({ length: k === 'confetti' ? 22 : k === 'pyro' ? 16 : k === 'gold_pyro' ? 36 : k === 'fireworks' ? 3 : 7 }, (_, i) => i), [k]);
   if (k === 'none' || reduced) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width, height, overflow: 'hidden' }}>
@@ -236,6 +299,8 @@ export function CardEffect({ look, width, height }: { look: Look; width: number;
       {k === 'flashes' ? items.map((i) => <Flash key={i} i={i} width={width} height={height} />) : null}
       {k === 'pyro' ? items.map((i) => <Spark key={i} i={i} width={width} height={height} />) : null}
       {k === 'confetti' ? items.map((i) => <Confetti key={i} i={i} width={width} height={height} />) : null}
+      {k === 'fireworks' ? items.map((i) => <Burst key={i} i={i} width={width} height={height} />) : null}
+      {k === 'gold_pyro' ? items.map((i) => <Fountain key={i} i={i} width={width} height={height} />) : null}
     </View>
   );
 }

@@ -16,7 +16,7 @@ import { Ladder } from '@/components/Ladder';
 import { CardEditor } from '@/components/CardEditor';
 import { PlayerAvatar } from '@/components/PlayerCard';
 import { NOT_SHOWABLE, SHOWCASE_MAX, lookFor, shownBadges, toggleShowcase, type CardChoices } from '@/lib/cosmetics';
-import { useFriendships } from '@/lib/social';
+import { useCareer, useFriendships } from '@/lib/social';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -58,8 +58,9 @@ export default function Me() {
   );
   const earned = badges.filter((b) => b.earned).length;
   const friends = useFriendships();
+  const career = useCareer(userId ?? undefined);
   const showcase = profile?.showcase ?? [];
-  const look = lookFor(profile, level.level, badges);
+  const look = lookFor(profile, level.level, badges, career.eventTier);
   const cardChoices: CardChoices = { card_color: profile?.card_color ?? null, card_emblem: profile?.card_emblem ?? null, catchphrase: profile?.catchphrase ?? null, fav_wrestler: profile?.fav_wrestler ?? null, card_art: profile?.card_art ?? null, card_pattern: profile?.card_pattern ?? null, card_effect: profile?.card_effect ?? null, card_title: profile?.card_title ?? null };
   async function saveCard(patch: CardChoices | { showcase: string[] }) {
     const { error } = await supabase.from('profiles').update(patch as never).eq('id', userId!);
@@ -141,6 +142,7 @@ export default function Me() {
             streak={streak.current}
             badges={shownBadges(showcase, badges)}
             allBadges={badges}
+            eventTier={career.eventTier}
             saved={cardChoices}
             onSave={saveCard}
           />

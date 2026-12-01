@@ -6,15 +6,15 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ARTS, CATCHPHRASE_MAX, EFFECTS, EMBLEMS, FAV_MAX, GEAR_COLORS, PATTERNS, TIER_NAMES, TITLES, keepUnlocked, lockedChoices, nextUnlock, titleEarned, tryOnLook, type CardChoices } from '@/lib/cosmetics';
+import { ARTS, CATCHPHRASE_MAX, EFFECTS, EMBLEMS, FAV_MAX, GEAR_COLORS, PATTERNS, TIER_NAMES, TITLES, isOpen, keepUnlocked, lockedChoices, nextUnlock, titleEarned, tryOnLook, type CardChoices } from '@/lib/cosmetics';
 import type { Badge, LevelInfo } from '@/lib/progress';
 import { PlayerCard } from './PlayerCard';
 import { CardPattern } from './CardFx';
 import { Button, Card, ErrorText, Input, Label, P, Row } from './ui';
 import { c, font, radius, space } from '@/theme/tokens';
 
-export function CardEditor({ name, username, level, streak, badges, allBadges = [], saved, onSave }: {
-  name: string; username?: string | null; level: LevelInfo; streak: number; badges: Badge[]; allBadges?: Badge[];
+export function CardEditor({ name, username, level, streak, badges, allBadges = [], eventTier = 0, saved, onSave }: {
+  name: string; username?: string | null; level: LevelInfo; streak: number; badges: Badge[]; allBadges?: Badge[]; eventTier?: number;
   saved: CardChoices; onSave: (choices: CardChoices) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<CardChoices>(saved);
@@ -23,8 +23,8 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
   const [error, setError] = useState<unknown>(null);
   const set = (patch: CardChoices) => setDraft((d) => ({ ...d, ...patch }));
   // the preview shows exactly what you picked, locked or not
-  const look = tryOnLook(draft);
-  const locked = lockedChoices(draft, level.level, allBadges);
+  const look = { ...tryOnLook(draft), eventTier: Math.max(1, eventTier) };
+  const locked = lockedChoices(draft, level.level, allBadges, eventTier);
   const clean = (ch: CardChoices) => ({
     card_color: ch.card_color ?? null,
     card_emblem: ch.card_emblem ?? null,
@@ -35,7 +35,7 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
     card_effect: ch.card_effect ?? null,
     card_title: ch.card_title ?? null,
   });
-  const toSave = clean(keepUnlocked(draft, saved, level.level, allBadges));
+  const toSave = clean(keepUnlocked(draft, saved, level.level, allBadges, eventTier));
   const changed = JSON.stringify(toSave) !== JSON.stringify(clean(saved));
   const next = nextUnlock(level.level);
 
@@ -62,9 +62,9 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
             <Ionicons name="eye-outline" size={16} color={c.gold} />
             <Text style={{ fontFamily: font.bodySemi, fontSize: 12, letterSpacing: 1, color: c.gold }}>TRYING IT ON</Text>
           </Row>
-          {locked.map((l) => <P key={l.field} style={{ fontSize: 13 }}>{l.name} <Text style={{ color: c.muted }}>· unlocks at {l.why}</Text></P>)}
+          {locked.map((l) => <P key={l.field} style={{ fontSize: 13 }}>{l.name} <Text style={{ color: c.muted }}>· {l.why.startsWith('level') ? 'unlocks at' : l.why.endsWith('badge') ? 'earned with a' : 'earned by'} {l.why}</Text></P>)}
           <Row gap={2} style={{ flexWrap: 'wrap' }}>
-            <Button small variant="secondary" icon="arrow-undo" title="Back to my look" onPress={() => setDraft(keepUnlocked(draft, saved, level.level, allBadges))} />
+            <Button small variant="secondary" icon="arrow-undo" title="Back to my look" onPress={() => setDraft(keepUnlocked(draft, saved, level.level, allBadges, eventTier))} />
           </Row>
           <P faint style={{ fontSize: 12 }}>Everyone else sees your card without these until you unlock them. Saving keeps your unlocked picks.</P>
         </View>
@@ -115,7 +115,7 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
         <Choices label="Card art" items={ARTS.map((x) => ({ key: x.key, name: x.name, locked: x.unlock > level.level, why: `LVL ${x.unlock}`, icon: x.key === 'belt' ? 'trophy' : x.key === 'mask' ? 'happy' : 'ellipse' }))} value={look.art.key} onPick={(k) => set({ card_art: k })} />
         <Choices
           label="Arena"
-          items={PATTERNS.map((x) => ({ key: x.key, name: x.name, locked: x.unlock > level.level, why: `LVL ${x.unlock}`, icon: 'grid' }))}
+          items={PATTERNS.map((x) => ({ key: x.key, name: x.name, locked: !isOpen(x, level.level, eventTier), why: `LVL ${x.unlock}`, icon: 'grid', event: x.event !== undefined }))}
           value={look.pattern.key}
           onPick={(k) => set({ card_pattern: k })}
           preview={(k) => (
@@ -125,10 +125,10 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
             </View>
           )}
         />
-        <Choices label="Effect (animated)" items={EFFECTS.map((x) => ({ key: x.key, name: x.name, locked: x.unlock > level.level, why: `LVL ${x.unlock}`, icon: EFFECT_ICON[x.key] ?? 'sparkles' }))} value={look.effect.key} onPick={(k) => set({ card_effect: k })} />
+        <Choices label="Effect (animated)" items={EFFECTS.map((x) => ({ key: x.key, name: x.name, locked: !isOpen(x, level.level, eventTier), why: `LVL ${x.unlock}`, icon: EFFECT_ICON[x.key] ?? 'sparkles', event: x.event !== undefined }))} value={look.effect.key} onPick={(k) => set({ card_effect: k })} />
         <Choices
           label="Title"
-          items={[{ key: '', name: 'No title', locked: false, why: '', icon: 'remove' }, ...TITLES.map((t) => ({ key: t.key, name: t.name, locked: !titleEarned(t, level.level, allBadges), why: t.level ? `LVL ${t.level}` : `${TIER_NAMES[t.tier ?? 1]} ${allBadges.find((b) => b.key === t.badge)?.name ?? ''}`, icon: 'ribbon' }))]}
+          items={[{ key: '', name: 'No title', locked: false, why: '', icon: 'remove' }, ...TITLES.map((t) => ({ key: t.key, name: t.name, locked: !titleEarned(t, level.level, allBadges, eventTier), why: t.level ? `LVL ${t.level}` : `${TIER_NAMES[t.tier ?? 1]} ${allBadges.find((b) => b.key === t.badge)?.name ?? ''}`, icon: t.event !== undefined ? 'trophy' : 'ribbon', event: t.event !== undefined }))]}
           value={look.title?.key ?? ''}
           onPick={(k) => set({ card_title: k || null })}
         />
@@ -136,6 +136,14 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
         <Input label="Catchphrase" value={draft.catchphrase ?? ''} onChangeText={(t) => set({ catchphrase: t.slice(0, CATCHPHRASE_MAX) })} placeholder="Called it before the bell" maxLength={CATCHPHRASE_MAX} />
         <Input label="Favourite wrestler" value={draft.fav_wrestler ?? ''} onChangeText={(t) => set({ fav_wrestler: t.slice(0, FAV_MAX) })} placeholder="Who you’re a fan of" maxLength={FAV_MAX} />
 
+        <Row gap={2} style={{ backgroundColor: c.goldSoft, padding: space(3), borderRadius: radius.md, alignItems: 'flex-start' }}>
+          <Ionicons name="trophy" size={16} color={c.gold} style={{ marginTop: 2 }} />
+          <P style={{ flex: 1, fontSize: 13 }}>
+            <Text style={{ fontFamily: font.bodySemi }}>PLE rewards</Text> — the bigger the show, the better the gear.{' '}
+            {eventTier ? `Your best so far: ${['', 'played one', 'top half', 'top 3', 'a win'][eventTier]}. ` : ''}
+            {eventTier < 4 ? `Next: ${['play a PLE', 'finish in the top half of one', 'finish top 3 at one', 'win one'][eventTier]} for ${['the Premium Live Event arena', 'Fireworks and silver lights', 'the Big Match Player title and gold lights', 'Golden pyro, the PLE Champion title and platinum lights'][eventTier]}.` : 'You’ve won one — everything’s yours.'}
+          </P>
+        </Row>
         {next ? (
           <Row gap={2} style={{ backgroundColor: c.goldSoft, padding: space(3), borderRadius: radius.md }}>
             <Ionicons name="lock-open-outline" size={16} color={c.gold} />
@@ -150,10 +158,10 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
   );
 }
 
-const EFFECT_ICON: Record<string, string> = { none: 'remove', shimmer: 'sunny', flashes: 'camera', sweep: 'flashlight', pyro: 'flame', confetti: 'sparkles' };
+const EFFECT_ICON: Record<string, string> = { fireworks: 'sparkles', gold_pyro: 'flame', none: 'remove', shimmer: 'sunny', flashes: 'camera', sweep: 'flashlight', pyro: 'flame', confetti: 'sparkles' };
 
 /** A row of options; locked ones show what opens them. */
-function Choices({ label, items, value, onPick, preview }: { label: string; items: { key: string; name: string; locked: boolean; why: string; icon: string }[]; value: string; onPick: (key: string) => void; preview?: (key: string) => React.ReactNode }) {
+function Choices({ label, items, value, onPick, preview }: { label: string; items: { key: string; name: string; locked: boolean; why: string; icon: string; event?: boolean }[]; value: string; onPick: (key: string) => void; preview?: (key: string) => React.ReactNode }) {
   return (
     <View style={{ gap: space(2) }}>
       <Label>{label}</Label>
@@ -162,13 +170,13 @@ function Choices({ label, items, value, onPick, preview }: { label: string; item
           const on = value === it.key;
           return (
             <Pressable key={it.key || 'none'} onPress={() => onPick(it.key)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${it.name}${it.locked ? `, locked: tap to try it on (unlocks with ${it.why})` : ''}`}
-              style={{ alignItems: 'center', gap: 4, width: 78, paddingVertical: space(2), borderRadius: radius.md, borderWidth: on ? 2 : 1, borderColor: on ? (it.locked ? c.gold : c.text) : c.border, backgroundColor: c.surfaceAlt, opacity: it.locked && !on ? 0.6 : 1 }}>
+              style={{ alignItems: 'center', gap: 4, width: 78, paddingVertical: space(2), borderRadius: radius.md, borderWidth: on ? 2 : 1, borderColor: on ? (it.locked ? c.gold : c.text) : it.event ? `${c.gold}99` : c.border, backgroundColor: it.event ? c.goldSoft : c.surfaceAlt, opacity: it.locked && !on ? 0.6 : 1 }}>
               <View>
                 {preview ? preview(it.key) : <Ionicons name={it.icon as never} size={18} color={on ? c.text : c.muted} />}
                 {it.locked ? <View style={{ position: 'absolute', right: preview ? -4 : -9, top: preview ? -4 : -6, backgroundColor: c.bg, borderRadius: 9, padding: 2 }}><Ionicons name="lock-closed" size={10} color={on ? c.gold : c.muted} /></View> : null}
               </View>
               <Text style={{ fontFamily: font.bodySemi, fontSize: 10.5, color: on ? c.text : c.muted, textAlign: 'center' }} numberOfLines={2}>{it.name}</Text>
-              {it.locked ? <Text style={{ fontSize: 9, color: on ? c.gold : c.faint, textAlign: 'center' }} numberOfLines={1}>{it.why}</Text> : null}
+              {it.locked || it.event ? <Text style={{ fontSize: 9, color: it.event ? c.gold : on ? c.gold : c.faint, textAlign: 'center' }} numberOfLines={1}>{it.event ? '★ PLE REWARD' : it.why}</Text> : null}
             </Pressable>
           );
         })}

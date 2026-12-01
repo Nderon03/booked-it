@@ -70,3 +70,21 @@ describe('trying it on', () => {
     expect(lockedChoices(picks, 10, [{ key: 'week-streak', tier: 3 }])).toEqual([]);
   });
 });
+
+describe('PLE rewards', () => {
+  const { lockedChoices } = require('../cosmetics');
+  it('open with your best PLE finish, not your level', () => {
+    const picks = { card_pattern: 'ple', card_effect: 'gold_pyro', card_title: 'ple_champion' };
+    expect(lookFor(picks, 10, [], 0)).toMatchObject({ pattern: { key: 'ropes' }, effect: { key: 'none' }, title: null });
+    expect(lookFor(picks, 1, [], 1)).toMatchObject({ pattern: { key: 'ple' }, effect: { key: 'none' }, title: null, eventTier: 1 });
+    expect(lookFor(picks, 1, [], 4)).toMatchObject({ pattern: { key: 'ple' }, effect: { key: 'gold_pyro' }, title: { key: 'ple_champion' } });
+    expect(lookFor({ card_effect: 'fireworks', card_title: 'big_match' }, 1, [], 3)).toMatchObject({ effect: { key: 'fireworks' }, title: { key: 'big_match' } });
+  });
+  it('say how to earn them, and never appear as level unlocks', () => {
+    expect(lockedChoices({ card_effect: 'gold_pyro', card_title: 'big_match' }, 10, [], 2)).toEqual([
+      { field: 'card_effect', name: 'Golden pyro effect', why: 'winning a PLE' },
+      { field: 'card_title', name: '“Big Match Player” title', why: 'finishing top 3 at a PLE' },
+    ]);
+    for (let l = 1; l < 10; l++) expect(nextUnlock(l)?.items.join() ?? '').not.toMatch(/Premium|Fireworks|Golden/);
+  });
+});
