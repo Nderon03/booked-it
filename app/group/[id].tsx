@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Platform, Share, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Share, Text, View } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -111,7 +111,8 @@ export default function GroupScreen() {
             const me = r.userId === userId;
             const m = medal(i);
             return (
-              <Row key={r.userId} gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3.25), borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: me ? c.primarySoft : undefined }}>
+              <Pressable key={r.userId} onPress={() => router.push(`/player/${r.userId}`)} accessibilityRole="link" accessibilityLabel={`${nameOf(r.userId)}. Open player card`}>
+              <Row gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3.25), borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: me ? c.primarySoft : undefined }}>
                 <View style={{ width: 28, height: 28, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: m ? `${m}26` : 'transparent' }}>
                   <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, color: m ?? c.faint }}>{i + 1}</Text>
                 </View>
@@ -127,6 +128,7 @@ export default function GroupScreen() {
                 </View>
                 <Text style={{ fontFamily: font.displayHeavy, fontSize: 24, color: r.points < 0 ? c.bad : c.text }}>{r.points}</Text>
               </Row>
+              </Pressable>
             );
           })}
         </Card>
@@ -141,11 +143,13 @@ export default function GroupScreen() {
           <SectionHeader title="Members" />
           <Row style={{ flexWrap: 'wrap' }} gap={2}>
             {members.map((mm) => (
-              <Row key={mm.user_id} gap={2} style={{ backgroundColor: c.surface, borderRadius: radius.pill, paddingRight: space(3), borderWidth: 1, borderColor: mm.role === 'owner' ? `${c.gold}66` : c.border }}>
+              <Pressable key={mm.user_id} onPress={() => router.push(`/player/${mm.user_id}`)} accessibilityRole="link">
+              <Row gap={2} style={{ backgroundColor: c.surface, borderRadius: radius.pill, paddingRight: space(3), borderWidth: 1, borderColor: mm.role === 'owner' ? `${c.gold}66` : c.border }}>
                 <Avatar name={mm.profiles?.display_name ?? '?'} size={28} />
                 <P style={{ fontSize: 13 }}>{mm.profiles?.display_name}</P>
                 {mm.role === 'owner' ? <Ionicons name="star" size={12} color={c.gold} /> : null}
               </Row>
+              </Pressable>
             ))}
           </Row>
           {members.find((mm) => mm.role === 'owner') ? <P faint style={{ fontSize: 12.5 }}>★ Host: {members.find((mm) => mm.role === 'owner')?.profiles?.display_name}</P> : null}

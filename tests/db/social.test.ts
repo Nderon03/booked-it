@@ -103,6 +103,14 @@ describe('DEEP CUT weekly league and stats', () => {
     expect(st.s.best_streak).toBeGreaterThanOrEqual(7);
     expect(st.s.weekly_wins).toBeGreaterThanOrEqual(1);
     expect(st.s.unique_answers).toBeGreaterThanOrEqual(5); // days b didn't give the same answer
+    // anyone looking at a's card sees the same numbers, and b's are b's own
+    for (const viewer of [a, b, outsider]) {
+      const { rows: [ps] } = await as(viewer, () => sql('select deepcut_player_stats($1) as s', [a]));
+      expect(ps.s).toEqual(st.s);
+    }
+    const { rows: [bMine] } = await as(b, () => sql('select deepcut_my_stats() as s'));
+    const { rows: [bSeen] } = await as(a, () => sql('select deepcut_player_stats($1) as s', [b]));
+    expect(bSeen.s).toEqual(bMine.s);
   });
 });
 

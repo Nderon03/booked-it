@@ -94,6 +94,8 @@ function Gate() {
       <Stack.Screen name="admin/show/[id]" options={{ title: 'Edit card', headerLeft: () => <BackButton fallback="/admin" /> }} />
       <Stack.Screen name="admin/storyline" options={{ title: 'Storyline', headerLeft: () => <BackButton fallback="/admin" /> }} />
       <Stack.Screen name="history" options={{ title: 'History', headerLeft: () => <BackButton fallback="/me" /> }} />
+      <Stack.Screen name="friends" options={{ title: 'Friends', headerLeft: () => <BackButton fallback="/me" /> }} />
+      <Stack.Screen name="player/[id]" options={{ title: 'Player', headerLeft: () => <BackButton fallback="/me" /> }} />
     </Stack>
   );
 }

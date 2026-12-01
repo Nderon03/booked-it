@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
@@ -10,9 +10,13 @@ import { useDeepCutStats } from '@/deepcut/api';
 import { weeklyStreak } from '@/lib/engagement';
 import { usernameAvailable } from '@/lib/auth';
 import { usernameProblem } from '@/lib/validation';
-import { Avatar, Button, Card, Disclaimer, ErrorText, Input, Label, P, Pill, Row, Screen, SectionHeader, Segmented, Strong } from '@/components/ui';
+import { Button, Card, Disclaimer, ErrorText, Input, Label, P, Pill, Row, Screen, SectionHeader, Segmented, Strong } from '@/components/ui';
 import { InstallSetting, ReminderSetting, SoundSetting } from '@/components/AppSettings';
 import { Ladder } from '@/components/Ladder';
+import { CardEditor } from '@/components/CardEditor';
+import { PlayerAvatar } from '@/components/PlayerCard';
+import { NOT_SHOWABLE, SHOWCASE_MAX, lookFor, shownBadges, toggleShowcase, type CardChoices } from '@/lib/cosmetics';
+import { useFriendships } from '@/lib/social';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -53,6 +57,16 @@ export default function Me() {
     [userId, global.data, shows.data, streak.best, dcStats.data, h2h.data],
   );
   const earned = badges.filter((b) => b.earned).length;
+  const friends = useFriendships();
+  const showcase = profile?.showcase ?? [];
+  const look = lookFor(profile, level.level);
+  const cardChoices: CardChoices = { card_color: profile?.card_color ?? null, card_emblem: profile?.card_emblem ?? null, catchphrase: profile?.catchphrase ?? null, fav_wrestler: profile?.fav_wrestler ?? null };
+  async function saveCard(patch: CardChoices | { showcase: string[] }) {
+    const { error } = await supabase.from('profiles').update(patch as never).eq('id', userId!);
+    if (error) throw error;
+    await refreshProfile();
+  }
+  const toggleShow = (key: string) => saveCard({ showcase: toggleShowcase(showcase, key) }).catch(setError);
 
   async function save(patch: { display_name?: string; spoiler_free?: boolean; name_set?: boolean; username?: string }) {
     setSaving(true); setError(null);
@@ -75,7 +89,9 @@ export default function Me() {
       ) : null}
       {/* who you are */}
       <Row gap={4}>
-        <Avatar name={profile?.display_name ?? '?'} size={64} />
+        <Pressable onPress={() => userId && router.push(`/player/${userId}`)} accessibilityRole="link" accessibilityLabel="See your card as others do">
+          <PlayerAvatar name={profile?.display_name ?? '?'} look={look} level={level.level} size={64} />
+        </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 28, color: c.text }} numberOfLines={1}>{profile?.display_name}</Text>
           {profile?.username ? <P muted style={{ fontSize: 14 }}>@{profile.username}</P> : null}
@@ -96,10 +112,40 @@ export default function Me() {
         </Card>
       ) : null}
 
+      <Card onPress={() => router.push('/friends')} style={{ paddingVertical: space(3.5) }}>
+        <Row gap={3}>
+          <Ionicons name="people-outline" size={22} color={c.primary} />
+          <View style={{ flex: 1 }}>
+            <Strong>Friends</Strong>
+            <P muted style={{ fontSize: 13 }}>{friends.data ? `${friends.data.friends.length} friend${friends.data.friends.length === 1 ? '' : 's'}` : 'Find people and add them'}</P>
+          </View>
+          {friends.data?.incoming.length ? <Pill label={`${friends.data.incoming.length} request${friends.data.incoming.length === 1 ? '' : 's'}`} color={c.primary} solid /> : null}
+          <Ionicons name="chevron-forward" size={18} color={c.faint} />
+        </Row>
+      </Card>
+
       <Segmented value={tab} onChange={setTab} options={[{ value: 'profile', label: 'Profile' }, { value: 'badges', label: `Badges ${earned}/${badges.length}` }, { value: 'settings', label: 'Settings' }]} />
 
       {tab === 'profile' ? (
         <>
+      {/* your player card */}
+      {profile ? (
+        <View style={{ gap: space(3) }}>
+          <SectionHeader title="Your player card" action={<Button small variant="ghost" icon="eye-outline" title="As others see it" onPress={() => router.push(`/player/${userId}`)} />} />
+          <P muted style={{ fontSize: 13, marginTop: -space(1.5) }}>This is what everyone sees when they tap your name. Better colours and emblems unlock as you climb the ladder; show off badges from the Badges tab.</P>
+          <CardEditor
+            key={JSON.stringify(cardChoices)}
+            name={profile.display_name}
+            username={profile.username}
+            level={level}
+            streak={streak.current}
+            badges={shownBadges(showcase, badges)}
+            saved={cardChoices}
+            onSave={saveCard}
+          />
+        </View>
+      ) : null}
+
       {/* the ladder */}
       <Card style={{ flexDirection: 'row', gap: space(4), alignItems: 'center', paddingVertical: space(5) }}>
         <Ladder rungs={level.rungs} />
@@ -164,10 +210,11 @@ export default function Me() {
         <>
       {/* badges */}
       <View style={{ gap: space(3) }}>
-        <P muted style={{ fontSize: 13 }}>Earn them again to upgrade: Bronze → Silver → Gold → Hall of Fame.</P>
+        <P muted style={{ fontSize: 13 }}>Earn them again to upgrade: Bronze → Silver → Gold → Hall of Fame. Tap an earned badge to show it on your card ({showcase.filter((k) => badges.some((b) => b.key === k && b.earned)).length}/{SHOWCASE_MAX}).</P>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
-          {badges.map((b) => <BadgeTile key={b.key} b={b} />)}
+          {badges.map((b) => <BadgeTile key={b.key} b={b} shown={showcase.includes(b.key)} onPress={b.earned && !NOT_SHOWABLE.has(b.key) ? () => toggleShow(b.key) : undefined} />)}
         </View>
+        <ErrorText error={error} />
       </View>
 
         </>
@@ -227,12 +274,18 @@ function Stat({ label, value, sub, icon }: { label: string; value: string; sub?:
 const TIER_COLOR = [c.faint, c.bronze, c.silver, c.gold, '#A88BFA'];
 
 /** A badge that levels up: Bronze → Silver → Gold → Hall of Fame, with progress to the next tier. */
-function BadgeTile({ b }: { b: Badge }) {
+function BadgeTile({ b, shown, onPress }: { b: Badge; shown?: boolean; onPress?: () => void }) {
   const color = TIER_COLOR[b.tier];
   const prev = b.tier ? b.steps[b.tier - 1] : 0;
   const pct = b.next === null ? 1 : Math.max(0, Math.min(1, (b.count - prev) / (b.next - prev)));
   return (
-    <View style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: b.earned ? `${color}77` : c.border, padding: space(3), gap: space(2) }}>
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${b.name}, ${b.tierName ?? 'not yet earned'}${shown ? ', on your card' : ''}`}
+      style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: shown ? 2 : 1, borderColor: shown ? color : b.earned ? `${color}77` : c.border, padding: space(3), gap: space(2) }}
+    >
       <Row gap={2}>
         <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: b.earned ? `${color}22` : c.surfaceAlt, borderWidth: b.earned ? 1.5 : 0, borderColor: color, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name={b.icon as never} size={16} color={b.earned ? color : c.faint} />
@@ -241,6 +294,7 @@ function BadgeTile({ b }: { b: Badge }) {
           <Strong style={{ fontSize: 14 }} numberOfLines={1}>{b.name}</Strong>
           <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', color: b.earned ? color : c.faint }}>{b.tierName ?? 'Not yet'}</Text>
         </View>
+        {onPress ? <Ionicons name={shown ? 'star' : 'star-outline'} size={15} color={shown ? c.gold : c.faint} /> : null}
       </Row>
       <P muted style={{ fontSize: 12, lineHeight: 16 }}>{b.how}</P>
       <View style={{ gap: 4 }}>
@@ -249,6 +303,6 @@ function BadgeTile({ b }: { b: Badge }) {
         </View>
         <P faint style={{ fontSize: 11 }}>{b.next === null ? `${b.count} · maxed out` : `${b.count} / ${b.next} for ${b.tier < 4 ? ['Bronze', 'Silver', 'Gold', 'Hall of Fame'][b.tier] : ''}`}</P>
       </View>
-    </View>
+    </Pressable>
   );
 }
