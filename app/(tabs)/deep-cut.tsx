@@ -65,7 +65,7 @@ function Header({ today }: { today: Today }) {
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <View style={{ flex: 1 }}>
           <Label color={c.gold}>Daily trivia · {day}</Label>
-          <Text style={{ fontFamily: font.displayHeavy, fontSize: 40, color: c.text, letterSpacing: 1, lineHeight: 44 }}>DEEP CUT</Text>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 44, color: c.text, letterSpacing: 1, lineHeight: 46, transform: [{ skewX: '-6deg' }], textShadowColor: 'rgba(168,139,250,0.45)', textShadowRadius: 16 }}>DEEP CUT</Text>
         </View>
         <Pill label={`${today.players} playing`} icon="people" color={c.muted} />
       </Row>
@@ -381,7 +381,7 @@ function WeekLeague() {
   const groups = useMyGroups();
   const [scope, setScope] = useState<string | null>(null);
   const week = useDeepCutWeek(scope);
-  const w = week.data;
+  const w = week.data && Array.isArray(week.data.leaders) ? week.data : null;
   const range = w ? `${new Date(w.week_start + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })} – ${new Date(w.week_end + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : '';
   return (
     <View style={{ gap: space(3) }}>

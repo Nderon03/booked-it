@@ -3,6 +3,7 @@ import { Animated, Easing, Platform, Pressable, ScrollView, Text, TextInput, Vie
 import * as Haptics from 'expo-haptics';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Celebration } from '@/components/Celebration';
+import { GoldPlate, PosterBackdrop, TaleOfTape } from '@/components/Broadcast';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAllPicks, useCallSurprise, useClearPick, useConfirmPicks, useMyConfirmation, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useShows, useSubmitPick } from '@/lib/data';
@@ -366,32 +367,36 @@ function MatchStepper({ questions, picks, renderBlock }: { questions: QuestionRo
   );
 }
 
-/** Fight-card header: "A  vs  B" with title / stipulation tags. */
+/** Fight-card header: a tale-of-the-tape banner (red corner vs blue corner) with the title plate. */
 function MatchHeader({ match }: { match: MatchRow }) {
-  const rumble = isFieldMatch(match.stipulation);
+  const field = isFieldMatch(match.stipulation) || match.sides.length > 2;
+  const tags = (
+    <Row style={{ flexWrap: 'wrap' }} gap={1.5}>
+      {match.is_title_match ? <GoldPlate label={match.title_name ?? 'Title match'} /> : null}
+      {STIP_LABEL[match.stipulation] ? <Pill label={STIP_LABEL[match.stipulation]} color={c.muted} /> : null}
+      {match.is_kickoff ? <Pill label="Kickoff" color={c.muted} /> : null}
+    </Row>
+  );
+  if (field) {
+    return (
+      <View style={{ gap: space(2) }}>
+        {tags}
+        <View style={{ borderRadius: 6, overflow: 'hidden', borderWidth: 1, borderColor: c.border, padding: space(3.5), backgroundColor: '#0B0C10' }}>
+          <PosterBackdrop color={match.stipulation === 'rumble' ? c.gold : c.primary} />
+          <Text style={headerStyle}>{match.name ?? STIP_LABEL[match.stipulation] ?? 'Match'}</Text>
+          <P muted style={{ fontSize: 12.5 }}>{match.sides.length} {match.stipulation === 'rumble' ? 'announced so far' : 'in the match'}{match.sides.length <= 8 ? ` · ${match.sides.map((sd) => sd.label).join(', ')}` : ''}</P>
+        </View>
+      </View>
+    );
+  }
   return (
-    <View style={{ gap: space(1.5), paddingHorizontal: space(1) }}>
-      <Row style={{ flexWrap: 'wrap' }} gap={1.5}>
-        {match.is_title_match ? <Pill label={match.title_name ?? 'Title match'} icon="trophy" color={c.gold} /> : null}
-        {STIP_LABEL[match.stipulation] ? <Pill label={STIP_LABEL[match.stipulation]} color={c.muted} /> : null}
-        {match.is_kickoff ? <Pill label="Kickoff" color={c.muted} /> : null}
-      </Row>
-      {rumble ? (
-        <Text style={headerStyle}>{match.name ?? STIP_LABEL[match.stipulation] ?? 'Match'}<Text style={{ color: c.faint, fontSize: 15 }}>  ·  {match.sides.length} {match.stipulation === 'rumble' ? 'announced' : 'in it'}</Text></Text>
-      ) : (
-        <Text style={headerStyle}>
-          {match.sides.map((sd, i) => (
-            <Text key={i}>
-              {i > 0 ? <Text style={{ color: c.primary, fontSize: 16 }}>  VS  </Text> : null}
-              {sd.label}
-            </Text>
-          ))}
-        </Text>
-      )}
+    <View style={{ gap: space(2) }}>
+      {tags}
+      <TaleOfTape left={match.sides[0]?.label ?? ''} right={match.sides[1]?.label ?? ''} />
     </View>
   );
 }
-const headerStyle = { fontFamily: font.displayHeavy, fontSize: 22, lineHeight: 26, color: c.text, textTransform: 'uppercase' as const };
+const headerStyle = { fontFamily: font.displayHeavy, fontSize: 24, lineHeight: 27, color: c.text, textTransform: 'uppercase' as const, transform: [{ skewX: '-6deg' }] };
 
 function ShowPropsHeader() {
   return (

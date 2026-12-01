@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Tabs, router } from 'expo-router';
 import { useAuth } from '@/providers/AuthProvider';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +7,13 @@ import { Logo } from '@/components/Logo';
 import { c, font } from '@/theme/tokens';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
-const icon = (on: Icon, off: Icon) => ({ color, focused, size }: { color: string; focused: boolean; size: number }) => <Ionicons name={focused ? on : off} color={color} size={size - 2} />;
+// the active tab gets a slanted red bar above it, like the live-show tag on a broadcast
+const icon = (on: Icon, off: Icon) => ({ color, focused, size }: { color: string; focused: boolean; size: number }) => (
+  <View style={{ alignItems: 'center' }}>
+    <View style={{ position: 'absolute', top: -12, width: 28, height: 3, backgroundColor: focused ? c.primary : 'transparent', transform: [{ skewX: '-20deg' }] }} />
+    <Ionicons name={focused ? on : off} color={color} size={size - 2} />
+  </View>
+);
 
 export default function TabsLayout() {
   const { profile } = useAuth();
@@ -23,13 +29,13 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: c.bg },
         headerTintColor: c.text,
-        headerTitleStyle: { fontFamily: font.displayHeavy, fontSize: 24, letterSpacing: 0.4 },
+        headerTitleStyle: { fontFamily: font.displayHeavy, fontSize: 26, letterSpacing: 0.6 },
         headerTitleAlign: 'left',
         headerShadowVisible: false,
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border, height: 62, paddingTop: 6 },
+        tabBarStyle: { backgroundColor: '#0B0C10', borderTopColor: 'rgba(229,72,63,0.35)', height: 70, paddingTop: 8 },
         tabBarActiveTintColor: c.text,
         tabBarInactiveTintColor: c.faint,
-        tabBarLabelStyle: { fontFamily: font.bodySemi, fontSize: 11, marginBottom: 6 },
+        tabBarLabelStyle: { fontFamily: font.display, fontSize: 12.5, lineHeight: 15, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 },
         sceneStyle: { backgroundColor: c.bg },
       }}
     >

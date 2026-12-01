@@ -13,12 +13,13 @@ import { supabase } from '@/lib/supabase';
 import { hiddenShows } from '@/lib/leaderboard';
 import { levelFor, statsFor } from '@/lib/progress';
 import { LadderBar } from '@/components/Ladder';
-import { Avatar, Input, LoadError } from '@/components/ui';
+import { Avatar, Input, LoadError, Slant } from '@/components/ui';
 import { Button, Card, Disclaimer, Display, Empty, Label, Loading, P, Pill, ProgressBar, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { brandColor, c, font, radius, space } from '@/theme/tokens';
+import { PosterBackdrop } from '@/components/Broadcast';
 
 export default function Shows() {
   const shows = useShows();
@@ -116,9 +117,12 @@ function NextUp({ show, now }: { show: Show; now: number }) {
   const pickedFriends = (friends.data ?? []).filter((f) => f.picks > 0);
   const nameOf = (uid: string) => members.data?.members.find((m) => m.user_id === uid)?.profiles?.display_name ?? '?';
   return (
-    <Card stripe={color} onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5) }}>
+    <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5), backgroundColor: '#0E0F14', borderColor: `${color}55` }}>
+      <PosterBackdrop color={color} />
       <Row style={{ justifyContent: 'space-between' }}>
-        <Label color={color}>Main event · {SHOW_KIND_LABEL[show.kind]}</Label>
+        <Slant color={color} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 13, letterSpacing: 1.2, color: show.kind === 'ple' ? c.onGold : '#fff', textTransform: 'uppercase' }}>Next up · {SHOW_KIND_LABEL[show.kind]}</Text>
+        </Slant>
         {taped ? <Pill label="Taped" icon="videocam-outline" color={c.gold} /> : null}
       </Row>
       <View style={{ gap: space(1) }}>
@@ -130,8 +134,8 @@ function NextUp({ show, now }: { show: Show; now: number }) {
         <Label>{taped ? 'Picks close in' : 'Bell in'}</Label>
         <Row gap={2}>
           {parts.map(([label, n]) => (
-            <View key={label} style={{ flex: 1, backgroundColor: c.surfaceAlt, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, paddingVertical: space(2.5), alignItems: 'center' }}>
-              <Text style={{ fontFamily: font.displayHeavy, fontSize: 34, lineHeight: 36, color: c.text }}>{String(n).padStart(2, '0')}</Text>
+            <View key={label} style={{ flex: 1, backgroundColor: '#07080B', borderRadius: 4, borderWidth: 1, borderColor: `${color}44`, paddingVertical: space(2.5), alignItems: 'center' }}>
+              <Text style={{ fontFamily: font.displayHeavy, fontSize: 36, lineHeight: 38, color: '#FFF4E6', textShadowColor: color, textShadowRadius: 12 }}>{String(n).padStart(2, '0')}</Text>
               <Label style={{ fontSize: 10 }}>{label}</Label>
             </View>
           ))}

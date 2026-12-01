@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -10,12 +11,50 @@ export function Screen({ children, scroll = true, padded = true, refreshControl 
   const inner = <View style={[s.column, padded && { padding: space(4), gap: space(4) }]}>{children}</View>;
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
+      <ArenaBackdrop />
       {scroll ? (
         <ScrollView contentContainerStyle={{ paddingBottom: space(12) }} keyboardShouldPersistTaps="handled" refreshControl={refreshControl as never}>
           {inner}
         </ScrollView>
       ) : inner}
     </SafeAreaView>
+  );
+}
+
+/**
+ * The arena behind every screen: a warm red haze from the lighting rig and two faint spotlight
+ * beams, fading to black. Purely decorative (no touches, nothing for screen readers).
+ */
+export function ArenaBackdrop({ tint = c.primary, height = 520 }: { tint?: string; height?: number }) {
+  const id = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
+      <Svg width="100%" height="100%" viewBox="0 0 400 520" preserveAspectRatio="xMidYMin slice">
+        <Defs>
+          <RadialGradient id={`haze${id}`} cx="50%" cy="0%" rx="75%" ry="60%" fx="50%" fy="0%">
+            <Stop offset="0" stopColor={tint} stopOpacity="0.22" />
+            <Stop offset="0.55" stopColor={tint} stopOpacity="0.06" />
+            <Stop offset="1" stopColor={tint} stopOpacity="0" />
+          </RadialGradient>
+          <LinearGradient id={`beam${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#FFF4DC" stopOpacity="0.10" />
+            <Stop offset="1" stopColor="#FFF4DC" stopOpacity="0" />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="400" height="520" fill={`url(#haze${id})`} />
+        <Polygon points="70,0 110,0 230,520 120,520" fill={`url(#beam${id})`} />
+        <Polygon points="300,0 335,0 290,520 175,520" fill={`url(#beam${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+/** Broadcast-graphic slant: a box leaned like a TV lower-third, with its contents kept upright. */
+export function Slant({ children, color, deg = 12, style }: { children: React.ReactNode; color: string; deg?: number; style?: ViewStyle }) {
+  return (
+    <View style={[{ backgroundColor: color, transform: [{ skewX: `-${deg}deg` }], alignSelf: 'flex-start' }, style]}>
+      <View style={{ transform: [{ skewX: `${deg}deg` }] }}>{children}</View>
+    </View>
   );
 }
 
@@ -39,16 +78,18 @@ export function Label({ children, color = c.muted, style }: { children: React.Re
   return <Text style={[s.label, { color }, style]}>{children}</Text>;
 }
 
-/** Section title with a short "rope" rule underneath — the one recurring wrestling motif. */
+/** Section title as a broadcast chyron: a red slanted tag with the rope line running off it. */
 export function SectionHeader({ title, action }: { title: string; action?: React.ReactNode }) {
   return (
-    <View style={{ gap: space(1.5) }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <H2>{title}</H2>
-        {action}
+    <Row style={{ justifyContent: 'space-between' }} gap={3}>
+      <Row gap={0} style={{ flex: 1 }}>
+        <Slant color={c.primary} style={{ paddingHorizontal: space(3), paddingVertical: 3, marginLeft: 4 }}>
+          <Text style={s.chyron} numberOfLines={1}>{title}</Text>
+        </Slant>
+        <View style={{ flex: 1, height: 2, marginLeft: 6, backgroundColor: c.primary, opacity: 0.28 }} />
       </Row>
-      <Ropes />
-    </View>
+      {action}
+    </Row>
   );
 }
 
@@ -76,24 +117,36 @@ export function Card({ children, style, onPress, tone, stripe }: { children: Rea
   ) : body;
 }
 
+/** Slanted slab buttons with a heavy bottom edge — like a graphic on a WWE broadcast. */
 export function Button({ title, onPress, variant = 'primary', loading, disabled, small, icon }: { title: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold'; loading?: boolean; disabled?: boolean; small?: boolean; icon?: IconName }) {
   const bg = { primary: c.primary, secondary: c.surfaceAlt, ghost: 'transparent', danger: c.badSoft, gold: c.gold }[variant];
   const fg = { primary: c.onPrimary, secondary: c.text, ghost: c.primary, danger: c.bad, gold: c.onGold }[variant];
+  const edge = { primary: '#9E2B25', secondary: '#0B0C10', ghost: 'transparent', danger: 'transparent', gold: '#B98A1E' }[variant];
+  const slab = variant !== 'ghost';
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled || loading}
       onPress={onPress}
-      style={({ pressed }) => [s.btn, small && s.btnSmall, { backgroundColor: pressed && variant === 'primary' ? c.primaryPressed : bg, opacity: disabled ? 0.4 : pressed ? 0.9 : 1 }, variant === 'secondary' && { borderWidth: 1, borderColor: c.borderStrong }]}
+      style={({ pressed }) => [
+        s.btn,
+        small && s.btnSmall,
+        { backgroundColor: pressed && variant === 'primary' ? c.primaryPressed : bg, opacity: disabled ? 0.4 : 1 },
+        slab && { transform: [{ skewX: '-10deg' }, { translateY: pressed ? 2 : 0 }], borderBottomWidth: pressed ? 1 : 3, borderBottomColor: edge },
+        variant === 'secondary' && { borderWidth: 1, borderColor: c.borderStrong, borderBottomWidth: pressed ? 1 : 3, borderBottomColor: edge },
+        variant === 'primary' && !disabled && { shadowColor: c.primary, shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
+      ]}
     >
-      {loading ? (
-        <ActivityIndicator color={fg} />
-      ) : (
-        <Row gap={2}>
-          {icon ? <Ionicons name={icon} size={small ? 15 : 18} color={fg} /> : null}
-          <Text style={[s.btnText, small && { fontSize: 14 }, { color: fg }]}>{title}</Text>
-        </Row>
-      )}
+      <View style={slab ? { transform: [{ skewX: '10deg' }] } : undefined}>
+        {loading ? (
+          <ActivityIndicator color={fg} />
+        ) : (
+          <Row gap={2}>
+            {icon ? <Ionicons name={icon} size={small ? 15 : 18} color={fg} /> : null}
+            <Text style={[s.btnText, small && { fontSize: 14 }, { color: fg }]}>{title}</Text>
+          </Row>
+        )}
+      </View>
     </Pressable>
   );
 }
@@ -117,7 +170,7 @@ export function Input(props: TextInputProps & { label?: string }) {
 export function Chip({ label, active, onPress, color = c.primary, icon }: { label: string; active?: boolean; onPress?: () => void; color?: string; icon?: IconName }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress} style={[s.chip, active && { backgroundColor: color, borderColor: color }]}>
-      <Row gap={1.5}>
+      <Row gap={1.5} style={{ transform: [{ skewX: '10deg' }] }}>
         {icon ? <Ionicons name={icon} size={13} color={active ? (color === c.gold ? c.onGold : c.onPrimary) : c.muted} /> : null}
         <Text style={[s.chipText, active && { color: color === c.gold ? c.onGold : c.onPrimary }]}>{label}</Text>
       </Row>
@@ -133,7 +186,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
         const on = o.value === value;
         return (
           <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.value)} style={[s.segmentItem, on && s.segmentOn]}>
-            <Text numberOfLines={1} style={[s.segmentText, on && { color: c.text }]}>{o.label}</Text>
+            <Text numberOfLines={1} style={[s.segmentText, on && { color: c.onPrimary }, { transform: [{ skewX: '10deg' }] }]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -145,8 +198,10 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
 export function Pill({ label, color = c.muted, icon, solid }: { label: string; color?: string; icon?: IconName; solid?: boolean }) {
   return (
     <View style={[s.pill, { borderColor: solid ? color : `${color}55`, backgroundColor: solid ? color : `${color}18` }]}>
-      {icon ? <Ionicons name={icon} size={12} color={solid ? c.onGold : color} /> : null}
-      <Text style={[s.pillText, { color: solid ? c.onGold : color }]}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, transform: [{ skewX: '12deg' }] }}>
+        {icon ? <Ionicons name={icon} size={12} color={solid ? c.onGold : color} /> : null}
+        <Text style={[s.pillText, { color: solid ? c.onGold : color }]}>{label}</Text>
+      </View>
     </View>
   );
 }
@@ -207,24 +262,25 @@ export function Disclaimer() {
 
 const s = StyleSheet.create({
   column: { width: '100%', maxWidth: 600, alignSelf: 'center' },
-  display: { fontFamily: font.displayHeavy, fontSize: 40, lineHeight: 42, color: c.text, textTransform: 'uppercase', letterSpacing: 0.3 },
-  h1: { fontFamily: font.displayHeavy, fontSize: 30, lineHeight: 33, color: c.text, textTransform: 'uppercase', letterSpacing: 0.3 },
+  display: { fontFamily: font.displayHeavy, fontSize: 42, lineHeight: 44, color: c.text, textTransform: 'uppercase', letterSpacing: 0.2, transform: [{ skewX: '-6deg' }], textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 },
+  h1: { fontFamily: font.displayHeavy, fontSize: 30, lineHeight: 33, color: c.text, textTransform: 'uppercase', letterSpacing: 0.3, transform: [{ skewX: '-6deg' }] },
+  chyron: { fontFamily: font.displayHeavy, fontSize: 17, lineHeight: 21, color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 1 },
   h2: { fontFamily: font.display, fontSize: 21, lineHeight: 24, color: c.text, textTransform: 'uppercase', letterSpacing: 0.4 },
   p: { fontFamily: font.body, fontSize: 15, lineHeight: 21, color: c.text },
   label: { fontFamily: font.bodySemi, fontSize: 11.5, letterSpacing: 1.1, textTransform: 'uppercase' },
-  card: { backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space(4), gap: space(3), overflow: 'hidden' },
+  card: { backgroundColor: c.surface, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, borderTopColor: 'rgba(244,238,227,0.14)', padding: space(4), gap: space(3), overflow: 'hidden' },
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
-  btn: { minHeight: 50, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(5) },
-  btnSmall: { minHeight: 36, paddingHorizontal: space(3.5), borderRadius: radius.sm },
-  btnText: { fontFamily: font.display, fontSize: 17, letterSpacing: 0.8, textTransform: 'uppercase' },
+  btn: { minHeight: 50, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(5) },
+  btnSmall: { minHeight: 36, paddingHorizontal: space(3.5), borderRadius: 3 },
+  btnText: { fontFamily: font.displayHeavy, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase' },
   input: { backgroundColor: c.surfaceAlt, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, color: c.text, fontFamily: font.body, fontSize: 16, paddingHorizontal: space(3.5), paddingVertical: space(3.25) },
-  chip: { paddingHorizontal: space(3), paddingVertical: space(1.75), borderRadius: radius.pill, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface },
+  chip: { paddingHorizontal: space(3), paddingVertical: space(1.75), borderRadius: 3, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface, transform: [{ skewX: '-10deg' }] },
   chipText: { fontFamily: font.bodySemi, fontSize: 13, color: c.text },
-  segment: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: radius.md, padding: 3, borderWidth: 1, borderColor: c.border },
-  segmentItem: { flex: 1, paddingVertical: space(2), borderRadius: radius.sm + 1, alignItems: 'center' },
-  segmentOn: { backgroundColor: c.raised },
-  segmentText: { fontFamily: font.bodySemi, fontSize: 13, color: c.muted },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: space(2.5), paddingVertical: 3 },
+  segment: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 4, padding: 3, borderWidth: 1, borderColor: c.border, gap: 3 },
+  segmentItem: { flex: 1, paddingVertical: space(2), borderRadius: 2, alignItems: 'center', transform: [{ skewX: '-10deg' }] },
+  segmentOn: { backgroundColor: c.primary },
+  segmentText: { fontFamily: font.display, fontSize: 15, letterSpacing: 0.6, textTransform: 'uppercase', color: c.muted },
+  pill: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 2, paddingHorizontal: space(2.5), paddingVertical: 3, transform: [{ skewX: '-12deg' }] },
   pillText: { fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase' },
   track: { height: 6, borderRadius: 3, backgroundColor: c.surfaceAlt, overflow: 'hidden' },
 });
