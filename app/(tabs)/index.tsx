@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshControl, Text, View } from 'react-native';
+import { Animated, Platform, RefreshControl, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { rpc } from '@/lib/api';
 import { standings } from '@/lib/leaderboard';
@@ -21,6 +21,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { brandColor, c, font, radius, space } from '@/theme/tokens';
 import { PosterBackdrop } from '@/components/Broadcast';
 import { InstallPrompt } from '@/components/AppSettings';
+import { onAir, type OnAirPhase } from '@/lib/onair';
 
 export default function Shows() {
   const shows = useShows();
@@ -36,7 +37,9 @@ export default function Shows() {
 
   const all = shows.data ?? [];
   const open = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) > now);
-  const live = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) <= now);
+  const air = onAir(all, now);
+  // other locked shows still waiting on results (the on-air one has its own poster)
+  const live = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) <= now && s.id !== air?.show.id);
   const done = all.filter((s) => s.status === 'settled').reverse().slice(0, 12);
   // auto-created shows with no card yet: shown so you know what's coming
   const soon = all.filter((s) => s.status === 'draft' && s.auto_managed && Date.parse(s.starts_at) > now).slice(0, 4);
@@ -47,7 +50,9 @@ export default function Shows() {
       {profile && profile.name_set === false ? <PickName /> : <Welcome />}
       <Intro />
 
-      {!next && !live.length && !done.length && !soon.length ? (
+      {air ? <OnAirCard show={air.show as Show} phase={air.phase} now={now} /> : null}
+
+      {!air && !next && !live.length && !done.length && !soon.length ? (
         <Empty icon="tv-outline" title="No cards yet" body="The next Raw, SmackDown or PLE card shows up here as soon as matches are announced." />
       ) : null}
 
@@ -288,6 +293,46 @@ function QuickTiles() {
         </View>
       ))}
     </Row>
+  );
+}
+
+/** The show that's on right now: a LIVE poster that leads the home screen. */
+function OnAirCard({ show, phase, now }: { show: Show; phase: OnAirPhase; now: number }) {
+  const picks = useMyPicks(show.id);
+  const questions = useQuestions(show.id);
+  const pulse = React.useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (phase !== 'live') return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 0.25, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [phase, pulse]);
+  const color = brandColor(show.kind);
+  const mine = picks.data ?? [];
+  const total = (questions.data ?? []).filter((q) => q.status !== 'void').length;
+  const lock = mine.find((p) => p.is_lock);
+  const lockQ = lock && questions.data?.find((q) => q.id === lock.question_id);
+  const lockLabel = lockQ?.options.find((o) => o.id === lock?.option_id)?.label;
+  const tag = phase === 'live' ? 'LIVE NOW' : phase === 'starting' ? `BELL IN ${countdown(show.starts_at, now)}` : 'RESULTS COMING IN';
+  const body = phase === 'results'
+    ? 'The show’s over — points land as soon as two results sources agree.'
+    : mine.length ? `Your ${mine.length} of ${total} picks are in.${lockLabel ? ` Lock on ${lockLabel}.` : ''}` : 'You didn’t make picks for this one — follow along anyway.';
+  return (
+    <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(3), paddingVertical: space(5), backgroundColor: '#0E0F14', borderColor: `${c.primary}88` }}>
+      <PosterBackdrop color={color} />
+      <Row gap={2}>
+        <Animated.View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary, opacity: phase === 'live' ? pulse : 1 }} />
+        <Slant color={c.primary} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 14, letterSpacing: 1.4, color: '#fff' }}>{tag}</Text>
+        </Slant>
+      </Row>
+      <Display numberOfLines={2}>{show.title}</Display>
+      <P muted style={{ fontSize: 14 }}>{body}</P>
+      <Button title={phase === 'results' ? 'See the card' : 'Follow live results'} icon={phase === 'results' ? 'list' : 'radio'} onPress={() => router.push(`/show/${show.id}`)} />
+    </Card>
   );
 }
 
