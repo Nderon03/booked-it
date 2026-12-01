@@ -232,14 +232,15 @@ async function sendWebPush(db: SupabaseClient, rows: { id: string; web_push: unk
 
 // ── server-to-server calls (the 15-minute schedule) ─────────────────────────────────────────
 /**
- * Is this request from the server itself? Accepts the legacy service_role key (eyJ…) and the
- * newer secret API keys (sb_secret_…): a secret key is checked by asking Supabase Auth to list
- * users with it, which only a secret/service key is allowed to do.
+ * Is this request from the server itself (the 15-minute schedule)? Accepts the function's own
+ * service key, and otherwise any genuine server key for this project — legacy service_role (eyJ…)
+ * or the newer secret keys (sb_secret_…) — checked by asking Supabase Auth to list users with it,
+ * which only a server key is allowed to do. A player's sign-in token fails that check.
  */
 export async function isServerKey(token: string, url: string, serviceKey: string): Promise<boolean> {
   if (!token) return false;
   if (token === serviceKey) return true;
-  if (!token.startsWith('sb_secret_')) return false;
+  if (!token.startsWith('sb_secret_') && !token.startsWith('eyJ')) return false;
   const res = await fetch(`${url}/auth/v1/admin/users?per_page=1`, { headers: { apikey: token, Authorization: `Bearer ${token}` } }).catch(() => null);
   return !!res && res.ok;
 }
