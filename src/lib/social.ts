@@ -46,7 +46,7 @@ export function useVisibleGlobalScores() {
     const hidden = hiddenShows(shows.data ?? [], reveals.data ?? new Set(), profile?.spoiler_free !== false);
     return (all.data ?? []).filter((r) => !hidden.has(r.show_id));
   }, [all.data, shows.data, reveals.data, profile?.spoiler_free]);
-  return { rows, shows: shows.data ?? [], isLoading: all.isLoading || shows.isLoading };
+  return { rows, shows: shows.data ?? [], isLoading: all.isLoading || shows.isLoading, ready: all.isSuccess && shows.isSuccess && reveals.isSuccess };
 }
 
 export function useDeepCutPlayerStats(id: string | undefined) {
@@ -60,8 +60,9 @@ export function useDeepCutPlayerStats(id: string | undefined) {
 
 /** Anyone's level, stats, streak and badges. Head-to-head wins stay private (they come from group tables). */
 export function useCareer(id: string | undefined, headToHeadWins = 0) {
-  const { rows, shows } = useVisibleGlobalScores();
+  const { rows, shows, ready } = useVisibleGlobalScores();
   const dc = useDeepCutPlayerStats(id);
+  const allReady = ready && (dc.isSuccess || dc.isError);
   return useMemo(() => {
     const uid = id ?? '';
     const stats = statsFor(uid, rows);
@@ -75,8 +76,8 @@ export function useCareer(id: string | undefined, headToHeadWins = 0) {
     // best finish at a Premium Live Event, for the PLE-only card rewards
     const ple = new Set(shows.filter((s) => s.kind === 'ple').map((s) => s.id));
     const tier = eventTier(uid, rows.filter((r) => r.group_id === null && ple.has(r.show_id)).map((r) => ({ event: r.show_id, user_id: r.user_id, points: r.points })));
-    return { stats, level: levelFor(stats.xp), streak, badges, rows, eventTier: tier };
-  }, [id, rows, shows, dc.data, headToHeadWins]);
+    return { stats, level: levelFor(stats.xp), streak, badges, rows, eventTier: tier, ready: allReady };
+  }, [id, rows, shows, dc.data, headToHeadWins, allReady]);
 }
 
 /** You vs them: the cards you both played, won by points. */

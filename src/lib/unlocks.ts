@@ -1,0 +1,38 @@
+/**
+ * "You unlocked…": what's new on your card since the last time you looked. Compares a snapshot
+ * (level, best PLE tier, titles earned) with now. Pure; see __tests__/unlocks.test.ts.
+ */
+import { ARTS, EFFECTS, EMBLEMS, GEAR_COLORS, PATTERNS, TITLES } from './cosmetics';
+
+export interface Snapshot { level: number; eventTier: number; titles: string[] }
+export interface Unlock { kind: 'colours' | 'emblem' | 'art' | 'arena' | 'effect' | 'title'; key: string; name: string }
+export interface UnlockNews { levelUp: boolean; eventUp: boolean; items: Unlock[] }
+
+const between = (x: { unlock: number; event?: number }, a: Snapshot, b: Snapshot) =>
+  x.event !== undefined ? x.event > a.eventTier && x.event <= b.eventTier : x.unlock > a.level && x.unlock <= b.level;
+
+export function unlockNews(before: Snapshot, now: Snapshot): UnlockNews | null {
+  const items: Unlock[] = [
+    ...GEAR_COLORS.filter((x) => between(x, before, now)).map((x) => ({ kind: 'colours' as const, key: x.key, name: `${x.name} colours` })),
+    ...EMBLEMS.filter((x) => between(x, before, now)).map((x) => ({ kind: 'emblem' as const, key: x.key, name: `${x.name} emblem` })),
+    ...ARTS.filter((x) => between(x, before, now)).map((x) => ({ kind: 'art' as const, key: x.key, name: `${x.name} art` })),
+    ...PATTERNS.filter((x) => between(x, before, now)).map((x) => ({ kind: 'arena' as const, key: x.key, name: `${x.name} arena` })),
+    ...EFFECTS.filter((x) => between(x, before, now)).map((x) => ({ kind: 'effect' as const, key: x.key, name: `${x.name} effect` })),
+    ...TITLES.filter((t) => now.titles.includes(t.key) && !before.titles.includes(t.key)).map((t) => ({ kind: 'title' as const, key: t.key, name: `“${t.name}” title` })),
+  ];
+  const levelUp = now.level > before.level;
+  const eventUp = now.eventTier > before.eventTier;
+  if (!levelUp && !eventUp && !items.length) return null;
+  return { levelUp, eventUp, items };
+}
+
+/** The most eye-catching new things, to show on your card in the reveal. */
+export function showcaseChoice(items: Unlock[]): Record<string, string> {
+  const field: Record<Unlock['kind'], string> = { effect: 'card_effect', arena: 'card_pattern', art: 'card_art', colours: 'card_color', emblem: 'card_emblem', title: 'card_title' };
+  const out: Record<string, string> = {};
+  for (const k of ['effect', 'arena', 'art', 'colours', 'emblem', 'title'] as Unlock['kind'][]) {
+    const it = items.find((i) => i.kind === k);
+    if (it) out[field[k]] = it.key;
+  }
+  return out;
+}
