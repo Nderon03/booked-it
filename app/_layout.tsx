@@ -12,6 +12,7 @@ import { BackButton } from '@/components/BackButton';
 import { ConfirmProvider } from '@/components/Confirm';
 import { c, font } from '@/theme/tokens';
 import { isConfigured } from '@/lib/env';
+import { startPwa } from '@/lib/pwa';
 import { registerForPush } from '@/lib/push';
 import { takePendingInvite } from '@/lib/pendingInvite';
 import * as Linking from 'expo-linking';
@@ -56,6 +57,7 @@ function Gate() {
   useEffect(() => {
     if (userId) registerForPush(userId).catch(() => {});
   }, [userId]);
+  useEffect(() => { startPwa(); }, []);
 
   // phones: a sign-in link opened from the email lands here with the session in the URL
   useEffect(() => {

@@ -27,9 +27,9 @@ const ROWS = [
 ];
 const SIGN_TEXT = ['WOW', '10/10', 'DEEP CUT!', 'OMG', 'YES!', 'HOLY!'];
 
-type Props = { rarity: number; correct: boolean; points?: number | null; label: string; onDone?: () => void };
+type Props = { rarity: number; correct: boolean; points?: number | null; label: string; onDone?: () => void; onImpact?: () => void };
 
-export function Splash({ rarity, correct, points, label, onDone }: Props) {
+export function Splash({ rarity, correct, points, label, onDone, onImpact }: Props) {
   const [w, setW] = useState(340);
   const plan = useMemo(() => splashPlan(rarity, correct), [rarity, correct]);
   const ladderH = plan.ladderRungs * RUNG + 8;
@@ -112,8 +112,13 @@ export function Splash({ rarity, correct, points, label, onDone }: Props) {
           return;
         }
         steps.start(({ finished }) => finished && !cancelled && onDone?.());
+        // the moment of impact (for the crowd pop): same timings as the sequence above
+        const at = correct ? 260 * plan.ladderRungs + (plan.tier >= 3 ? 420 : 260) + (520 + plan.jump * 4) * plan.slowmo : 240 * plan.ladderRungs + 420 + 520;
+        impactTimer = setTimeout(() => { if (!cancelled) onImpact?.(); }, at);
       });
+    let impactTimer: ReturnType<typeof setTimeout> | undefined;
     return () => {
+      if (impactTimer) clearTimeout(impactTimer);
       cancelled = true;
       steps.stop();
       bob.stop();

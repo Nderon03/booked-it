@@ -2,6 +2,7 @@
 # Set these in Netlify → Site configuration → Environment variables:
 #   EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY, EXPO_PUBLIC_APP_URL
 #   (optional) EXPO_PUBLIC_OAUTH_PROVIDERS=google once Google sign-in is switched on
+#   (optional) EXPO_PUBLIC_VAPID_PUBLIC_KEY — turns on reminders for the web / home-screen app
 [build]
   command = "npx expo export --platform web"
   publish = "dist"
@@ -30,6 +31,19 @@
 [[headers]]
   for = "/index.html"
   [headers.values]
+    Cache-Control = "no-cache"
+
+# the service worker (install + reminders) must always be fresh
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
     Cache-Control = "no-cache"
 
 [[headers]]

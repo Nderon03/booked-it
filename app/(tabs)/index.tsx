@@ -20,6 +20,7 @@ import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { brandColor, c, font, radius, space } from '@/theme/tokens';
 import { PosterBackdrop } from '@/components/Broadcast';
+import { InstallPrompt } from '@/components/AppSettings';
 
 export default function Shows() {
   const shows = useShows();
@@ -57,6 +58,7 @@ export default function Shows() {
       <LevelStrip />
       {/* loads last, so it sits below the things you came for instead of pushing them down */}
       <BlinderCard />
+      <InstallPrompt />
 
       {later.length ? (
         <View style={{ gap: space(3) }}>

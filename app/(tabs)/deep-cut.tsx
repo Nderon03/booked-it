@@ -13,6 +13,7 @@ import { deepCutUrl, shareMessage, useDeepCutPeople, useDeepCutResults, useDeepC
 import { useMyGroups } from '@/lib/data';
 import { DIFFICULTY_LABEL, exactPerson, rarity, rarityLabel, searchPeople, share, shareText, type Results, type SubmitResult, type Today, type TodayQuestion, type Top } from '@/deepcut/logic';
 import { Splash } from '@/deepcut/Splash';
+import { pop, thud } from '@/lib/sound';
 import { useConfirm } from '@/components/Confirm';
 import { useQuery } from '@tanstack/react-query';
 import { rpc } from '@/lib/api';
@@ -181,7 +182,7 @@ function Answered({ day, q, r, onNext, isLast }: { day: string; q: TodayQuestion
   const passed = !r.name;
   return (
     <View style={{ gap: space(4) }}>
-      {passed ? null : <Splash rarity={rr} correct={r.correct} points={r.points} label={label} onDone={() => setDone(true)} />}
+      {passed ? null : <Splash rarity={rr} correct={r.correct} points={r.points} label={label} onDone={() => setDone(true)} onImpact={() => (r.correct ? pop(rr) : thud())} />}
       <Card style={{ gap: space(3), padding: space(5) }} tone={r.correct ? 'good' : 'bad'}>
         <Label>{q.prompt}</Label>
         {r.correct ? (

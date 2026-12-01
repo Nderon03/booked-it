@@ -178,11 +178,25 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
     const toLock = Date.parse(s.locks_at) - now;
     if (!dry && s.status === 'published' && toLock > 45 * 60_000 && toLock <= 75 * 60_000 && (await once(db, `reminder:${s.id}`))) {
       const unfinished = await playersWithPicksLeft(db, s.id);
-      await push(db, { users: unfinished }, `${s.title} locks in an hour`, 'You’ve still got picks to make.', `/show/${s.id}`);
+      // one message per "picks left" count, so everyone reads their own number
+      const byLeft = new Map<number, string[]>();
+      for (const u of unfinished) byLeft.set(u.left, [...(byLeft.get(u.left) ?? []), u.id]);
+      for (const [left, users] of byLeft) {
+        const body = left === 1 ? 'One pick left — finish your card before the bell.' : `${left} picks left — finish your card before the bell.`;
+        await push(db, { users }, `${s.title} locks in an hour`, body, `/show/${s.id}`);
+      }
       log.push(`${s.title}: reminded ${unfinished.length} player(s)`);
     }
 
-    // 6. Results
+    // 6. Results — read while the show is on (live results for players), score only once it's over
+    const live = Date.parse(s.starts_at) + 20 * 60_000 <= now;
+    if (live && !ended && s.status === 'published' && !dry) {
+      const found = [findResultsArticle(await feeds(), ref)?.link].filter(Boolean) as string[];
+      const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
+      if (urls.length !== (s.result_source_urls ?? []).length) await db.from('shows').update({ result_source_urls: urls }).eq('id', s.id);
+      await collect(db, s.id);
+      log.push(`${s.title}: live results checked`);
+    }
     if (ended && s.status === 'published') {
       const found = [findResultsArticle(await feeds(), ref)?.link].filter(Boolean) as string[];
       const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
@@ -492,13 +506,15 @@ async function recordRun(db: SupabaseClient, ok: boolean, log: string[]) {
   if (silent) await notifyAdminsOnce(db, `silent-source:${new Date().toISOString().slice(0, 10)}`, 'WWE.com can’t be read', 'For 24 hours the app couldn’t read WWE.com’s schedule — WWE may have changed its site. Cards and times won’t update until it’s fixed.');
 }
 
-async function playersWithPicksLeft(db: SupabaseClient, showId: string): Promise<string[]> {
+/** Everyone who can get a notification and hasn't finished this card, with how many picks they have left. */
+async function playersWithPicksLeft(db: SupabaseClient, showId: string): Promise<{ id: string; left: number }[]> {
   const { data: qs } = await db.from('questions').select('id').eq('show_id', showId).eq('status', 'open');
   const { data: picks } = await db.from('picks').select('user_id').eq('show_id', showId);
-  const { data: players } = await db.from('profiles').select('id').not('push_token', 'is', null);
+  const { data: players } = await db.from('profiles').select('id').or('push_token.not.is.null,web_push.not.is.null');
+  const total = (qs ?? []).length;
   const count = new Map<string, number>();
   for (const p of picks ?? []) count.set(p.user_id, (count.get(p.user_id) ?? 0) + 1);
-  return (players ?? []).map((p) => p.id).filter((id) => (count.get(id) ?? 0) < (qs ?? []).length);
+  return (players ?? []).map((p) => ({ id: p.id, left: total - (count.get(p.id) ?? 0) })).filter((u) => total > 0 && u.left > 0);
 }
 
 async function notifyAdminsOnce(db: SupabaseClient, key: string, title: string, body: string, link = '/admin') {

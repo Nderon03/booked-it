@@ -187,15 +187,41 @@ export async function once(db: SupabaseClient, key: string): Promise<boolean> {
 }
 
 export async function push(db: SupabaseClient, to: Audience, title: string, body: string, url: string) {
-  let q = db.from('profiles').select('push_token').not('push_token', 'is', null);
+  let q = db.from('profiles').select('id, push_token, web_push').or('push_token.not.is.null,web_push.not.is.null');
   if ('users' in to) {
     if (!to.users.length) return;
     q = q.in('id', to.users);
   }
   if ('admins' in to) q = q.eq('is_admin', true);
   const { data } = await q;
-  const messages = (data ?? []).map((p) => ({ to: p.push_token, title, body, data: { url } }));
+  const rows = data ?? [];
+  // phones (Expo push)
+  const messages = rows.filter((p) => p.push_token).map((p) => ({ to: p.push_token, title, body, data: { url } }));
   for (let i = 0; i < messages.length; i += 100) {
     await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(messages.slice(i, i + 100)) }).catch(() => {});
+  }
+  // web / home-screen app (Web Push) — only when the VAPID keys are set as function secrets
+  const web = rows.filter((p) => p.web_push);
+  if (web.length) await sendWebPush(db, web as { id: string; web_push: unknown }[], { title, body, url });
+}
+
+async function sendWebPush(db: SupabaseClient, rows: { id: string; web_push: unknown }[], payload: { title: string; body: string; url: string }) {
+  const env = (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env;
+  const pub = env?.get('VAPID_PUBLIC_KEY');
+  const priv = env?.get('VAPID_PRIVATE_KEY');
+  if (!pub || !priv) return; // reminders on the web are switched off until the keys are added
+  try {
+    const webpush = (await import('npm:web-push@3.6.7')).default;
+    webpush.setVapidDetails(env?.get('VAPID_SUBJECT') ?? 'mailto:admin@bookedit.app', pub, priv);
+    for (const r of rows) {
+      try {
+        await webpush.sendNotification(r.web_push, JSON.stringify(payload), { TTL: 3600 });
+      } catch (e) {
+        const code = (e as { statusCode?: number }).statusCode;
+        if (code === 404 || code === 410) await db.from('profiles').update({ web_push: null }).eq('id', r.id); // unsubscribed / expired
+      }
+    }
+  } catch (e) {
+    console.error('web push unavailable', (e as Error).message);
   }
 }

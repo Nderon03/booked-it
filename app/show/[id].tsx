@@ -3,6 +3,7 @@ import { Animated, Easing, Platform, Pressable, ScrollView, Text, TextInput, Vie
 import * as Haptics from 'expo-haptics';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Celebration } from '@/components/Celebration';
+import { bell } from '@/lib/sound';
 import { GoldPlate, PosterBackdrop, TaleOfTape } from '@/components/Broadcast';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -52,6 +53,16 @@ export default function ShowScreen() {
     queryFn: () => rpc<{ question_id: string; option_id: string; picks: number }[]>('pick_split', { p_show: id, p_group: league === 'global' ? null : league }),
   });
   const scores = useLeagueScores(settled ? league : undefined);
+  // live results while the show is on (spoilers: hidden until you ask, if Spoiler Shield is on)
+  const liveWindow = !!s && locked && !settled && s.status === 'published';
+  const [liveOn, setLiveOn] = useState(false);
+  const showLive = liveWindow && (liveOn || profile?.spoiler_free === false);
+  const live = useQuery({
+    queryKey: ['live', id],
+    enabled: showLive,
+    refetchInterval: 60_000,
+    queryFn: async () => new Map((await rpc<{ question_id: string; option_ids: string[]; sources: number; confirmed: boolean }[]>('live_results', { p_show: id })).map((r) => [r.question_id, r])),
+  });
   // your run of Locks that landed — shown while you pick, so you know what's on the line
   const history = useLeagueScores(!locked ? 'global' : undefined);
   const allShows = useShows();
@@ -150,6 +161,28 @@ export default function ShowScreen() {
 
       {qs.length === 0 ? <Empty icon="hourglass-outline" title="Card coming soon" body="The card fills in automatically as WWE announces matches — usually 1–3 days before the show. Check back, or watch for the “New card” notification." /> : null}
 
+      {liveWindow ? (
+        <Card style={{ gap: space(2), borderColor: `${c.primary}66` }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Row gap={2}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
+              <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, letterSpacing: 1, color: c.text }}>LIVE RESULTS</Text>
+            </Row>
+            {showLive ? <P faint style={{ fontSize: 12 }}>updates every minute</P> : null}
+          </Row>
+          {showLive ? (
+            <P muted style={{ fontSize: 13 }}>
+              {live.data?.size ? 'Match results show on the card as the results pages report them: “Early” is one source, “Confirmed” is two agreeing. Points are given once the show is over.' : 'Nothing reported yet — results appear here as each match finishes.'}
+            </P>
+          ) : (
+            <>
+              <P muted style={{ fontSize: 13 }}>See who’s won so far, match by match. Spoilers — only if you’re watching live.</P>
+              <Button small variant="secondary" icon="eye-outline" title="Show live results" onPress={() => setLiveOn(true)} />
+            </>
+          )}
+        </Card>
+      ) : null}
+
       {sections.map((sec) => {
         const blockProps = (q: QuestionRow, i: number) => ({
           first: i === 0,
@@ -165,6 +198,7 @@ export default function ShowScreen() {
           groupPicks: league !== 'global' ? (allPicks.data ?? []).filter((p) => p.question_id === q.id && names.has(p.user_id)) : [],
           names,
           breakdown: myScore?.breakdown.find((b) => b.questionId === q.id),
+          liveResult: showLive ? live.data?.get(q.id) : undefined,
         });
         return (
           <View key={sec.key} style={{ gap: space(2.5) }}>
@@ -207,7 +241,7 @@ function ConfirmBar({ showId, showTitle, left }: { showId: string; showTitle: st
         </Card>
       ) : (
         <View style={{ gap: space(2) }}>
-          <Button title="Confirm picks" icon="checkmark-done" onPress={() => confirm.mutate(undefined, { onSuccess: () => { if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); setParty(true); } })} loading={confirm.isPending} />
+          <Button title="Confirm picks" icon="checkmark-done" onPress={() => confirm.mutate(undefined, { onSuccess: () => { bell(3); setParty(true); } })} loading={confirm.isPending} />
           <ErrorText error={confirm.error} />
         </View>
       )}
@@ -427,8 +461,9 @@ function shortPrompt(q: QuestionRow, match?: MatchRow): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown, onPicked }: {
+function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown, onPicked, liveResult }: {
   onPicked?: () => void;
+  liveResult?: { option_ids: string[]; sources: number; confirmed: boolean };
   showId: string;
   q: QuestionRow;
   match?: MatchRow;
@@ -470,6 +505,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
     const count = Number(split?.find((x) => x.option_id === o.id)?.picks ?? 0);
     return {
       dim: !locked && !!pick && pick.option_id !== o.id,
+      live: liveResult && liveResult.option_ids.includes(o.id) ? (liveResult.confirmed ? 'confirmed' as const : 'early' as const) : null,
       chosen: pick?.option_id === o.id,
       right: revealResults && q.correct_option_ids.includes(o.id),
       pct: total ? Math.round((count / total) * 100) : 0,
@@ -664,18 +700,18 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
   );
 }
 
-interface OptState { chosen: boolean; dim: boolean; right: boolean; pct: number; who: string[] }
+interface OptState { chosen: boolean; dim: boolean; right: boolean; pct: number; who: string[]; live?: 'confirmed' | 'early' | null }
 
-function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPress }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; onPress: () => void }) {
+function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPress, live }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; onPress: () => void }) {
   const mine = chosen && !locked; // while picking: your pick is solid red, the other side fades
-  const border = right ? c.good : chosen ? c.primary : c.border;
+  const border = right || live === 'confirmed' ? c.good : live === 'early' ? c.gold : chosen ? c.primary : c.border;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: chosen, disabled: locked }}
       accessibilityLabel={`${o.label}${chosen ? ', your pick' : ''}`}
       onPress={onPress}
-      style={({ pressed }) => [{ flex: 1, minHeight: 96, borderRadius: 6, borderWidth: chosen || right ? 2 : 1, borderColor: border, backgroundColor: mine ? c.primary : c.surfaceAlt, padding: space(3), justifyContent: 'space-between', overflow: 'hidden', opacity: dim ? 0.45 : 1 }, mine && { shadowColor: c.primary, shadowOpacity: 0.45, shadowRadius: 14 }, pressed && !locked && { opacity: 0.85 }]}
+      style={({ pressed }) => [{ flex: 1, minHeight: 96, borderRadius: 6, borderWidth: chosen || right || live ? 2 : 1, borderColor: border, backgroundColor: mine ? c.primary : c.surfaceAlt, padding: space(3), justifyContent: 'space-between', overflow: 'hidden', opacity: dim ? 0.45 : 1 }, mine && { shadowColor: c.primary, shadowOpacity: 0.45, shadowRadius: 14 }, pressed && !locked && { opacity: 0.85 }]}
     >
       {showSplit ? <View style={{ position: 'absolute', left: 0, bottom: 0, right: 0, height: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
       <Row style={{ justifyContent: 'space-between' }}>
@@ -683,6 +719,7 @@ function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPres
         {mine ? <Text style={{ fontFamily: font.displayHeavy, fontSize: 11.5, letterSpacing: 1, color: '#fff' }}>YOUR PICK</Text> : <P muted style={{ fontSize: 12.5 }}>{showSplit ? `${pct}%` : `+${o.points}`}</P>}
       </Row>
       <View>
+        {live ? <LiveTag kind={live} /> : null}
         <Text numberOfLines={2} style={{ fontFamily: font.displayHeavy, fontSize: 19, lineHeight: 21, color: mine ? '#fff' : c.text, textTransform: 'uppercase' }}>{o.label}</Text>
         {who.length ? <P muted numberOfLines={1} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}
       </View>
@@ -690,7 +727,7 @@ function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPres
   );
 }
 
-function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, compact, muted, hidePoints, onPress }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; compact?: boolean; muted?: boolean; hidePoints?: boolean; onPress: () => void }) {
+function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, compact, muted, hidePoints, onPress, live }: OptState & { o: OptionRow; locked: boolean; showSplit: boolean; compact?: boolean; muted?: boolean; hidePoints?: boolean; onPress: () => void }) {
   const mine = chosen && !locked;
   return (
     <Pressable
@@ -698,7 +735,7 @@ function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, com
       accessibilityState={{ selected: chosen, disabled: locked }}
       accessibilityLabel={`${o.label}${chosen ? ', your pick' : ''}`}
       onPress={onPress}
-      style={({ pressed }) => [{ borderRadius: 6, borderWidth: chosen || right ? 2 : 1, borderColor: right ? c.good : chosen ? c.primary : c.border, backgroundColor: mine ? c.primary : c.surfaceAlt, overflow: 'hidden', opacity: dim ? 0.45 : 1 }, pressed && !locked && { opacity: 0.85 }]}
+      style={({ pressed }) => [{ borderRadius: 6, borderWidth: chosen || right || live ? 2 : 1, borderColor: right || live === 'confirmed' ? c.good : live === 'early' ? c.gold : chosen ? c.primary : c.border, backgroundColor: mine ? c.primary : c.surfaceAlt, overflow: 'hidden', opacity: dim ? 0.45 : 1 }, pressed && !locked && { opacity: 0.85 }]}
     >
       {showSplit ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
       <Row style={{ paddingHorizontal: space(3), paddingVertical: compact ? space(2.25) : space(3), justifyContent: 'space-between' }}>
@@ -707,11 +744,23 @@ function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, com
           <View style={{ flex: 1 }}>
             <P numberOfLines={compact ? 1 : undefined} style={{ ...(compact ? { fontSize: 14, color: muted ? c.muted : c.text } : {}), ...(mine ? { color: '#fff', fontFamily: font.bodySemi } : {}) }}>{o.label}</P>
             {who.length ? <P muted numberOfLines={2} style={{ fontSize: 12 }}>{who.join(', ')}</P> : null}
+            {live ? <LiveTag kind={live} /> : null}
           </View>
         </Row>
         {mine ? <Text style={{ fontFamily: font.displayHeavy, fontSize: 11.5, letterSpacing: 1, color: '#fff' }}>YOUR PICK</Text> : showSplit ? <P muted style={{ fontSize: 12.5 }}>{pct}%</P> : hidePoints && !o.is_catch_all ? null : <P muted style={{ fontSize: 12.5 }}>+{o.points}</P>}
       </Row>
     </Pressable>
+  );
+}
+
+/** What the results pages say so far, during the show. */
+function LiveTag({ kind }: { kind: 'confirmed' | 'early' }) {
+  const color = kind === 'confirmed' ? c.good : c.gold;
+  return (
+    <Row gap={1} style={{ marginTop: 2 }}>
+      <Ionicons name={kind === 'confirmed' ? 'checkmark-done' : 'radio'} size={12} color={color} />
+      <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.6, color, textTransform: 'uppercase' }}>{kind === 'confirmed' ? 'Confirmed' : 'Early · 1 source'}</Text>
+    </Row>
   );
 }
 

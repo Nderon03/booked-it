@@ -105,3 +105,20 @@ describe('DEEP CUT weekly league and stats', () => {
     expect(st.s.unique_answers).toBeGreaterThanOrEqual(5); // days b didn't give the same answer
   });
 });
+
+describe('live results', () => {
+  it('shows nothing before the lock, then early (1 source) and confirmed (2 sources agree)', async () => {
+    const u = await user('live');
+    const c = await card(60);
+    await sql(`update questions set match_key = 'r' where show_id = $1`, [c.show]);
+    await sql(`insert into result_reports (question_id, source, answer) values ($1, 'source:a', $2)`, [c.winner, JSON.stringify([c.jet])]);
+    expect((await as(u, () => sql('select * from live_results($1)', [c.show]))).rows).toHaveLength(0); // not locked yet
+    await sql(`update shows set locked_early_at = now() - interval '1 minute' where id = $1`, [c.show]);
+    let { rows } = await as(u, () => sql('select * from live_results($1)', [c.show]));
+    expect(rows).toEqual([{ question_id: c.winner, option_ids: [c.jet], sources: 1, confirmed: false }]);
+    await sql(`insert into result_reports (question_id, source, answer) values ($1, 'source:b', $2)`, [c.winner, JSON.stringify([c.jet])]);
+    ({ rows } = await as(u, () => sql('select * from live_results($1)', [c.show])));
+    expect(rows[0]).toMatchObject({ sources: 2, confirmed: true });
+    await expect(as(u, () => sql('select * from result_reports'))).resolves.toMatchObject({ rows: [] }); // raw reports stay private
+  });
+});

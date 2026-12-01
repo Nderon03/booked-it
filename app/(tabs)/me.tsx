@@ -10,7 +10,8 @@ import { useDeepCutStats } from '@/deepcut/api';
 import { weeklyStreak } from '@/lib/engagement';
 import { usernameAvailable } from '@/lib/auth';
 import { usernameProblem } from '@/lib/validation';
-import { Avatar, Button, Card, Disclaimer, ErrorText, Input, Label, P, Pill, Row, Screen, SectionHeader, Strong } from '@/components/ui';
+import { Avatar, Button, Card, Disclaimer, ErrorText, Input, Label, P, Pill, Row, Screen, SectionHeader, Segmented, Strong } from '@/components/ui';
+import { InstallSetting, ReminderSetting, SoundSetting } from '@/components/AppSettings';
 import { Ladder } from '@/components/Ladder';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -43,6 +44,7 @@ export default function Me() {
 
   const stats = useMemo(() => statsFor(userId ?? '', global.data ?? []), [userId, global.data]);
   const level = levelFor(stats.xp);
+  const [tab, setTab] = useState<'profile' | 'badges' | 'settings'>('profile');
   const streak = weeklyStreak(userId ?? '', global.data, shows.data ?? [], new Date());
   const dcStats = useDeepCutStats();
   const h2h = useHeadToHeadWins(shows.data);
@@ -94,6 +96,10 @@ export default function Me() {
         </Card>
       ) : null}
 
+      <Segmented value={tab} onChange={setTab} options={[{ value: 'profile', label: 'Profile' }, { value: 'badges', label: `Badges ${earned}/${badges.length}` }, { value: 'settings', label: 'Settings' }]} />
+
+      {tab === 'profile' ? (
+        <>
       {/* the ladder */}
       <Card style={{ flexDirection: 'row', gap: space(4), alignItems: 'center', paddingVertical: space(5) }}>
         <Ladder rungs={level.rungs} />
@@ -151,17 +157,26 @@ export default function Me() {
         )}
       </View>
 
+        </>
+      ) : null}
+
+      {tab === 'badges' ? (
+        <>
       {/* badges */}
       <View style={{ gap: space(3) }}>
-        <SectionHeader title="Badges" action={<P muted style={{ fontSize: 13 }}>{earned} of {badges.length}</P>} />
+        <P muted style={{ fontSize: 13 }}>Earn them again to upgrade: Bronze → Silver → Gold → Hall of Fame.</P>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
           {badges.map((b) => <BadgeTile key={b.key} b={b} />)}
         </View>
       </View>
 
+        </>
+      ) : null}
+
+      {tab === 'settings' ? (
+        <>
       {/* settings */}
       <View style={{ gap: space(3) }}>
-        <SectionHeader title="Settings" />
         <Card>
           <Input label="Display name" value={name} onChangeText={setName} maxLength={30} placeholder="What your group calls you" />
           <Button title="Save name" small variant="secondary" onPress={() => save({ display_name: name.trim(), name_set: true })} loading={saving} disabled={!name.trim() || name.trim() === profile?.display_name} />
@@ -176,16 +191,21 @@ export default function Me() {
             <View style={{ flex: 1, gap: space(1) }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Strong>Spoiler Shield</Strong>
-                <Switch value={profile?.spoiler_free !== false} onValueChange={(v) => save({ spoiler_free: v })} trackColor={{ true: c.primary, false: c.raised }} thumbColor="#fff" />
+                <Switch value={profile?.spoiler_free !== false} onValueChange={(v) => save({ spoiler_free: v })} trackColor={{ true: c.primary, false: c.raised }} thumbColor="#fff" {...({ activeThumbColor: "#fff" } as object)} />
               </Row>
               <P muted style={{ fontSize: 14 }}>Results, scores, XP and tables stay hidden until you tap reveal on each show. Notifications never include results.</P>
             </View>
           </Row>
         </Card>
 
+        <SoundSetting />
+        <ReminderSetting />
+        <InstallSetting />
         <Button title="Sign out" variant="ghost" icon="log-out-outline" onPress={signOut} />
         <ErrorText error={error} />
       </View>
+        </>
+      ) : null}
       <Disclaimer />
     </Screen>
   );

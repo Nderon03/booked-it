@@ -31,5 +31,7 @@ select check_name, case when ok then '✅' else '❌ ' || fix end as result from
   ('DEEP CUT fair start', exists (select 1 from pg_proc where proname = 'deepcut_settled_at'), 'run migrations/20261213000001_deep_cut_fair_start.sql'),
   ('DEEP CUT answer list', exists (select 1 from pg_proc where proname = 'deepcut_all_answers'), 'run migrations/20261214000001_deep_cut_all_answers.sql'),
   ('confirm picks, head-to-heads, weekly league', to_regclass('public.pick_confirmations') is not null, 'run migrations/20261215000001_social.sql'),
+  ('web reminders', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'web_push'), 'run migrations/20261216000001_web_push.sql'),
+  ('live results', exists (select 1 from pg_proc where proname = 'live_results'), 'run migrations/20261217000001_live_results.sql'),
   ('autopilot scheduler installed', exists (select 1 from pg_extension where extname = 'pg_cron') and to_regclass('cron.job') is not null, 'run the schedule SQL (step 4 earlier)')
 ) as t(check_name, ok, fix);
