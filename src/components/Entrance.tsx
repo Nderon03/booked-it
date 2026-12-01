@@ -1,12 +1,12 @@
 /**
- * The entrance: when you open BOOKED IT, the arena goes dark, two spotlights sweep in, the belt
- * drops onto the ring and the name slams in — about a second and a half, once per visit. Tap to
- * skip; skipped entirely for people who've asked their device to reduce motion.
+ * The entrance — clean and centred: the title belt fades in, its tick draws itself (your picks,
+ * booked), a gold shine runs across the plate, one ring pulses out like the bell, and the name
+ * settles in underneath. About a second and a half, once per visit. Tap to skip; skipped for
+ * people who've asked their device to reduce motion.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Polygon, Stop } from 'react-native-svg';
-import { BeltMark } from './Logo';
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { c, font } from '@/theme/tokens';
 
 let playedThisVisit = false;
@@ -25,12 +25,17 @@ function markFinished() {
 }
 const native = Platform.OS !== 'web';
 
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedRect = Animated.createAnimatedComponent(Rect);
+const TICK = 340; // length of the tick stroke
+
 export function Entrance({ onDone }: { onDone?: () => void }) {
   const [show, setShow] = useState(!playedThisVisit);
-  const beams = useRef(new Animated.Value(0)).current;
   const belt = useRef(new Animated.Value(0)).current;
+  const tick = useRef(new Animated.Value(0)).current;
+  const shine = useRef(new Animated.Value(0)).current;
+  const ring = useRef(new Animated.Value(0)).current;
   const title = useRef(new Animated.Value(0)).current;
-  const ropes = useRef(new Animated.Value(0)).current;
   const out = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -42,14 +47,15 @@ export function Entrance({ onDone }: { onDone?: () => void }) {
       if (cancelled) return;
       if (reduce) return finish();
       Animated.sequence([
-        Animated.timing(beams, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+        Animated.timing(belt, { toValue: 1, duration: 340, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+        Animated.timing(tick, { toValue: 1, duration: 360, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }),
         Animated.parallel([
-          Animated.spring(belt, { toValue: 1, friction: 5, tension: 80, useNativeDriver: native }),
-          Animated.timing(ropes, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+          Animated.timing(ring, { toValue: 1, duration: 620, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+          Animated.timing(shine, { toValue: 1, duration: 560, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+          Animated.timing(title, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
         ]),
-        Animated.timing(title, { toValue: 1, duration: 260, easing: Easing.out(Easing.back(2)), useNativeDriver: native }),
-        Animated.delay(420),
-        Animated.timing(out, { toValue: 0, duration: 320, useNativeDriver: native }),
+        Animated.delay(380),
+        Animated.timing(out, { toValue: 0, duration: 300, useNativeDriver: native }),
       ]).start(finish);
     });
     return () => { cancelled = true; };
@@ -58,44 +64,50 @@ export function Entrance({ onDone }: { onDone?: () => void }) {
 
   if (!show) return null;
   const skip = () => { out.stopAnimation(); markFinished(); setShow(false); onDone?.(); };
+  const W = 190;
   return (
-    <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 1000, backgroundColor: '#050609', opacity: out }}>
+    <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 1000, backgroundColor: c.bg, opacity: out }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Skip intro" onPress={skip} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        {/* spotlights sweeping in from the rig */}
-        <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: beams }}>
-          <Svg width="100%" height="100%" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice">
+        {/* the bell: one ring pulsing out from the belt */}
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute', width: 180, height: 180, borderRadius: 90, borderWidth: 2, borderColor: c.gold,
+            opacity: ring.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.7, 0] }),
+            transform: [{ translateY: -24 }, { scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.55, 2.1] }) }],
+          }}
+        />
+        <Animated.View style={{ opacity: belt, transform: [{ scale: belt.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}>
+          <Svg width={W} height={W / 1.9} viewBox="14 250 996 524">
             <Defs>
-              <LinearGradient id="introBeam" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#FFF1D6" stopOpacity="0.28" />
-                <Stop offset="1" stopColor="#FFF1D6" stopOpacity="0" />
-              </LinearGradient>
-              <LinearGradient id="introRed" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={c.primary} stopOpacity="0.35" />
-                <Stop offset="1" stopColor={c.primary} stopOpacity="0" />
+              <ClipPath id="plate"><Path d="M318 268 H706 L846 512 L706 756 H318 L178 512 Z" /></ClipPath>
+              <LinearGradient id="gleam" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
+                <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.75" />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
               </LinearGradient>
             </Defs>
-            <Polygon points="40,0 100,0 260,560 150,560" fill="url(#introBeam)" />
-            <Polygon points="300,0 360,0 250,560 140,560" fill="url(#introBeam)" />
-            <Polygon points="0,0 400,0 400,260 0,260" fill="url(#introRed)" />
+            <Rect x="20" y="430" width="984" height="164" rx="40" fill={c.primary} />
+            <Path d="M70 470 H160 L186 512 L160 554 H70 L44 512 Z" fill={c.gold} />
+            <Path d="M864 470 H954 L980 512 L954 554 H864 L838 512 Z" fill={c.gold} />
+            <Path d="M318 268 H706 L846 512 L706 756 H318 L178 512 Z" fill={c.gold} stroke={c.bg} strokeWidth="20" strokeLinejoin="round" />
+            <Path d="M344 312 H680 L796 512 L680 712 H344 L228 512 Z" fill="none" stroke={c.bg} strokeOpacity="0.28" strokeWidth="10" strokeLinejoin="round" />
+            {/* the gold shine sweeping across the plate */}
+            <G clipPath="url(#plate)">
+              <AnimatedRect y="250" width="160" height="524" fill="url(#gleam)" transform="skewX(-18)"
+                x={shine.interpolate({ inputRange: [0, 1], outputRange: [200, 1000] }) as unknown as number} />
+            </G>
+            {/* the tick draws itself: picks, booked */}
+            <AnimatedPath d="M400 520 L478 598 L632 432" fill="none" stroke={c.bg} strokeWidth="66" strokeLinecap="round" strokeLinejoin="round"
+              strokeDasharray={`${TICK} ${TICK}`} strokeDashoffset={tick.interpolate({ inputRange: [0, 1], outputRange: [TICK, 0] }) as unknown as number} />
           </Svg>
         </Animated.View>
-
-        <Animated.View style={{ transform: [{ translateY: belt.interpolate({ inputRange: [0, 1], outputRange: [-260, 0] }) }, { scale: belt.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] }}>
-          <BeltMark size={110} />
-        </Animated.View>
-
-        <Animated.View style={{ marginTop: 18, opacity: title, transform: [{ scale: title.interpolate({ inputRange: [0, 1], outputRange: [1.8, 1] }) }, { skewX: '-6deg' }] }}>
-          <Text style={{ fontFamily: font.displayHeavy, fontSize: 54, letterSpacing: 2, color: '#FFFFFF', textShadowColor: c.primary, textShadowRadius: 18 }}>
+        <Animated.View style={{ marginTop: 22, alignItems: 'center', opacity: title, transform: [{ translateY: title.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>
+          <Text style={{ fontFamily: font.displayHeavy, fontSize: 40, letterSpacing: 3, color: c.text }}>
             BOOKED <Text style={{ color: c.primary }}>IT</Text>
           </Text>
+          <Animated.View style={{ marginTop: 8, width: 120, height: 2, backgroundColor: c.gold, transform: [{ scaleX: title }] }} />
         </Animated.View>
-
-        {/* the ropes stretch across under the name */}
-        <View style={{ marginTop: 14, width: 260, gap: 5 }}>
-          {[c.primary, '#E9E3D6', c.primary].map((col, i) => (
-            <Animated.View key={i} style={{ height: 3, borderRadius: 2, backgroundColor: col, transform: [{ scaleX: ropes }], opacity: 0.85 }} />
-          ))}
-        </View>
       </Pressable>
     </Animated.View>
   );
