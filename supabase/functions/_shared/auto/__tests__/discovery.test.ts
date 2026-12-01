@@ -1,4 +1,4 @@
-import { previewLinks, pageMeta, parseFeed, findResultsArticle, findSpoilers, dateForms, easternDate } from '../discovery.ts';
+import { findResultsArticles, previewLinks, pageMeta, parseFeed, findResultsArticle, findSpoilers, dateForms, easternDate } from '../discovery.ts';
 
 describe('WWE.com show index', () => {
   it('finds the next episode’s preview links (not results), with their headlines', () => {
@@ -53,5 +53,18 @@ describe('dates', () => {
   });
   it('dates a show by US Eastern time', () => {
     expect(easternDate('2026-12-01T01:00:00Z')).toBe('2026-11-30'); // Monday 8pm ET is Tuesday 01:00 UTC
+  });
+});
+
+describe('results from more than one site', () => {
+  const items = [
+    { title: 'WWE Raw Results (11/30/2026): Roman Reigns Appears, Iyo Sky vs. Sol Ruca', link: 'https://www.fightful.com/wrestling-news/wwe-raw-results-11-30-2026', published: '2026-12-01T00:35:00Z' },
+    { title: 'WWE Raw Results 11/30/26 W/ Live Updates: 946 Demolish Roman Reigns', link: 'https://www.wrestlinginc.com/2330765/wwe-raw-november-30-2026-results/', published: '2026-12-01T01:00:00Z' },
+    { title: 'IYO SKY Defeats Sol Ruca, Retains WWE Women’s Intercontinental Title On Raw', link: 'https://www.wrestlinginc.com/2331821/x/', published: '2026-12-01T03:00:00Z' },
+    { title: 'WWE Raw Results (11/23/2026)', link: 'https://www.fightful.com/old', published: '2026-11-24T00:35:00Z' },
+  ];
+  it('finds one article per site for the show (so two sites can agree)', () => {
+    const found = findResultsArticles(items as never, { kind: 'raw', title: 'Raw — Mon 30 Nov', date: '2026-11-30' } as never);
+    expect(found.map((f) => f.link)).toEqual(['https://www.fightful.com/wrestling-news/wwe-raw-results-11-30-2026', 'https://www.wrestlinginc.com/2330765/wwe-raw-november-30-2026-results/']);
   });
 });

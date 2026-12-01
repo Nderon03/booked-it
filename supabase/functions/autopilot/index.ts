@@ -23,7 +23,7 @@ import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/ann
 import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
 import { currentHolders, holderChanges, MITB_LIST_URL } from '../_shared/auto/mitbHolders.ts';
 import { announcedOrder } from '../_shared/auto/order.ts';
-import { easternDate, findResultsArticle, findSpoilers, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
+import { easternDate, findResultsArticles, findSpoilers, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
 
@@ -50,12 +50,12 @@ Deno.serve(async (req) => {
   const dry = !!body.dry_run;
   try {
     await run(db, log, dry);
-    if (!dry) await recordRun(db, true, log);
+    if (!dry) await recordRun(db, true, log, body.trigger === 'schedule' ? 'schedule' : 'manual');
     return json({ ok: true, log });
   } catch (e) {
     log.push(`FAILED: ${String((e as Error).message ?? e)}`);
     await notifyAdminsOnce(db, `autopilot-failed:${new Date().toISOString().slice(0, 13)}`, 'Autopilot hit a problem', log.at(-1)!);
-    if (!dry) await recordRun(db, false, log);
+    if (!dry) await recordRun(db, false, log, body.trigger === 'schedule' ? 'schedule' : 'manual');
     return json({ ok: false, log }, 500);
   }
 });
@@ -192,14 +192,14 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
     // 6. Results — read while the show is on (live results for players), score only once it's over
     const live = Date.parse(s.starts_at) + 20 * 60_000 <= now;
     if (live && !ended && s.status === 'published' && !dry) {
-      const found = [findResultsArticle(await feeds(), ref)?.link].filter(Boolean) as string[];
+      const found = findResultsArticles(await feeds(), ref).map((a) => a.link);
       const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
       if (urls.length !== (s.result_source_urls ?? []).length) await db.from('shows').update({ result_source_urls: urls }).eq('id', s.id);
       await collect(db, s.id);
       log.push(`${s.title}: live results checked`);
     }
     if (ended && s.status === 'published') {
-      const found = [findResultsArticle(await feeds(), ref)?.link].filter(Boolean) as string[];
+      const found = findResultsArticles(await feeds(), ref).map((a) => a.link);
       const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
       if (urls.length !== (s.result_source_urls ?? []).length) {
         log.push(`${s.title}: results sources ${urls.join(', ')}`);
@@ -507,8 +507,9 @@ async function followWeeklySlots(db: SupabaseClient, listing: WatchEntry[], log:
 }
 
 /** Keep a short history of runs (admin health panel) and raise the alarm if WWE.com goes quiet for a day. */
-async function recordRun(db: SupabaseClient, ok: boolean, log: string[]) {
-  await db.from('autopilot_runs').insert({ ok, log });
+async function recordRun(db: SupabaseClient, ok: boolean, log: string[], trigger: 'schedule' | 'manual') {
+  const { error } = await db.from('autopilot_runs').insert({ ok, log, trigger });
+  if (error) await db.from('autopilot_runs').insert({ ok, log }); // before the 'trigger' column exists
   const { data: old } = await db.from('autopilot_runs').select('id').order('ran_at', { ascending: false }).range(500, 600);
   if (old?.length) await db.from('autopilot_runs').delete().in('id', old.map((r) => r.id));
   const { data: recent } = await db.from('autopilot_runs').select('log, ran_at').gte('ran_at', new Date(Date.now() - 24 * HOUR).toISOString());

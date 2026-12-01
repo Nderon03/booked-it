@@ -188,20 +188,27 @@ function Autopilot() {
 
 /** When the autopilot last ran and what it did — a warning if it has stopped. */
 function Health() {
-  const runs = useQuery({ queryKey: ['runs'], refetchInterval: 60_000, queryFn: () => q<{ id: number; ran_at: string; ok: boolean; log: string[] }[]>(supabase.from('autopilot_runs').select('*').order('ran_at', { ascending: false }).limit(8)) });
+  const runs = useQuery({ queryKey: ['runs'], refetchInterval: 60_000, queryFn: () => q<{ id: number; ran_at: string; ok: boolean; log: string[]; trigger?: string }[]>(supabase.from('autopilot_runs').select('*').order('ran_at', { ascending: false }).limit(12)) });
   const [open, setOpen] = useState(false);
   const last = runs.data?.[0];
+  const auto = runs.data?.find((r) => r.trigger === 'schedule');
   const mins = last ? Math.round((Date.now() - Date.parse(last.ran_at)) / 60_000) : null;
-  const stale = mins === null || mins > 40;
+  const autoMins = auto ? Math.round((Date.now() - Date.parse(auto.ran_at)) / 60_000) : null;
+  const scheduleOk = autoMins !== null && autoMins <= 40;
   return (
-    <View style={{ gap: 6, borderWidth: 1, borderColor: stale ? c.bad : !last?.ok ? c.gold : c.border, borderRadius: 12, padding: 12 }}>
-      <P style={{ color: stale ? c.bad : last?.ok ? c.good : c.gold, fontSize: 14 }}>
-        {mins === null ? '⚠ No runs recorded yet — check the schedule (cron) is set up.' : stale ? `⚠ Last run ${mins} min ago — the 15-minute schedule may have stopped.` : last?.ok ? `✓ Healthy — last run ${mins} min ago` : `⚠ Last run ${mins} min ago had a problem`}
+    <View style={{ gap: 6, borderWidth: 1, borderColor: !scheduleOk ? c.bad : !last?.ok ? c.gold : c.border, borderRadius: 12, padding: 12 }}>
+      <P style={{ color: scheduleOk ? c.good : c.bad, fontSize: 14 }}>
+        {scheduleOk
+          ? `✓ Running by itself — last automatic run ${autoMins} min ago (every 15 min)`
+          : autoMins === null
+            ? '⚠ No automatic runs yet — the 15-minute schedule isn’t set up. Run supabase/cron.sql once (see below).'
+            : `⚠ Last automatic run ${autoMins} min ago — the schedule has stopped. Run supabase/cron.sql again.`}
       </P>
+      {last && !last.ok ? <P style={{ color: c.gold, fontSize: 13 }}>⚠ The last run ({mins} min ago) had a problem — open recent runs.</P> : null}
       {runs.data?.length ? <Button small variant="ghost" title={open ? 'Hide recent runs' : 'Show recent runs'} onPress={() => setOpen((v) => !v)} /> : null}
       {open ? runs.data!.map((r) => (
         <View key={r.id} style={{ gap: 2 }}>
-          <P muted style={{ fontSize: 12 }}>{new Date(r.ran_at).toLocaleString()} {r.ok ? '✓' : '✗'}</P>
+          <P muted style={{ fontSize: 12 }}>{new Date(r.ran_at).toLocaleString()} {r.ok ? '✓' : '✗'} · {r.trigger === 'schedule' ? 'automatic' : 'run by hand'}</P>
           {(r.log.length ? r.log : ['nothing to do']).slice(0, 6).map((l, i) => <P key={i} faint style={{ fontSize: 12 }}>• {l}</P>)}
         </View>
       )) : null}

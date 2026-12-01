@@ -25,7 +25,7 @@ select cron.schedule(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'booked_it_service_key')
     ),
-    body := '{}'::jsonb,
+    body := '{"trigger": "schedule"}'::jsonb,
     timeout_milliseconds := 120000
   );
   $$

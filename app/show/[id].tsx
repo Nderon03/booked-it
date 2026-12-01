@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAllPicks, useCallSurprise, useClearPick, useConfirmPicks, useMyConfirmation, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useShows, useSubmitPick } from '@/lib/data';
 import { lockStreaks } from '@/lib/progress';
+import { deriveAnswer, type KnownAnswer } from '@game/derive.ts';
 import { rpc } from '@/lib/api';
 import { Button, Card, Chip, Disclaimer, Display, Empty, ErrorText, H2, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, Strong } from '@/components/ui';
 import { Receipt } from '@/components/Receipt';
@@ -63,6 +64,24 @@ export default function ShowScreen() {
     refetchInterval: 60_000,
     queryFn: async () => new Map((await rpc<{ question_id: string; option_ids: string[]; sources: number; confirmed: boolean }[]>('live_results', { p_show: id })).map((r) => [r.question_id, r])),
   });
+  // show props worked out from confirmed match answers (title-change count, any DQ) — same rules as scoring
+  const liveAll = useMemo(() => {
+    const m = new Map(live.data ?? []);
+    const qs = questions.data ?? [];
+    const known = new Map<string, KnownAnswer>();
+    for (const q of qs) {
+      if (q.derived) continue;
+      const r = m.get(q.id);
+      const opts = q.options.filter((o) => r?.option_ids.includes(o.id));
+      known.set(q.key, r?.confirmed ? { state: 'settled', correctKeys: opts.map((o) => o.key), correctLabels: opts.map((o) => o.label) } : { state: 'waiting', correctKeys: [], correctLabels: [] });
+    }
+    for (const q of qs) {
+      if (!q.derived || q.derived === 'mirror') continue;
+      const d = deriveAnswer({ key: q.key, derived: q.derived as 'title_changes_count' | 'any_dq', options: q.options.map((o) => ({ key: o.key, label: o.label })) }, known);
+      if (d.state === 'settled') m.set(q.id, { question_id: q.id, option_ids: q.options.filter((o) => d.correctKeys.includes(o.key)).map((o) => o.id), sources: 2, confirmed: true });
+    }
+    return m;
+  }, [live.data, questions.data]);
   // your run of Locks that landed — shown while you pick, so you know what's on the line
   const history = useLeagueScores(!locked ? 'global' : undefined);
   const allShows = useShows();
@@ -174,7 +193,7 @@ export default function ShowScreen() {
           </Row>
           {showLive ? (
             <P muted style={{ fontSize: 13 }}>
-              {live.data?.size ? 'Match results show on the card as the results pages report them: “Early” is one source, “Confirmed” is two agreeing. Points are given once the show is over.' : 'Nothing reported yet — results appear here as each match finishes.'}
+              {liveAll.size ? 'Match results show on the card as the results pages report them: “Early” is one source, “Confirmed” is two agreeing. Points are given once the show is over.' : 'Nothing reported yet — results appear here as each match finishes.'}
             </P>
           ) : (
             <>
@@ -200,7 +219,7 @@ export default function ShowScreen() {
           groupPicks: league !== 'global' ? (allPicks.data ?? []).filter((p) => p.question_id === q.id && names.has(p.user_id)) : [],
           names,
           breakdown: myScore?.breakdown.find((b) => b.questionId === q.id),
-          liveResult: showLive ? live.data?.get(q.id) : undefined,
+          liveResult: showLive ? liveAll.get(q.id) : undefined,
         });
         return (
           <View key={sec.key} style={{ gap: space(2.5) }}>

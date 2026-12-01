@@ -85,6 +85,22 @@ const kindWord = (s: ShowRef) =>
   s.kind === 'raw' ? /\braw\b/i : s.kind === 'smackdown' ? /\bsmack ?down\b/i : new RegExp(`\\b${s.title.replace(/\s*\d{4}$/, '').split(/\s+/).slice(0, 2).map((w) => w.replace(/[^\w]/g, '')).join('\\W+')}\\b`, 'i');
 
 /** That night's results article in a feed ("WWE Raw Results 11/30/26 W/ Live Updates"). */
+/**
+ * Every results article for the show, at most one per site (so two sites can confirm each other).
+ * Within a site, prefer the one that names the date. Up to `max` sites.
+ */
+export function findResultsArticles(items: FeedItem[], show: ShowRef, max = 3): FeedItem[] {
+  const when = dateForms(show.date);
+  const hits = items.filter((i) => kindWord(show).test(i.title) && /\bresults?\b|live updates|live coverage/i.test(i.title) && !/\bspoiler|taping|preview|predictions?|card\b|lineup/i.test(i.title) && (when.test(i.title) || sameShowDay(i.published, show.date)));
+  const bySite = new Map<string, FeedItem>();
+  for (const i of [...hits.filter((h) => when.test(h.title)), ...hits.filter((h) => !when.test(h.title))]) {
+    let host = '';
+    try { host = new URL(i.link).hostname.replace(/^www\./, ''); } catch { continue; }
+    if (!bySite.has(host)) bySite.set(host, i);
+  }
+  return [...bySite.values()].slice(0, max);
+}
+
 export function findResultsArticle(items: FeedItem[], show: ShowRef): FeedItem | null {
   const when = dateForms(show.date);
   const hits = items.filter((i) => kindWord(show).test(i.title) && /\bresults?\b|live updates|live coverage/i.test(i.title) && !/\bspoiler|taping|preview|predictions?|card\b|lineup/i.test(i.title) && (when.test(i.title) || sameShowDay(i.published, show.date)));
