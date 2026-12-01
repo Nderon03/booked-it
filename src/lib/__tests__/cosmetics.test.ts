@@ -59,3 +59,14 @@ describe('card extras', () => {
   });
 });
 
+
+describe('trying it on', () => {
+  const { tryOnLook, lockedChoices, keepUnlocked } = require('../cosmetics');
+  it('the preview shows locked picks; the list says what opens them; saving keeps only unlocked ones', () => {
+    const picks = { card_color: 'hof', card_emblem: 'star', card_art: 'belt', card_effect: 'shimmer', card_title: 'iron_booker' };
+    expect(tryOnLook(picks)).toMatchObject({ color: { key: 'hof' }, art: { key: 'belt' }, title: { key: 'iron_booker' } });
+    expect(lockedChoices(picks, 3, []).map((l: { field: string }) => l.field)).toEqual(['card_color', 'card_art', 'card_title']);
+    expect(keepUnlocked(picks, { card_color: 'red' }, 3, [])).toMatchObject({ card_color: 'red', card_emblem: 'star', card_art: null, card_effect: 'shimmer', card_title: null });
+    expect(lockedChoices(picks, 10, [{ key: 'week-streak', tier: 3 }])).toEqual([]);
+  });
+});
