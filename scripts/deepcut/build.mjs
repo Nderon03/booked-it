@@ -446,6 +446,13 @@ for (const x of qs) {
 on conflict (key) do update set difficulty = excluded.difficulty, category = excluded.category, prompt = excluded.prompt, answers = excluded.answers, source_urls = excluded.source_urls, active = true;`);
 }
 lines.push('commit;', '');
+// Safety: a page that failed to download or changed shape must never shrink the live bank. (Each
+// table read already stops the build if its columns moved; this catches anything quieter.)
+const MIN_QUESTIONS = 100, MIN_PEOPLE = 500;
+if (qs.length < MIN_QUESTIONS || people.size < MIN_PEOPLE) {
+  console.error(`Refusing to write the bank: ${qs.length} questions (need ${MIN_QUESTIONS}), ${people.size} people (need ${MIN_PEOPLE}).`);
+  process.exit(1);
+}
 const out = path.join(path.dirname(new URL(import.meta.url).pathname), '../../supabase/deepcut_bank.sql');
 fs.writeFileSync(out, lines.join('\n'));
 const by = qs.reduce((m, x) => ((m[x.difficulty] = (m[x.difficulty] ?? 0) + 1), m), {});

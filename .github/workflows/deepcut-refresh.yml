@@ -1,0 +1,60 @@
+# DEEP CUT refresh: every Monday (after the weekend's shows and premium live events) this rebuilds
+# the question bank from the Wikipedia pages it comes from and loads it into the database, so new
+# champions, Rumble winners and Hall of Famers show up by themselves.
+#
+# Needs one repository secret, SUPABASE_DB_URL: the Supabase "Session pooler" connection string
+# (Project Settings → Database → Connect). Run it by hand any time from the Actions tab.
+#
+# It refuses to update (and the run shows red) if any page fails to download or its tables look
+# different, or the bank would come out smaller than 100 questions — the live questions stay as they are.
+name: DEEP CUT refresh
+
+on:
+  schedule:
+    - cron: '17 9 * * 1' # Mondays 09:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deepcut-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Download the Wikipedia pages
+        run: |
+          bash scripts/deepcut/fetch.sh "$RUNNER_TEMP/wiki"
+          # every page on the list must have arrived with its tables
+          for key in $(sed -n "/<<'LIST'/,/^LIST\$/p" scripts/deepcut/fetch.sh | sed '1d;$d' | cut -d' ' -f1); do
+            grep -q wikitable "$RUNNER_TEMP/wiki/$key.html" 2>/dev/null || { echo "Missing or broken page: $key"; exit 1; }
+          done
+
+      - name: Build the bank
+        run: node scripts/deepcut/build.mjs "$RUNNER_TEMP/wiki"
+
+      - name: Load it into the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "Add the SUPABASE_DB_URL secret first"; exit 1; fi
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/deepcut_bank.sql
+          psql "$SUPABASE_DB_URL" -At -c "select count(*) || ' active DEEP CUT questions' from public.deepcut_questions where active"
+
+      - name: Keep the built bank with the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepcut-bank
+          path: supabase/deepcut_bank.sql
+          if-no-files-found: ignore
