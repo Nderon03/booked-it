@@ -48,8 +48,24 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then echo "Add the SUPABASE_DB_URL secret first"; exit 1; fi
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/deepcut_bank.sql
-          psql "$SUPABASE_DB_URL" -At -c "select count(*) || ' active DEEP CUT questions' from public.deepcut_questions where active"
+          # Split the connection string ourselves, so a password with symbols (! @ # / ?) works as
+          # pasted, and hand it to psql in PG* variables: it never appears in a command or an error.
+          eval "$(python3 - <<'PY'
+          import os, re, shlex, sys
+          u = os.environ['SUPABASE_DB_URL'].strip()
+          m = re.match(r'^postgres(?:ql)?://(?P<user>[^:]+):(?P<pw>.*)@(?P<host>[^@:/]+)(?::(?P<port>\d+))?/(?P<db>[^?\s]*)', u, re.S)
+          if not m:
+              print('echo "SUPABASE_DB_URL does not look like postgresql://user:password@host:port/postgres"; exit 1')
+              sys.exit()
+          pw = m['pw'].removeprefix('[').removesuffix(']')
+          print(f'echo "::add-mask::{pw}"' if '"' not in pw and '$' not in pw and '`' not in pw else 'true')
+          for k, v in dict(PGUSER=m['user'], PGPASSWORD=pw, PGHOST=m['host'], PGPORT=m['port'] or '5432', PGDATABASE=m['db'] or 'postgres', PGSSLMODE='require').items():
+              print(f'export {k}={shlex.quote(v)}')
+          PY
+          )"
+          unset SUPABASE_DB_URL
+          psql -v ON_ERROR_STOP=1 -q -f supabase/deepcut_bank.sql
+          psql -At -c "select count(*) || ' active DEEP CUT questions' from public.deepcut_questions where active"
 
       - name: Keep the built bank with the run
         if: always()
