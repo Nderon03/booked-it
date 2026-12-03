@@ -89,8 +89,13 @@ describe('DEEP CUT weekly league and stats', () => {
     const { rows: [w] } = await as(a, () => sql('select deepcut_week(null, $1::date) as w', [monday]));
     const mine = w.w.leaders.find((l: { me: boolean }) => l.me);
     expect(mine.days).toBe(7);
-    const { rows: [day1] } = await sql(`select sum(points)::int as p from deepcut_scored($1::date) where user_id = $2`, [monday, a]);
-    expect(mine.total).toBeLessThanOrEqual(day1.p * 5 + 50); // only 5 of the 7 days count
+    // only the best 5 of the 7 days count: the total is exactly the 5 biggest daily scores
+    const daily: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      const { rows: [d] } = await sql(`select coalesce(sum(points), 0)::int as p from deepcut_scored($1::date + $2::int) where user_id = $3`, [monday, i, a]);
+      daily.push(d.p);
+    }
+    expect(mine.total).toBe(daily.sort((x, y) => y - x).slice(0, 5).reduce((n, x) => n + x, 0));
     expect(w.w.me.rank).toBe(1);
 
     const { rows: [g] } = await as(a, () => sql('select * from create_group($1)', ['DC league']));

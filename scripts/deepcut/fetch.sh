@@ -24,4 +24,19 @@ rumble Royal_Rumble_match
 mitb List_of_Money_in_the_Bank_ladder_matches
 kotr King_of_the_Ring
 hof WWE_Hall_of_Fame
+women_world List_of_Women%27s_World_Champions_(WWE)
+divas List_of_WWE_Divas_Champions
+women_orig List_of_WWE_Women%27s_Champions_(1956%E2%80%932010)
+whc_old List_of_World_Heavyweight_Champions_(WWE,_2002%E2%80%932013)
+tag_world List_of_World_Tag_Team_Champions_(WWE)
+tag_wwe List_of_WWE_Tag_Team_Champions
+nxt List_of_NXT_Champions
+nxt_women List_of_NXT_Women%27s_Champions
+nxt_na List_of_NXT_North_American_Champions
+cruiser List_of_WWE_Cruiserweight_Champions
+hardcore List_of_WWE_Hardcore_Champions
+european List_of_WWE_European_Champions
+women_tag List_of_WWE_Women%27s_Tag_Team_Champions
+andre Andr%C3%A9_the_Giant_Memorial_Trophy
+wm_main List_of_WrestleMania_main_events
 LIST

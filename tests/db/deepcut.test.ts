@@ -188,3 +188,12 @@ test('every accepted answer can be opened once you have answered — not before'
   expect(counts).toEqual([...counts].sort((a: number, b: number) => b - a)); // most-said first
   expect(r.a[r.a.length - 1].count).toBe(0); // the ones nobody said come last
 });
+
+describe('the DEEP CUT bank file', () => {
+  it('loads with accents intact (it is plain ASCII, so pasting never garbles it) and has 100+ questions', async () => {
+    const { rows: [p] } = await sql(`select name from deepcut_people where id = 'finn balor'`);
+    expect(p.name).toBe('Finn Bálor');
+    const { rows: [n] } = await sql(`select count(*)::int as n from deepcut_questions where active`);
+    expect(n.n).toBeGreaterThanOrEqual(100);
+  });
+});

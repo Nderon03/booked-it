@@ -18,10 +18,15 @@ const SRC = {
   wwe_champ: 'List_of_WWE_Champions', whc: 'List_of_World_Heavyweight_Champions_(WWE)', ic: 'List_of_WWE_Intercontinental_Champions',
   us: 'List_of_WWE_United_States_Champions', women: "List_of_WWE_Women%27s_Champions", rumble: 'Royal_Rumble_match',
   mitb: 'List_of_Money_in_the_Bank_ladder_matches', hof: 'WWE_Hall_of_Fame',
+  women_world: "List_of_Women%27s_World_Champions_(WWE)", divas: 'List_of_WWE_Divas_Champions', women_orig: "List_of_WWE_Women%27s_Champions_(1956%E2%80%932010)",
+  whc_old: 'List_of_World_Heavyweight_Champions_(WWE,_2002%E2%80%932013)', nxt: 'List_of_NXT_Champions', nxt_women: "List_of_NXT_Women%27s_Champions",
+  nxt_na: 'List_of_NXT_North_American_Champions', cruiser: 'List_of_WWE_Cruiserweight_Champions', hardcore: 'List_of_WWE_Hardcore_Champions',
+  european: 'List_of_WWE_European_Champions', tag_world: 'List_of_World_Tag_Team_Champions_(WWE)', tag_wwe: 'List_of_WWE_Tag_Team_Champions',
+  women_tag: "List_of_WWE_Women%27s_Tag_Team_Champions", andre: 'Andr%C3%A9_the_Giant_Memorial_Trophy', wm_main: 'List_of_WrestleMania_main_events',
 };
 
 export const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').trim();
-const clean = (page) => page.replace(/\s*\((?:professional )?(?:wrestler|wrestling|wrestlers|tag team|stable|entertainer|actor|announcer|commentator|referee|manager|American football|basketball|boxer|musician|singer|rapper)[^)]*\)$/i, '').trim();
+const clean = (page) => page.replace(/\s*\((?:\d{4})\s*[-–]\s*(?:\d{4}|present)?\)$/i, '').replace(/\s*\((?:professional )?(?:wrestler|wrestling|wrestlers|tag team|stable|entertainer|actor|announcer|commentator|referee|manager|American football|basketball|boxer|musician|singer|rapper)[^)]*\)$/i, '').trim();
 
 // ---- people -----------------------------------------------------------------------------
 const people = new Map(); // key -> { key, name, aliases:Set, fame }
@@ -67,7 +72,35 @@ function reigns(file, label) {
   }
   need(out.length >= 5, label + ' rows');
   const combined = ts.find((t) => col(t.rows, /^Rank/) >= 0 && col(t.rows, /reigns/i) >= 0 && t.rows.length > 3);
-  return { reigns: out, combined: !!combined };
+  // combined days held, per person (from the "Combined reigns" table)
+  const days = new Map();
+  if (combined) {
+    const wi = col(combined.rows, /^(Wrestler|Champion)/);
+    const dd = col(combined.rows, /^Combined\s*days$/i) >= 0 ? col(combined.rows, /^Combined\s*days$/i) : col(combined.rows, /^Combined\s*days/i);
+    for (const r of combined.rows) {
+      if (!r[wi] || r[wi].th) continue;
+      const who = person(r[wi]);
+      const n = parseInt((r[dd]?.text ?? '').replace(/[^0-9]/g, ''), 10);
+      if (who && Number.isFinite(n)) days.set(who, n);
+    }
+  }
+  return { reigns: out, combined: !!combined, days };
+}
+/** Everyone in a tag title's "By wrestler" table (the individuals, not the teams). */
+function tagHolders(file, label) {
+  const ts = tables(read(file));
+  const t = ts.find((t) => t.heading === 'By wrestler' && col(t.rows, /^Wrestler/) >= 0);
+  need(t, label + ' by wrestler');
+  const wi = col(t.rows, /^Wrestler/);
+  const ri = col(t.rows, /reigns/i);
+  const out = [];
+  for (const r of t.rows) {
+    if (!r[wi] || r[wi].th) continue;
+    const who = person(r[wi]);
+    if (who) out.push({ who, reigns: parseInt(r[ri]?.text ?? '1', 10) || 1 });
+  }
+  need(out.length >= 10, label + ' rows');
+  return out;
 }
 const times = (t) => t.reigns.reduce((m, r) => m.set(canon(r.who), (m.get(canon(r.who)) ?? 0) + 1), new Map());
 const titles = {
@@ -75,8 +108,53 @@ const titles = {
   whc: { ...reigns('whc', 'World Heavyweight Championship'), name: 'World Heavyweight Championship (2023–)', src: SRC.whc },
   ic: { ...reigns('ic', 'Intercontinental Championship'), name: 'Intercontinental Championship', src: SRC.ic },
   us: { ...reigns('us', 'United States Championship'), name: 'United States Championship', src: SRC.us },
-  women: { ...reigns('women', "Women's Championship"), name: "WWE Women's Championship (2016–)", src: SRC.women },
+  // 2016 lineages, swapped between brands in 2023: this one began as the Raw Women's Championship…
+  women: { ...reigns('women', "Women's Championship"), name: "WWE Women's Championship (the title that began as Raw Women's in 2016)", src: SRC.women },
+  // …and this one began as the SmackDown Women's Championship (first champion: Becky Lynch, 2016)
+  women_world: { ...reigns('women_world', "Women's World Championship"), name: "Women's World Championship (the title that began as SmackDown Women's in 2016)", src: SRC.women_world },
+  women_orig: { ...reigns('women_orig', "Women's Championship 1956–2010"), name: "original WWE Women's Championship (1956–2010)", src: SRC.women_orig },
+  divas: { ...reigns('divas', 'Divas Championship'), name: 'Divas Championship', src: SRC.divas },
+  whc_old: { ...reigns('whc_old', 'World Heavyweight Championship 2002–2013'), name: 'World Heavyweight Championship (2002–2013)', src: SRC.whc_old },
+  nxt: { ...reigns('nxt', 'NXT Championship'), name: 'NXT Championship', src: SRC.nxt },
+  nxt_women: { ...reigns('nxt_women', "NXT Women's Championship"), name: "NXT Women's Championship", src: SRC.nxt_women },
+  nxt_na: { ...reigns('nxt_na', 'NXT North American Championship'), name: 'NXT North American Championship', src: SRC.nxt_na },
+  cruiser: { ...reigns('cruiser', 'Cruiserweight Championship'), name: 'WWE Cruiserweight Championship', src: SRC.cruiser },
+  hardcore: { ...reigns('hardcore', 'Hardcore Championship'), name: 'Hardcore Championship', src: SRC.hardcore },
+  european: { ...reigns('european', 'European Championship'), name: 'European Championship', src: SRC.european },
 };
+const tags = {
+  // team names are read here too: everyone must be known before duplicates are merged below
+  tag_world: { holders: tagHolders('tag_world', 'World/Raw Tag Team Championship'), teams: teamNames('tag_world'), name: 'World (Raw) Tag Team Championship', src: SRC.tag_world },
+  tag_wwe: { holders: tagHolders('tag_wwe', 'WWE (SmackDown) Tag Team Championship'), teams: teamNames('tag_wwe'), name: 'WWE (SmackDown) Tag Team Championship', src: SRC.tag_wwe },
+  women_tag: { holders: tagHolders('women_tag', "Women's Tag Team Championship"), name: "WWE Women's Tag Team Championship", src: SRC.women_tag },
+};
+
+// ---- André the Giant Memorial Battle Royal, WrestleMania main events --------------------------
+const andre = [];
+{
+  const t = tables(read('andre'))[0];
+  need(t && col(t.rows, /^Winner/) >= 0, 'André winners');
+  const wi = col(t.rows, /^Winner/);
+  for (const r of t.rows) { if (r[wi] && !r[wi].th) { const w = person(r[wi]); if (w) andre.push(w); } }
+  need(andre.length >= 8, 'André rows');
+}
+const mainEvents = [];
+{
+  const t = tables(read('wm_main'))[0];
+  const mi = col(t.rows, /^Main event/);
+  const di = col(t.rows, /^Date/);
+  need(t && mi >= 0 && di >= 0, 'WrestleMania main events');
+  for (const r of t.rows) {
+    const c = r[mi];
+    if (!c || c.th) continue;
+    const y = year(r[di]?.text);
+    for (const l of c.links ?? []) {
+      const who = person({ links: [l], text: l.text });
+      if (who && y) mainEvents.push({ who, year: y, women: false });
+    }
+  }
+  need(mainEvents.length >= 60, 'WrestleMania main event rows');
+}
 
 // ---- Royal Rumble -----------------------------------------------------------------------------
 const rumble = { men: [], women: [] };
@@ -90,8 +168,9 @@ const rumble = { men: [], women: [] };
     const y = year(r[di]?.text);
     const m = person(r[wi]);
     const w = person(r[wi + 2]);
-    if (y && m) rumble.men.push({ who: m, year: y });
-    if (y && w && r[wi + 2] !== r[wi]) rumble.women.push({ who: w, year: y });
+    const num = (c) => parseInt((c?.text ?? '').replace(/[^0-9]/g, ''), 10) || null;
+    if (y && m) rumble.men.push({ who: m, year: y, no: num(r[wi + 1]) });
+    if (y && w && r[wi + 2] !== r[wi]) rumble.women.push({ who: w, year: y, no: num(r[wi + 3]) });
   }
   need(rumble.men.length > 30 && rumble.women.length > 5, 'Rumble rows');
 }
@@ -148,7 +227,8 @@ for (const t of tables(read('hof'))) {
       continue;
     }
     const who = person(r[ni]);
-    if (who) hof.push({ who, year: y, kind: /^Individual/i.test(kind) ? 'individual' : 'other' });
+    // keep the wings apart: Legacy (pioneers), Celebrity, Warrior Award are different things
+    if (who) hof.push({ who, year: y, kind: /^Individual/i.test(kind) ? 'individual' : /^Legacy/i.test(kind) ? 'legacy' : /^Celebrity/i.test(kind) ? 'celebrity' : /^Warrior/i.test(kind) ? 'warrior' : 'other' });
   }
 }
 need(hof.length > 150, 'Hall of Fame rows');
@@ -186,7 +266,7 @@ for (const p of people.values()) {
   if (DISPLAY[p.key]) p.name = DISPLAY[p.key];
   p.aliases.add(norm(p.name));
 }
-const canon = (k) => find(k);
+const canon = (k) => { need(parent.has(k), 'person read after merging: ' + k); return find(k); };
 
 // ---- questions ----------------------------------------------------------------------------------
 const qs = [];
@@ -196,61 +276,161 @@ function q(key, difficulty, category, prompt, answers, src, min = 4) {
   if (answers.length < min) return;
   qs.push({ key, difficulty, category, prompt, answers, source_url: uniq([src].flat()).map((s) => WIKI + s) });
 }
-const decades = [1960, 1970, 1980, 1990, 2000, 2010, 2020];
 const dec = (d) => (d < 2000 ? `the ${String(d).slice(2)}s` : `the ${d}s`);
-
-for (const [k, t] of Object.entries(titles)) {
-  const all = t.reigns.map((r) => r.who);
-  q(`${k}:any`, 'easy', k, `Name anyone who has held the ${t.name}.`, all, t.src);
-  for (const d of decades) {
-    const ans = t.reigns.filter((r) => r.year >= d && r.year < d + 10).map((r) => r.who);
-    const diff = d >= 2010 ? 'easy' : d >= 1990 ? 'medium' : 'hard';
-    q(`${k}:${d}s`, diff, k, `Name someone who won the ${t.name} in ${dec(d)}.`, ans, t.src, 5);
-  }
-  q(`${k}:3x`, 'medium', k, `Name someone who has held the ${t.name} three or more times.`, [...times(t)].filter(([, n]) => n >= 3).map(([w]) => w), t.src);
-  q(`${k}:once`, 'hard', k, `Name someone who held the ${t.name} exactly once.`, [...times(t)].filter(([, n]) => n === 1).map(([w]) => w), t.src, 6);
-  q(`${k}:mania`, k === 'wwe' ? 'medium' : 'hard', k, `Name someone who won the ${t.name} at a WrestleMania.`, t.reigns.filter((r) => /WrestleMania/i.test(r.event)).map((r) => r.who), t.src);
-  q(`${k}:summerslam`, 'hard', k, `Name someone who won the ${t.name} at SummerSlam.`, t.reigns.filter((r) => /SummerSlam/i.test(r.event)).map((r) => r.who), t.src);
-}
 const holders = (k) => new Set(titles[k].reigns.map((r) => canon(r.who)));
 const both = (a, b) => [...a].filter((x) => b.has(x));
-q('ic+us', 'medium', 'mixed', 'Name someone who has held both the Intercontinental and United States Championships.', both(holders('ic'), holders('us')), [SRC.ic, SRC.us]);
-q('wwe+ic', 'medium', 'mixed', 'Name someone who has held both the WWE Championship and the Intercontinental Championship.', both(holders('wwe'), holders('ic')), [SRC.wwe_champ, SRC.ic]);
-const rumbleAll = new Set([...rumble.men, ...rumble.women].map((r) => canon(r.who)));
-const mitbAll = new Set(mitb.winners.map((r) => canon(r.who)));
-const hofInd = new Set(hof.filter((h) => h.kind === 'individual' || h.kind === 'member').map((h) => canon(h.who)));
-q('rumble+wwe', 'medium', 'mixed', 'Name a Royal Rumble winner who has also held the WWE Championship.', both(rumbleAll, holders('wwe')), [SRC.rumble, SRC.wwe_champ]);
-q('hof+ic', 'medium', 'mixed', 'Name a WWE Hall of Famer who held the Intercontinental Championship.', both(hofInd, holders('ic')), [SRC.hof, SRC.ic]);
-q('hof+rumble', 'hard', 'mixed', 'Name a WWE Hall of Famer who won a Royal Rumble match.', both(hofInd, rumbleAll), [SRC.hof, SRC.rumble]);
-q('mitb+rumble', 'hard', 'mixed', 'Name someone who has won both a Royal Rumble and a Money in the Bank ladder match.', both(mitbAll, rumbleAll), [SRC.mitb, SRC.rumble]);
+const atEvent = (k, re) => titles[k].reigns.filter((r) => re.test(r.event)).map((r) => r.who);
+const daysAtLeast = (k, n) => [...titles[k].days].filter(([, d]) => d >= n).map(([w]) => w);
+const tagSet = (k) => new Set(tags[k].holders.map((h) => canon(h.who)));
+/** the teams (with a page of their own) from a tag title's "By team" table */
+function teamNames(file) {
+  const t = tables(read(file)).find((t) => t.heading === 'By team' && col(t.rows, /^Team/) >= 0);
+  need(t, file + ' by team');
+  const ti = col(t.rows, /^Team/);
+  const out = [];
+  for (const r of t.rows) {
+    const c = r[ti];
+    if (!c || c.th) continue;
+    const first = c.links?.[0];
+    const name = c.text.split('(')[0].trim();
+    // only real team names (a linked team page whose name matches), not "X and Y" pairings
+    if (first && norm(first.text) === norm(name) && !/ and /i.test(name)) { const who = person({ links: [first], text: first.text }); if (who) out.push(who); }
+  }
+  return out;
+}
 
+// ── Every title: who has held it (each belt is its own question) ──
+const ANY_DIFF = { wwe: 'easy', whc: 'easy', ic: 'easy', us: 'easy', women: 'easy', women_world: 'easy', women_orig: 'medium', divas: 'medium', whc_old: 'medium', nxt: 'medium', nxt_women: 'medium', nxt_na: 'hard', cruiser: 'hard', hardcore: 'hard', european: 'hard' };
+for (const [k, t] of Object.entries(titles)) q(`${k}:any`, ANY_DIFF[k], k, `Name anyone who has held the ${t.name}.`, t.reigns.map((r) => r.who), t.src);
+
+// ── How many times ──
+for (const k of ['wwe', 'ic', 'us', 'women_orig', 'whc_old', 'women_world']) q(`${k}:3x`, 'medium', k, `Name someone who has held the ${titles[k].name} three or more times.`, [...times(titles[k])].filter(([, n]) => n >= 3).map(([w]) => w), titles[k].src);
+for (const k of ['wwe', 'ic', 'nxt', 'divas']) q(`${k}:once`, 'hard', k, `Name someone who held the ${titles[k].name} exactly once.`, [...times(titles[k])].filter(([, n]) => n === 1).map(([w]) => w), titles[k].src, 6);
+q('ic:5x', 'hard', 'ic', 'Name someone who has held the Intercontinental Championship five or more times.', [...times(titles.ic)].filter(([, n]) => n >= 5).map(([w]) => w), titles.ic.src, 3);
+q('hardcore:10x', 'hard', 'hardcore', 'Name someone who held the Hardcore Championship ten or more times.', [...times(titles.hardcore)].filter(([, n]) => n >= 10).map(([w]) => w), titles.hardcore.src, 3);
+
+// ── How long (combined days) ──
+q('wwe:year', 'medium', 'wwe', 'Name someone who has held the WWE Championship for a combined total of 500 days or more.', daysAtLeast('wwe', 500), titles.wwe.src);
+q('ic:year', 'hard', 'ic', 'Name someone who has held the Intercontinental Championship for a combined year (365 days) or more.', daysAtLeast('ic', 365), titles.ic.src);
+q('us:year', 'hard', 'us', 'Name someone who has held the United States Championship for a combined year or more.', daysAtLeast('us', 365), titles.us.src);
+q('women_orig:year', 'hard', 'women_orig', "Name someone who held the original Women's Championship (1956–2010) for a combined year or more.", daysAtLeast('women_orig', 365), titles.women_orig.src, 3);
+q('nxt:year', 'hard', 'nxt', 'Name someone who held the NXT Championship for a combined 300 days or more.', daysAtLeast('nxt', 300), titles.nxt.src, 3);
+
+// ── Where they won it ──
+q('wwe:mania', 'medium', 'events', 'Name someone who won the WWE Championship at a WrestleMania.', atEvent('wwe', /WrestleMania/i), titles.wwe.src);
+q('whc_old:mania', 'hard', 'events', 'Name someone who won the World Heavyweight Championship (2002–2013) at a WrestleMania.', atEvent('whc_old', /WrestleMania/i), titles.whc_old.src, 3);
+q('ic:mania', 'hard', 'events', 'Name someone who won the Intercontinental Championship at a WrestleMania.', atEvent('ic', /WrestleMania/i), titles.ic.src);
+q('women:mania', 'medium', 'events', "Name a woman who won a women's world title (Raw or SmackDown, 2016–) at a WrestleMania.", [...atEvent('women', /WrestleMania/i), ...atEvent('women_world', /WrestleMania/i)], [titles.women.src, titles.women_world.src], 3);
+q('wwe:summerslam', 'hard', 'events', 'Name someone who won the WWE Championship at SummerSlam.', atEvent('wwe', /SummerSlam/i), titles.wwe.src, 3);
+q('wwe:survivor', 'hard', 'events', 'Name someone who won the WWE Championship at Survivor Series.', atEvent('wwe', /Survivor Series/i), titles.wwe.src, 3);
+q('wwe:raw', 'medium', 'events', 'Name someone who won the WWE Championship on an episode of Raw.', atEvent('wwe', /^Raw/i), titles.wwe.src);
+q('ic:summerslam', 'hard', 'events', 'Name someone who won the Intercontinental Championship at SummerSlam.', atEvent('ic', /SummerSlam/i), titles.ic.src, 3);
+q('us:smackdown', 'hard', 'events', 'Name someone who won the United States Championship on an episode of SmackDown.', atEvent('us', /SmackDown/i), titles.us.src);
+q('whc:ple', 'medium', 'events', 'Name someone who has won the World Heavyweight Championship (2023–) at a premium live event.', titles.whc.reigns.filter((r) => !/^(Raw|SmackDown|NXT)/i.test(r.event)).map((r) => r.who), titles.whc.src, 3);
+
+// ── A few eras (only where the era really changes the answers) ──
+q('wwe:80s', 'hard', 'eras', 'Name someone who won the WWE Championship in the 1980s.', titles.wwe.reigns.filter((r) => r.year >= 1980 && r.year < 1990).map((r) => r.who), titles.wwe.src, 3);
+q('wwe:attitude', 'medium', 'eras', 'Name someone who won the WWE Championship during the Attitude Era (1997–2001).', titles.wwe.reigns.filter((r) => r.year >= 1997 && r.year <= 2001).map((r) => r.who), titles.wwe.src);
+q('wwe:2020s', 'easy', 'eras', 'Name someone who has won the WWE Championship in the 2020s.', titles.wwe.reigns.filter((r) => r.year >= 2020).map((r) => r.who), titles.wwe.src, 3);
+q('ic:80s', 'hard', 'eras', 'Name someone who held the Intercontinental Championship in the 1980s.', titles.ic.reigns.filter((r) => r.year >= 1980 && r.year < 1990).map((r) => r.who), titles.ic.src);
+q('us:2020s', 'easy', 'eras', 'Name someone who has won the United States Championship in the 2020s.', titles.us.reigns.filter((r) => r.year >= 2020).map((r) => r.who), titles.us.src);
+q('women_orig:attitude', 'hard', 'eras', "Name someone who held the Women's Championship between 1998 and 2005.", titles.women_orig.reigns.filter((r) => r.year >= 1998 && r.year <= 2005).map((r) => r.who), titles.women_orig.src);
+
+// ── Two titles ──
+const pairs = [
+  ['wwe', 'ic', 'medium', 'both the WWE Championship and the Intercontinental Championship'],
+  ['ic', 'us', 'medium', 'both the Intercontinental and United States Championships'],
+  ['wwe', 'whc_old', 'medium', 'both the WWE Championship and the 2002–2013 World Heavyweight Championship'],
+  ['nxt', 'wwe', 'medium', 'both the NXT Championship and the WWE Championship'],
+  ['nxt', 'ic', 'hard', 'both the NXT Championship and the Intercontinental Championship'],
+  ['nxt_na', 'us', 'hard', 'both the NXT North American and United States Championships'],
+  ['nxt_women', 'women_world', 'medium', "both the NXT Women's Championship and the Women's World Championship"],
+  ['divas', 'women_orig', 'hard', "both the Divas Championship and the original Women's Championship"],
+  ['women', 'women_world', 'easy', "both of WWE's main women's titles (Raw and SmackDown, 2016–)"],
+  ['hardcore', 'wwe', 'hard', 'both the Hardcore Championship and the WWE Championship'],
+  ['european', 'ic', 'hard', 'both the European and Intercontinental Championships'],
+  ['cruiser', 'us', 'hard', 'both the Cruiserweight and United States Championships'],
+];
+for (const [a, b, d, what] of pairs) q(`${a}+${b}`, d, 'mixed', `Name someone who has held ${what}.`, both(holders(a), holders(b)), [titles[a].src, titles[b].src], 3);
+
+// ── More two- and three-title combinations ──
+q('wwe+ic+us', 'hard', 'mixed', 'Name someone who has held the WWE, Intercontinental AND United States Championships.', both(both(holders('wwe'), holders('ic')).reduce((s, x) => s.add(x), new Set()), holders('us')), [SRC.wwe_champ, SRC.ic, SRC.us], 3);
+q('nxt_women+women', 'medium', 'mixed', "Name someone who has held both the NXT Women's Championship and the WWE Women's Championship (2016 lineage).", both(holders('nxt_women'), holders('women')), [SRC.nxt_women, SRC.women], 3);
+q('divas+womentag', 'hard', 'mixed', "Name a former Divas Champion who later held the Women's Tag Team Championship.", both(holders('divas'), new Set(tags.women_tag.holders.map((h) => canon(h.who)))), [SRC.divas, SRC.women_tag], 3);
+q('wwe:rumble_event', 'hard', 'events', 'Name someone who won the WWE Championship at the Royal Rumble event.', atEvent('wwe', /Royal Rumble/i), titles.wwe.src, 3);
+q('women_orig:mania', 'hard', 'events', "Name someone who won the original Women's Championship at a WrestleMania.", atEvent('women_orig', /WrestleMania/i), titles.women_orig.src, 3);
+q('ic:raw', 'medium', 'events', 'Name someone who won the Intercontinental Championship on an episode of Raw.', atEvent('ic', /^Raw/i), titles.ic.src);
+q('nxt_women:2x', 'hard', 'nxt_women', "Name someone who held the NXT Women's Championship more than once.", [...times(titles.nxt_women)].filter(([, n]) => n >= 2).map(([w]) => w), titles.nxt_women.src, 3);
+q('european:2x', 'hard', 'european', 'Name someone who held the European Championship more than once.', [...times(titles.european)].filter(([, n]) => n >= 2).map(([w]) => w), titles.european.src, 3);
+q('cruiser:2x', 'hard', 'cruiser', 'Name someone who held the WWE Cruiserweight Championship more than once.', [...times(titles.cruiser)].filter(([, n]) => n >= 2).map(([w]) => w), titles.cruiser.src, 3);
+
+// ── Tag teams ──
+q('tag_world:teams', 'medium', 'tag', 'Name a TEAM that has held the World (Raw) Tag Team Championship.', tags.tag_world.teams, SRC.tag_world);
+q('tag_wwe:teams', 'medium', 'tag', 'Name a TEAM that has held the WWE (SmackDown) Tag Team Championship.', tags.tag_wwe.teams, SRC.tag_wwe);
+for (const [k, t] of Object.entries(tags)) q(`${k}:any`, k === 'women_tag' ? 'easy' : 'medium', 'tag', `Name a wrestler who has held the ${t.name}.`, t.holders.map((h) => h.who), t.src);
+q('tag:3x', 'hard', 'tag', 'Name a wrestler with three or more reigns as World (Raw) Tag Team Champion.', tags.tag_world.holders.filter((h) => h.reigns >= 3).map((h) => h.who), SRC.tag_world);
+q('tag:both', 'medium', 'tag', 'Name a wrestler who has held both the Raw and SmackDown tag team titles.', both(tagSet('tag_world'), tagSet('tag_wwe')), [SRC.tag_world, SRC.tag_wwe]);
+q('tag+wwe', 'hard', 'tag', 'Name a WWE Champion who has also held the World (Raw) Tag Team Championship.', both(tagSet('tag_world'), holders('wwe')), [SRC.tag_world, SRC.wwe_champ], 3);
+q('tag+ic', 'medium', 'tag', 'Name someone who has held the Intercontinental title and the SmackDown tag team titles.', both(tagSet('tag_wwe'), holders('ic')), [SRC.tag_wwe, SRC.ic]);
+q('womentag+women', 'medium', 'tag', "Name a Women's Tag Team Champion who has also held a women's world title (2016–).", both(tagSet('women_tag'), new Set([...holders('women'), ...holders('women_world')])), [SRC.women_tag, SRC.women, SRC.women_world]);
+
+// ── Royal Rumble ──
+const rAll = [...rumble.men, ...rumble.women];
 q('rumble:men', 'easy', 'rumble', "Name a men's Royal Rumble match winner.", rumble.men.map((r) => r.who), SRC.rumble);
 q('rumble:women', 'easy', 'rumble', "Name a women's Royal Rumble match winner.", rumble.women.map((r) => r.who), SRC.rumble);
-for (const d of [1980, 1990, 2000, 2010, 2020]) {
-  const ans = [...rumble.men, ...rumble.women].filter((r) => r.year >= d && r.year < d + 10).map((r) => r.who);
-  q(`rumble:${d}s`, d >= 2010 ? 'easy' : 'hard', 'rumble', `Name a Royal Rumble match winner from ${dec(d)}.`, ans, SRC.rumble);
-}
-const multi = [...rumble.men, ...rumble.women].reduce((m, r) => m.set(canon(r.who), (m.get(canon(r.who)) ?? 0) + 1), new Map());
-q('rumble:2x', 'hard', 'rumble', 'Name someone who has won the Royal Rumble match more than once.', [...multi].filter(([, n]) => n > 1).map(([w]) => w), SRC.rumble);
+q('rumble:90s', 'hard', 'rumble', 'Name a Royal Rumble match winner from the 1990s.', rAll.filter((r) => r.year >= 1990 && r.year < 2000).map((r) => r.who), SRC.rumble);
+q('rumble:2x', 'hard', 'rumble', 'Name someone who has won the Royal Rumble match more than once.', [...rAll.reduce((m, r) => m.set(canon(r.who), (m.get(canon(r.who)) ?? 0) + 1), new Map())].filter(([, n]) => n > 1).map(([w]) => w), SRC.rumble, 3);
+q('rumble:late', 'medium', 'rumble', 'Name a Royal Rumble winner who entered at number 25 or later.', rAll.filter((r) => r.no >= 25).map((r) => r.who), SRC.rumble);
+q('rumble:early', 'hard', 'rumble', 'Name a Royal Rumble winner who entered in the first ten.', rAll.filter((r) => r.no && r.no <= 10).map((r) => r.who), SRC.rumble, 3);
+const rumbleAll = new Set(rAll.map((r) => canon(r.who)));
+q('rumble+wwe', 'medium', 'mixed', 'Name a Royal Rumble winner who has also held the WWE Championship.', both(rumbleAll, holders('wwe')), [SRC.rumble, SRC.wwe_champ]);
+q('rumble+whc_old', 'hard', 'mixed', 'Name a Royal Rumble winner who held the World Heavyweight Championship (2002–2013).', both(rumbleAll, holders('whc_old')), [SRC.rumble, SRC.whc_old], 3);
 
+// ── Money in the Bank ──
+const mitbAll = new Set(mitb.winners.map((r) => canon(r.who)));
 q('mitb:any', 'easy', 'mitb', 'Name a Money in the Bank ladder match winner.', mitb.winners.map((r) => r.who), SRC.mitb);
 q('mitb:women', 'easy', 'mitb', "Name a women's Money in the Bank ladder match winner.", mitb.winners.filter((r) => r.women).map((r) => r.who), SRC.mitb);
-q('mitb:2000s', 'hard', 'mitb', 'Name a Money in the Bank ladder match winner from the 2000s.', mitb.winners.filter((r) => r.year < 2010).map((r) => r.who), SRC.mitb);
+q('mitb:2000s', 'hard', 'mitb', 'Name a Money in the Bank winner from the 2000s.', mitb.winners.filter((r) => r.year < 2010).map((r) => r.who), SRC.mitb);
+q('mitb:2020s', 'medium', 'mitb', 'Name a Money in the Bank winner from the 2020s.', mitb.winners.filter((r) => r.year >= 2020).map((r) => r.who), SRC.mitb);
 q('mitb:cashed', 'medium', 'mitb', 'Name someone who cashed in Money in the Bank and won the title.', mitb.cashed.filter((r) => r.won).map((r) => r.who), SRC.mitb);
 q('mitb:lost', 'hard', 'mitb', 'Name a Money in the Bank winner who cashed in and FAILED to win the title.', mitb.cashed.filter((r) => !r.won).map((r) => r.who), SRC.mitb, 3);
+q('mitb+rumble', 'hard', 'mixed', 'Name someone who has won both a Royal Rumble and a Money in the Bank ladder match.', both(mitbAll, rumbleAll), [SRC.mitb, SRC.rumble], 3);
 
+// ── Hall of Fame ──
+const hofInd = new Set(hof.filter((h) => h.kind === 'individual' || h.kind === 'member').map((h) => canon(h.who)));
 q('hof:any', 'easy', 'hof', 'Name a WWE Hall of Famer (wrestlers, not celebrities).', [...hofInd], SRC.hof);
 q('hof:groups', 'medium', 'hof', 'Name a tag team or group in the WWE Hall of Fame.', hof.filter((h) => h.kind === 'group').map((h) => h.who), SRC.hof);
-for (const y of uniq(hof.map((h) => h.year))) {
-  const ans = hof.filter((h) => h.year === y && h.kind !== 'other').map((h) => h.who); // groups and their members both count
-  q(`hof:${y}`, y >= 2015 ? 'medium' : 'hard', 'hof', `Name a member of the WWE Hall of Fame class of ${y}.`, ans, SRC.hof, 5);
+q('hof:legacy', 'hard', 'hof', "Name someone inducted into the WWE Hall of Fame's Legacy wing (the pioneers).", hof.filter((h) => h.kind === 'legacy').map((h) => h.who), SRC.hof);
+q('hof:celebrity', 'medium', 'hof', "Name a celebrity in the WWE Hall of Fame's Celebrity wing.", hof.filter((h) => h.kind === 'celebrity').map((h) => h.who), SRC.hof);
+q('hof:warrior', 'hard', 'hof', 'Name a recipient of the Warrior Award.', hof.filter((h) => h.kind === 'warrior').map((h) => h.who), SRC.hof, 3);
+for (const [from, to, d] of [[1993, 1996, 'hard'], [2004, 2009, 'hard'], [2010, 2015, 'medium'], [2016, 2019, 'medium'], [2020, 2030, 'medium']]) {
+  q(`hof:${from}-${to}`, d, 'hof', `Name a WWE Hall of Fame inductee from the classes of ${from}–${to > 2025 ? 'today' : to}.`, hof.filter((h) => h.year >= from && h.year <= to && ['individual', 'group', 'member'].includes(h.kind)).map((h) => h.who), SRC.hof, 5);
 }
+q('hof+wwe', 'medium', 'mixed', 'Name a WWE Hall of Famer who held the WWE Championship.', both(hofInd, holders('wwe')), [SRC.hof, SRC.wwe_champ]);
+q('hof+ic', 'medium', 'mixed', 'Name a WWE Hall of Famer who held the Intercontinental Championship.', both(hofInd, holders('ic')), [SRC.hof, SRC.ic]);
+q('hof+rumble', 'hard', 'mixed', 'Name a WWE Hall of Famer who won a Royal Rumble match.', both(hofInd, rumbleAll), [SRC.hof, SRC.rumble]);
+q('hof+women', 'medium', 'mixed', "Name a WWE Hall of Famer who held the original Women's Championship.", both(hofInd, holders('women_orig')), [SRC.hof, SRC.women_orig], 3);
+q('hof+tag', 'hard', 'mixed', 'Name a WWE Hall of Famer who held the World (Raw) Tag Team Championship.', both(hofInd, tagSet('tag_world')), [SRC.hof, SRC.tag_world], 3);
+
+// ── WrestleMania main events and the André the Giant battle royal ──
+q('wm:main', 'easy', 'wrestlemania', 'Name someone who has wrestled in a WrestleMania main event.', mainEvents.map((m) => m.who), SRC.wm_main);
+q('wm:main80s90s', 'medium', 'wrestlemania', 'Name someone who main-evented a WrestleMania before 2000.', mainEvents.filter((m) => m.year < 2000).map((m) => m.who), SRC.wm_main);
+q('wm:main2010s', 'medium', 'wrestlemania', 'Name someone who main-evented a WrestleMania in the 2010s.', mainEvents.filter((m) => m.year >= 2010 && m.year < 2020).map((m) => m.who), SRC.wm_main);
+q('wm:main2020s', 'easy', 'wrestlemania', 'Name someone who has main-evented a WrestleMania in the 2020s.', mainEvents.filter((m) => m.year >= 2020).map((m) => m.who), SRC.wm_main);
+q('wm:main+hof', 'medium', 'mixed', 'Name a WrestleMania main-eventer who is in the WWE Hall of Fame.', both(new Set(mainEvents.map((m) => canon(m.who))), hofInd), [SRC.wm_main, SRC.hof]);
+q('andre', 'hard', 'wrestlemania', 'Name a winner of the André the Giant Memorial Battle Royal.', andre, SRC.andre, 5);
 
 // ---- output ---------------------------------------------------------------------------------------
 const used = new Set(qs.flatMap((x) => x.answers));
-const sq = (s) => `'${String(s).replace(/'/g, "''")}'`;
+// Plain-ASCII output: anything else (é ’ –) is written as a Unicode escape, so pasting the file into
+// the SQL Editor from any editor can never garble names (Bálor → BÃ¡lor).
+const sq = (v) => {
+  const s = String(v).replace(/'/g, "''");
+  if (!/[^\x00-\x7f]/.test(s)) return `'${s}'`;
+  return `U&'${s.replace(/\\/g, '\\\\').replace(/[^\x00-\x7f]/gu, (ch) => { const cp = ch.codePointAt(0); return cp > 0xffff ? `\\+${cp.toString(16).padStart(6, '0')}` : `\\${cp.toString(16).padStart(4, '0')}`; })}'`;
+};
 const lines = [
-  '-- DEEP CUT question bank. Generated by scripts/deepcut/build.mjs from Wikipedia — do not edit by hand.',
+  '-- DEEP CUT question bank. Generated by scripts/deepcut/build.mjs from Wikipedia - do not edit by hand.',
   `-- Built ${new Date().toISOString().slice(0, 10)}: ${people.size} people, ${qs.length} questions. Safe to run again (it updates in place).`,
   'begin;',
 ];
