@@ -26,7 +26,7 @@ export const GEAR_COLORS: GearColor[] = [
   { key: 'hof', name: 'Hall of Fame', colors: ['#F4EEE3', '#2B2216'], accent: '#F2C14E', light: true, unlock: 10 },
 ];
 
-/** Ionicons names */
+/** Ionicons names. Your emblem shows on whichever art you pick: medallion, mask or belt. */
 export const EMBLEMS: Emblem[] = [
   { key: 'star', name: 'Star', icon: 'star', unlock: 1 },
   { key: 'flame', name: 'Flame', icon: 'flame', unlock: 1 },
@@ -36,7 +36,9 @@ export const EMBLEMS: Emblem[] = [
   { key: 'paw', name: 'Beast', icon: 'paw', unlock: 5 },
   { key: 'rocket', name: 'High Flyer', icon: 'rocket', unlock: 6 },
   { key: 'diamond', name: 'Diamond', icon: 'diamond', unlock: 7 },
+  { key: 'storm', name: 'Storm', icon: 'thunderstorm', unlock: 8 },
   { key: 'trophy', name: 'Trophy', icon: 'trophy', unlock: 9 },
+  { key: 'planet', name: 'Out of This World', icon: 'planet', unlock: 10 },
 ];
 
 /** What sits beside your name. */

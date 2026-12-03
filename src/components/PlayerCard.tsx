@@ -8,7 +8,8 @@ import { Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { BeltMark } from './Logo';
-import { Belt, CardEffect, CardPattern, Mask } from './CardFx';
+import { CardEffect, CardPattern } from './CardFx';
+import { Belt, Mask, Medallion } from './Art';
 import { frameFor, type Look } from '@/lib/cosmetics';
 import type { Badge, LevelInfo } from '@/lib/progress';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -17,13 +18,11 @@ const TIER_COLOR = [c.faint, c.bronze, c.silver, c.gold, '#A88BFA'];
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';
 const useSvgId = () => useId().replace(/[^a-zA-Z0-9]/g, '');
 
-/** A round badge in their colours with their emblem — for lists. */
+/** A round badge for lists: their medallion (colours + emblem), ringed in their level's colour. */
 export function PlayerAvatar({ name, look, level, size = 36 }: { name: string; look: Look; level: number; size?: number }) {
-  const [a, b] = look.color.colors;
   return (
-    <View accessibilityLabel={`${name}'s emblem`} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: frameFor(level), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: b }}>
-      <View style={{ position: 'absolute', left: 0, top: 0, width: size, height: size / 2, backgroundColor: a, opacity: 0.9 }} />
-      <Ionicons name={look.emblem.icon as never} size={size * 0.5} color={look.color.accent} />
+    <View accessibilityLabel={`${name}'s medallion`} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: frameFor(level), alignItems: 'center', justifyContent: 'center' }}>
+      <Medallion look={look} label="" size={size - 4} ribbon={false} />
     </View>
   );
 }
@@ -90,12 +89,8 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
           {look.art.key === 'belt' ? <Belt look={look} label={initials(name)} width={Math.round(width * 0.4)} />
-            : look.art.key === 'mask' ? <Mask look={look} size={Math.round(emblemSize * 1.15)} />
-            : (
-              <View style={{ width: emblemSize, height: emblemSize, borderRadius: emblemSize / 2, backgroundColor: 'rgba(12,12,16,0.55)', borderWidth: 2, borderColor: look.color.accent, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: font.displayHeavy, fontSize: emblemSize * 0.42, color: look.color.light ? look.color.colors[0] : look.color.accent }}>{initials(name)}</Text>
-              </View>
-            )}
+            : look.art.key === 'mask' ? <Mask look={look} size={Math.round(emblemSize * 1.3)} />
+            : <Medallion look={look} label={initials(name)} size={Math.round(emblemSize * 1.3)} />}
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: font.displayHeavy, fontSize: Math.min(32, width * 0.08), color: ink, textTransform: 'uppercase' }} numberOfLines={1}>{name}</Text>
             {username ? <Text style={{ fontFamily: font.body, fontSize: 12, color: soft }} numberOfLines={1}>@{username}</Text> : null}
