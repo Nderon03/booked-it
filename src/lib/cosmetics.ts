@@ -126,6 +126,27 @@ export interface Look {
   color: GearColor; emblem: Emblem; catchphrase: string | null; favWrestler: string | null; art: CardArt; pattern: Pattern; effect: Effect; title: Title | null;
   /** best PLE tier (0–4): the PLE arena's lights get better with it */
   eventTier: number;
+  /** the owner's level (1–10): the metal and finish of their art get better with it */
+  level: number;
+}
+
+/**
+ * The finish your art gets from your level: the metal of belt plates, medallion rims and mask trim,
+ * gems from Main Eventer up and sparkle at the very top. Nobody picks it — it's earned.
+ */
+export interface Material { key: string; name: string; metal: [string, string, string]; ink: string; leather: boolean; gems: number; sparkle: boolean }
+export const MATERIALS: { from: number; m: Material }[] = [
+  { from: 1, m: { key: 'brass', name: 'Brass', metal: ['#E8C98E', '#B08A4E', '#5A421E'], ink: '#3E2C10', leather: true, gems: 0, sparkle: false } },
+  { from: 3, m: { key: 'bronze', name: 'Bronze', metal: ['#F6C9A0', '#D2925A', '#6E3F17'], ink: '#4A2608', leather: false, gems: 0, sparkle: false } },
+  { from: 5, m: { key: 'silver', name: 'Silver', metal: ['#FFFFFF', '#C7CBD3', '#5F6470'], ink: '#2B2F38', leather: false, gems: 0, sparkle: false } },
+  { from: 7, m: { key: 'gold', name: 'Gold', metal: ['#FFF1B8', '#F2C14E', '#7A5208'], ink: '#4A3004', leather: false, gems: 2, sparkle: false } },
+  { from: 9, m: { key: 'jewelled', name: 'Jewelled gold', metal: ['#FFF6D8', '#F5C451', '#8A5E0C'], ink: '#4A3004', leather: false, gems: 4, sparkle: true } },
+  { from: 10, m: { key: 'diamond', name: 'Diamond', metal: ['#FFFFFF', '#DCE9F7', '#7F95B5'], ink: '#1E2A44', leather: false, gems: 8, sparkle: true } },
+];
+export function materialFor(level: number): Material {
+  let m = MATERIALS[0].m;
+  for (const x of MATERIALS) if (level >= x.from) m = x.m;
+  return m;
 }
 
 /** Level items open with your level; PLE items with your best PLE finish. */
@@ -144,6 +165,7 @@ export function lookFor(choices: CardChoices | null | undefined, level: number, 
     effect: EFFECTS.find((x) => x.key === ch.card_effect && isOpen(x, level, eventTier)) ?? EFFECTS[0],
     title: TITLES.find((x) => x.key === ch.card_title && titleEarned(x, level, badges, eventTier)) ?? null,
     eventTier,
+    level: Math.min(10, Math.max(1, level)),
   };
 }
 

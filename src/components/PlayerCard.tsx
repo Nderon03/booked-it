@@ -51,11 +51,36 @@ export interface PlayerCardProps {
 }
 
 export function PlayerCard({ name, username, look, level, streak = 0, badges = [], width }: PlayerCardProps) {
-  const height = Math.round(width * 0.62);
+  const height = Math.round(width * 0.66);
   const ink = look.color.light ? '#0C0C10' : '#FFFFFF';
   const soft = look.color.light ? 'rgba(12,12,16,0.7)' : 'rgba(255,255,255,0.75)';
   const frame = frameFor(level.level);
   const emblemSize = Math.round(height * 0.3);
+  // readable on any colours or arena
+  const shadow = look.color.light ? { textShadowColor: 'rgba(255,255,255,0.55)', textShadowRadius: 6 } : { textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } };
+  // the belt is wide: it gets its own row so your name keeps its space on any screen
+  const wide = look.art.key === 'belt';
+  const pad = space(4);
+  const artW = wide ? 0 : Math.round(emblemSize * 1.3);
+  const nameRoom = width - pad * 2 - (wide ? 0 : artW + space(3));
+  const oneLine = Math.min(32, width * 0.08, nameRoom / (Math.max(4, name.length) * 0.6));
+  const twoLines = oneLine < 17;
+  const nameSize = twoLines ? Math.max(15, Math.min(22, (nameRoom * 2) / (name.length * 0.6))) : oneLine;
+  const art = wide ? <Belt look={look} label={initials(name)} width={Math.round(Math.min(width * 0.5, height * 0.95))} />
+    : look.art.key === 'mask' ? <Mask look={look} size={artW} />
+    : <Medallion look={look} label={initials(name)} size={artW} />;
+  const who = (
+    <View style={{ flex: wide ? undefined : 1, minWidth: 0 }}>
+      <Text style={{ fontFamily: font.displayHeavy, fontSize: nameSize, lineHeight: nameSize * 1.05, color: ink, textTransform: 'uppercase', ...shadow }} numberOfLines={twoLines ? 2 : 1}>{name}</Text>
+      {username ? <Text style={{ fontFamily: font.body, fontSize: 12, color: soft, ...shadow }} numberOfLines={1}>@{username}</Text> : null}
+      {look.title ? (
+        <View style={{ alignSelf: 'flex-start', marginTop: 4, borderWidth: 1, borderColor: c.gold, backgroundColor: 'rgba(12,12,16,0.6)', paddingHorizontal: 6, paddingVertical: 1, transform: [{ skewX: '-12deg' }] }}>
+          <Text style={{ fontFamily: font.bodySemi, fontSize: 10, letterSpacing: 1, color: c.gold }} numberOfLines={1}>★ {look.title.name.toUpperCase()}</Text>
+        </View>
+      ) : null}
+      {look.catchphrase && !((wide || twoLines) && width < 380) ? <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: ink, marginTop: 4, fontStyle: 'italic', ...shadow }} numberOfLines={wide ? 1 : 2}>“{look.catchphrase}”</Text> : null}
+    </View>
+  );
   return (
     <View
       accessible
@@ -87,21 +112,17 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
           ) : null}
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
-          {look.art.key === 'belt' ? <Belt look={look} label={initials(name)} width={Math.round(width * 0.4)} />
-            : look.art.key === 'mask' ? <Mask look={look} size={Math.round(emblemSize * 1.3)} />
-            : <Medallion look={look} label={initials(name)} size={Math.round(emblemSize * 1.3)} />}
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: font.displayHeavy, fontSize: Math.min(32, width * 0.08), color: ink, textTransform: 'uppercase' }} numberOfLines={1}>{name}</Text>
-            {username ? <Text style={{ fontFamily: font.body, fontSize: 12, color: soft }} numberOfLines={1}>@{username}</Text> : null}
-            {look.title ? (
-              <View style={{ alignSelf: 'flex-start', marginTop: 4, borderWidth: 1, borderColor: c.gold, backgroundColor: 'rgba(12,12,16,0.6)', paddingHorizontal: 6, paddingVertical: 1, transform: [{ skewX: '-12deg' }] }}>
-                <Text style={{ fontFamily: font.bodySemi, fontSize: 10, letterSpacing: 1, color: c.gold }}>★ {look.title.name.toUpperCase()}</Text>
-              </View>
-            ) : null}
-            {look.catchphrase ? <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: ink, marginTop: 4, fontStyle: 'italic' }} numberOfLines={2}>“{look.catchphrase}”</Text> : null}
+        {wide ? (
+          <View style={{ gap: space(1) }}>
+            {who}
+            {art}
           </View>
-        </View>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+            {art}
+            {who}
+          </View>
+        )}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space(2) }}>
           <View style={{ flexDirection: 'row', gap: 6, flexShrink: 0 }}>

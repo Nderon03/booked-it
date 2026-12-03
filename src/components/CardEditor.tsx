@@ -25,7 +25,8 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
   const [tab, setTab] = useState<Tab>('art');
   const set = (patch: CardChoices) => setDraft((d) => ({ ...d, ...patch }));
   // the preview shows exactly what you picked, locked or not
-  const look = { ...tryOnLook(draft), eventTier: Math.max(1, eventTier) };
+  // tried-on picks show as chosen; the metal and finish are your real level's
+  const look = { ...tryOnLook(draft), eventTier: Math.max(1, eventTier), level: level.level };
   const locked = lockedChoices(draft, level.level, allBadges, eventTier);
   const clean = (ch: CardChoices) => ({
     card_color: ch.card_color ?? null,
@@ -102,7 +103,7 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
                 {EMBLEMS.map((em) => (
                   <Tile key={em.key} name={em.name} on={look.emblem.key === em.key} locked={em.unlock > level.level} why={`LVL ${em.unlock}`} onPress={() => set({ card_emblem: em.key })} height={58}>
                     {look.art.key === 'belt'
-                      ? <Medallion look={{ ...look, emblem: em }} label="" size={54} ribbon={false} />
+                      ? <Medallion look={{ ...look, emblem: em }} label="" size={Math.min(54, 60)} ribbon={false} />
                       : <ArtPreview look={{ ...look, emblem: em }} name={name} />}
                   </Tile>
                 ))}
@@ -220,13 +221,20 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
+/** how wide each tile is, so previews can size themselves to fit */
+const TileWidth = React.createContext(80);
+
+/** Tiles in columns; on narrow phones it drops columns so nothing is cramped (tiles stay ≥ 76px). */
 function Grid({ cols, children }: { cols: number; children: React.ReactNode }) {
   const [w, setW] = useState(0);
   const gap = space(2);
-  const tileW = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
+  const fit = w ? Math.max(2, Math.min(cols, Math.floor((w + gap) / (76 + gap)))) : cols;
+  const tileW = w ? Math.floor((w - gap * (fit - 1)) / fit) : 0;
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
-      {tileW ? React.Children.map(children, (ch) => <View style={{ width: tileW }}>{ch}</View>) : null}
+      <TileWidth.Provider value={tileW}>
+        {tileW ? React.Children.map(children, (ch) => <View style={{ width: tileW }}>{ch}</View>) : null}
+      </TileWidth.Provider>
     </View>
   );
 }
@@ -251,16 +259,17 @@ function Tile({ name, on, locked, why, event, onPress, height, children }: { nam
 
 /** Your chosen art (medallion / mask / belt) in a given look, sized for a tile. */
 function ArtPreview({ look, name, big }: { look: Look; name: string; big?: boolean }) {
+  const room = React.useContext(TileWidth) - space(3);
   const k = look.art.key;
-  if (k === 'belt') return <Belt look={look} label={initialsOf(name)} width={big ? 100 : 76} />;
-  if (k === 'mask') return <Mask look={look} size={big ? 76 : 54} />;
-  return <Medallion look={look} label={initialsOf(name)} size={big ? 76 : 54} />;
+  if (k === 'belt') return <Belt look={look} label={initialsOf(name)} width={Math.min(big ? 100 : 76, room)} />;
+  if (k === 'mask') return <Mask look={look} size={Math.min(big ? 76 : 54, room)} />;
+  return <Medallion look={look} label={initialsOf(name)} size={Math.min(big ? 76 : 54, room)} />;
 }
 
 /** A tiny card: your colours with an arena and (moving) effect. */
 function MiniCard({ look }: { look: Look }) {
-  const w = 74;
-  const h = 46;
+  const w = Math.min(74, React.useContext(TileWidth) - space(3));
+  const h = Math.round(w * 0.62);
   return (
     <View style={{ width: w, height: h, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: look.color.colors[1] }}>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h * 0.55, backgroundColor: look.color.colors[0], opacity: 0.85 }} />

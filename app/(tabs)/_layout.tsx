@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { Tabs, router } from 'expo-router';
 import { useAuth } from '@/providers/AuthProvider';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ const icon = (on: Icon, off: Icon) => ({ color, focused, size }: { color: string
 );
 
 export default function TabsLayout() {
+  const narrow = useWindowDimensions().width < 360;
   const { profile } = useAuth();
   // friend requests waiting on you show as a badge on the Me tab
   const requests = useFriendships().data?.incoming.length ?? 0;
@@ -38,7 +39,8 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: '#0B0C10', borderTopColor: 'rgba(229,72,63,0.35)', height: 70, paddingTop: 8 },
         tabBarActiveTintColor: c.text,
         tabBarInactiveTintColor: c.faint,
-        tabBarLabelStyle: { fontFamily: font.display, fontSize: 12.5, lineHeight: 15, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 },
+        // narrow phones: smaller labels so nothing is cut off
+        tabBarLabelStyle: { fontFamily: font.display, fontSize: narrow ? 11 : 12.5, lineHeight: 15, letterSpacing: narrow ? 0.4 : 0.8, textTransform: 'uppercase', marginBottom: 8 },
         sceneStyle: { backgroundColor: c.bg },
       }}
     >
