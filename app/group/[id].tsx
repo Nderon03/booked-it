@@ -15,6 +15,7 @@ import { countdown } from '@/lib/format';
 import { inviteUrl } from '@/lib/invite';
 import type { ScoreRow, Show } from '@/lib/types';
 import { BeltMark } from '@/components/Logo';
+import { GroupAwards } from '@/components/GroupAwards';
 import { useConfirm } from '@/components/Confirm';
 import { peek } from '@/components/CardPeek';
 import { useFriendships, useTiers } from '@/lib/social';
@@ -98,6 +99,7 @@ export default function GroupScreen() {
       ) : null}
 
       {!isGlobal && g ? <NextCard groupId={g.id} groupName={g.name} code={g.invite_code} members={members} /> : null}
+      {!isGlobal && g ? <GroupAwards groupId={g.id} groupName={g.name} scores={scores.data ?? []} shows={shows.data ?? []} hidden={hidden} seasons={seasons.data ?? []} nameOf={nameOf} /> : null}
 
       <Segmented value={range} onChange={setRange} options={[{ value: 'last', label: 'Last show' }, { value: 'season', label: season?.name ?? 'Season' }, { value: 'all', label: 'All time' }]} />
       {isGlobal ? (
