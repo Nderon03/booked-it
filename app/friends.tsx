@@ -10,6 +10,8 @@ import { lookFor } from '@/lib/cosmetics';
 import { levelFor, statsFor } from '@/lib/progress';
 import { useFindPlayers, useFriendAction, useFriendships, usePlayers, useVisibleGlobalScores, type PlayerProfile } from '@/lib/social';
 import { PlayerAvatar } from '@/components/PlayerCard';
+import { TierPip } from '@/components/TierRing';
+import { tierFor } from '@/components/TierFrame';
 import { Button, Card, Empty, ErrorText, Input, LoadError, Loading, P, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { peek } from '@/components/CardPeek';
 import { useAuth } from '@/providers/AuthProvider';
@@ -110,6 +112,7 @@ export default function Friends() {
               <Pressable key={r.id} onPress={() => peek(r.id)} accessibilityRole="link">
                 <Row gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: i ? 1 : 0, borderTopColor: c.border, backgroundColor: r.id === userId ? c.primarySoft : undefined }}>
                   <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, color: i === 0 ? c.gold : c.faint, width: 22 }}>{i + 1}</Text>
+                  <TierPip tier={tierFor(levelOf(r.id))} />
                   <Strong style={{ flex: 1 }} numberOfLines={1}>{nameOf(r.id)}{r.id === userId ? <Text style={{ color: c.muted, fontFamily: font.body }}>  (you)</Text> : null}</Strong>
                   <P muted style={{ fontSize: 12.5 }}>{Math.round(r.accuracy * 100)}%</P>
                   <Text style={{ fontFamily: font.displayHeavy, fontSize: 22, color: c.text, minWidth: 48, textAlign: 'right' }}>{r.points}</Text>

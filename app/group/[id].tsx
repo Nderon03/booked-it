@@ -17,7 +17,8 @@ import type { ScoreRow, Show } from '@/lib/types';
 import { BeltMark } from '@/components/Logo';
 import { useConfirm } from '@/components/Confirm';
 import { peek } from '@/components/CardPeek';
-import { useFriendships } from '@/lib/social';
+import { useFriendships, useTiers } from '@/lib/social';
+import { TierRing } from '@/components/TierRing';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -58,6 +59,7 @@ export default function GroupScreen() {
 
   const ids = isGlobal ? table.slice(0, 100).map((r) => r.userId) : [];
   const globalNames = useProfiles(ids);
+  const tiers = useTiers([...table.slice(0, 100).map((r) => r.userId), ...(group.data?.members ?? []).map((m) => m.user_id)]);
   const nameOf = (uid: string) =>
     isGlobal ? globalNames.data?.get(uid)?.display_name ?? '…' : group.data?.members.find((m) => m.user_id === uid)?.profiles?.display_name ?? 'Former member';
 
@@ -135,7 +137,7 @@ export default function GroupScreen() {
                 <View style={{ width: 28, height: 28, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: m ? `${m}26` : 'transparent' }}>
                   <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, color: m ?? c.faint }}>{i + 1}</Text>
                 </View>
-                <Avatar name={nameOf(r.userId)} size={34} highlight={me} />
+                <TierRing tier={tiers.get(r.userId)} size={34}><Avatar name={nameOf(r.userId)} size={34} highlight={me} /></TierRing>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Strong numberOfLines={1}>{nameOf(r.userId)}{me ? <Text style={{ color: c.muted, fontFamily: font.body }}>  (you)</Text> : null}</Strong>
                   {i === 0 && table.length > 1 && r.points > 0 && who === 'everyone' ? (
@@ -164,7 +166,7 @@ export default function GroupScreen() {
             {members.map((mm) => (
               <Pressable key={mm.user_id} onPress={() => peek(mm.user_id)} accessibilityRole="link">
               <Row gap={2} style={{ backgroundColor: c.surface, borderRadius: radius.pill, paddingRight: space(3), borderWidth: 1, borderColor: mm.role === 'owner' ? `${c.gold}66` : c.border }}>
-                <Avatar name={mm.profiles?.display_name ?? '?'} size={28} />
+                <TierRing tier={tiers.get(mm.user_id)} size={28}><Avatar name={mm.profiles?.display_name ?? '?'} size={28} /></TierRing>
                 <P style={{ fontSize: 13 }}>{mm.profiles?.display_name}</P>
                 {mm.role === 'owner' ? <Ionicons name="star" size={12} color={c.gold} /> : null}
               </Row>
@@ -263,6 +265,7 @@ function HostTools({ group, members, me }: { group: { id: string; name: string; 
 function HeadToHeadSection({ me, memberIds, rows, shows, nameOf }: { me: string; memberIds: string[]; rows: ScoreRow[]; shows: Show[]; nameOf: (id: string) => string }) {
   const h = headToHead(me, memberIds, rows, shows, new Date());
   const rv = rivalries(me, rows);
+  const tiers = useTiers(rv.map((r) => r.userId));
   const opp = h.opponent;
   const lead = h.me === h.them ? c.muted : h.me > h.them ? c.good : c.bad;
   return (
@@ -297,7 +300,7 @@ function HeadToHeadSection({ me, memberIds, rows, shows, nameOf }: { me: string;
             const color = r.wins > r.losses ? c.good : r.losses > r.wins ? c.bad : c.muted;
             return (
               <Row key={r.userId} gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
-                <Avatar name={name} size={28} />
+                <TierRing tier={tiers.get(r.userId)} size={28}><Avatar name={name} size={28} /></TierRing>
                 <P style={{ flex: 1, fontSize: 14 }}>{rivalryLine(r, name)}</P>
                 <Text style={{ fontFamily: font.displayHeavy, fontSize: 17, color }}>{r.wins}–{r.losses}{r.draws ? `–${r.draws}` : ''}</Text>
               </Row>

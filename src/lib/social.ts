@@ -15,6 +15,7 @@ import { weeklyStreak } from './engagement';
 import { eventTier } from './events';
 import { occasionsFor } from './occasions';
 import { useAuth } from '@/providers/AuthProvider';
+import { tierFor, type Tier } from '@/components/TierFrame';
 
 export const CARD_COLUMNS = 'id, display_name, username, showcase, card_color, card_emblem, catchphrase, fav_wrestler, card_art, card_pattern, card_effect, card_title';
 export type PlayerProfile = Pick<Profile, 'id' | 'display_name' | 'username' | 'showcase' | 'card_color' | 'card_emblem' | 'catchphrase' | 'fav_wrestler' | 'card_art' | 'card_pattern' | 'card_effect' | 'card_title'>;
@@ -149,4 +150,11 @@ export function useFindPlayers(term: string) {
       supabase.from('profiles').select(CARD_COLUMNS).or(`username.ilike.%${t}%,display_name.ilike.%${t}%`).limit(12),
     )).filter((p) => p.id !== userId),
   });
+}
+
+/** Each person's card tier (from their XP), for the rings round badges in tables and lists. */
+export function useTiers(ids: string[]): Map<string, Tier> {
+  const { rows } = useVisibleGlobalScores();
+  const key = [...new Set(ids)].sort().join(',');
+  return useMemo(() => new Map(key.split(',').filter(Boolean).map((u) => [u, tierFor(levelFor(statsFor(u, rows).xp).level)] as const)), [key, rows]);
 }
