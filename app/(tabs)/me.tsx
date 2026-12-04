@@ -17,6 +17,7 @@ import { CardEditor } from '@/components/CardEditor';
 import { PlayerAvatar } from '@/components/PlayerCard';
 import { NOT_SHOWABLE, SHOWCASE_MAX, lookFor, shownBadges, toggleShowcase, type CardChoices } from '@/lib/cosmetics';
 import { useCareer, useFriendships } from '@/lib/social';
+import { RecapButton } from '@/components/RecapButton';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -112,6 +113,8 @@ export default function Me() {
           </Row>
         </Card>
       ) : null}
+
+      <RecapButton />
 
       <Card onPress={() => router.push('/friends')} style={{ paddingVertical: space(3.5) }}>
         <Row gap={3}>
