@@ -11,6 +11,8 @@ import { BeltMark } from './Logo';
 import { CardEffect, CardPattern } from './CardFx';
 import { Belt, Mask, Medallion } from './Art';
 import { frameFor, type Look } from '@/lib/cosmetics';
+import { Morph } from './Morph';
+import { TierFrame, tierFor } from './TierFrame';
 import type { Badge, LevelInfo } from '@/lib/progress';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -28,10 +30,19 @@ export function PlayerAvatar({ name, look, level, size = 36 }: { name: string; l
 }
 
 function Background({ look, width, height }: { look: Look; width: number; height: number }) {
-  const id = useSvgId();
-  const [a, b] = look.color.colors;
+  if (!look.color.cycle) return <View style={{ position: 'absolute', left: 0, top: 0 }}><Fill colors={look.color.colors} width={width} height={height} /></View>;
   return (
-    <Svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }}>
+    <View style={{ position: 'absolute', left: 0, top: 0, width, height }}>
+      <Morph pairs={look.color.cycle}>{(colors) => <Fill colors={colors} width={width} height={height} />}</Morph>
+    </View>
+  );
+}
+
+function Fill({ colors, width, height }: { colors: [string, string]; width: number; height: number }) {
+  const id = useSvgId();
+  const [a, b] = colors;
+  return (
+    <Svg width={width} height={height}>
       <Defs>
         <LinearGradient id={`bg${id}`} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={a} /><Stop offset="1" stopColor={b} /></LinearGradient>
       </Defs>
@@ -66,9 +77,11 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
   const oneLine = Math.min(32, width * 0.08, nameRoom / (Math.max(4, name.length) * 0.6));
   const twoLines = oneLine < 17;
   const nameSize = twoLines ? Math.max(15, Math.min(22, (nameRoom * 2) / (name.length * 0.6))) : oneLine;
-  const art = wide ? <Belt look={look} label={initials(name)} width={Math.round(Math.min(width * 0.5, height * 0.95))} />
-    : look.art.key === 'mask' ? <Mask look={look} size={artW} />
-    : <Medallion look={look} label={initials(name)} size={artW} />;
+  const draw = (lk: Look) => (wide ? <Belt look={lk} label={initials(name)} width={Math.round(Math.min(width * 0.5, height * 0.95))} />
+    : lk.art.key === 'mask' ? <Mask look={lk} size={artW} />
+    : <Medallion look={lk} label={initials(name)} size={artW} />);
+  const art = look.color.cycle ? <Morph pairs={look.color.cycle}>{(colors) => draw({ ...look, color: { ...look.color, colors } })}</Morph> : draw(look);
+  const tier = tierFor(level.level);
   const who = (
     <View style={{ flex: wide ? undefined : 1, minWidth: 0 }}>
       <Text style={{ fontFamily: font.displayHeavy, fontSize: nameSize, lineHeight: nameSize * 1.05, color: ink, textTransform: 'uppercase', ...shadow }} numberOfLines={twoLines ? 2 : 1}>{name}</Text>
@@ -85,11 +98,12 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
     <View
       accessible
       accessibilityLabel={`${name}'s player card. Level ${level.level}, ${level.title}${look.catchphrase ? `. "${look.catchphrase}"` : ''}`}
-      style={{ width, height, borderRadius: radius.xl, overflow: 'hidden', borderWidth: 3, borderColor: frame }}
+      style={{ width, height, borderRadius: radius.xl, overflow: 'hidden' }}
     >
       <Background look={look} width={width} height={height} />
       <CardPattern look={look} width={width} height={height} />
       <CardEffect look={look} width={width} height={height} />
+      <TierFrame tier={tier} layer="under" width={width} height={height} radius={radius.xl} />
       {/* the emblem, big and faded on the side */}
       <View style={{ position: 'absolute', right: -height * 0.08, bottom: -height * 0.1, opacity: 0.14 }}>
         <Ionicons name={look.emblem.icon as never} size={height * 0.75} color={ink} />
@@ -137,6 +151,7 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
           ) : null}
         </View>
       </View>
+      <TierFrame tier={tier} layer="over" width={width} height={height} radius={radius.xl} />
     </View>
   );
 }

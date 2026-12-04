@@ -19,7 +19,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
 const KEY = (uid: string) => `unlock-snapshot:${uid}`;
-const ICON: Record<string, string> = { colours: 'color-palette', emblem: 'star', art: 'trophy', arena: 'grid', effect: 'sparkles', title: 'ribbon' };
+const ICON: Record<string, string> = { colours: 'color-palette', emblem: 'star', art: 'trophy', arena: 'grid', effect: 'sparkles', title: 'ribbon', frame: 'albums' };
 
 export function UnlockMoment() {
   const { profile, userId } = useAuth();
@@ -95,7 +95,7 @@ export function Reveal({ name, username, choices, news, level, eventTier, badges
                 </View>
               ))}
             </View>
-            {!news.items.length ? <P muted style={{ fontSize: 13 }}>Nothing new to wear at this level — keep going, there’s more ahead.</P> : null}
+            {!news.items.length ? <P muted style={{ fontSize: 13 }}>Nothing new to wear at this level. Keep going, there’s more ahead.</P> : null}
           </View>
 
           <View style={{ width: cardW, gap: space(2) }}>

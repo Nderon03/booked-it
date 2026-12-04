@@ -118,12 +118,12 @@ export function matchQuestions(m: MatchDef): QuestionDef[] {
     if (type.extras.includes('iron_man')) out.push(q('iron_man', `${title}: who lasts the longest?`, personOptions(20)));
     if (type.extras.includes('sole_survivor')) {
       // "Sole survivor? Yes — who, or No — more than one survives"
-      out.push(q('sole_survivor', `${title}: is there a sole survivor?`, [...people.map((n) => opt(`Yes — ${n}`, 30, 0, { key: slug(n) })), opt('No — more than one survives', 10, 10, { key: 'no' })]));
+      out.push(q('sole_survivor', `${title}: is there a sole survivor?`, [...people.map((n) => opt(`Yes: ${n}`, 30, 0, { key: slug(n) })), opt('No, more than one survives', 10, 10, { key: 'no' })]));
     }
   }
 
   if (m.isTitleMatch) {
-    out.push(q('title_change', `Does the ${m.titleName ?? 'title'} change hands?`, [opt('Yes — new champion', 20, 0, { key: 'yes' }), opt('No — champion retains', 5, 15, { key: 'no' })]));
+    out.push(q('title_change', `Does the ${m.titleName ?? 'title'} change hands?`, [opt('Yes, new champion', 20, 0, { key: 'yes' }), opt('No, champion retains', 5, 15, { key: 'no' })]));
   }
   return out;
 }

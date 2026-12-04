@@ -11,8 +11,8 @@ const FRIENDLY: Record<string, string> = {
   picks_incomplete: 'Pick every question first, then confirm.',
   pick_surprise_first: 'Choose “surprise entrant” first.',
   answer_first: 'Answer the question first to see every answer.',
-  already_answered: 'You’ve already answered this one — on to the next.',
-  question_not_found: 'That question has gone — pull down to refresh.',
+  already_answered: 'You’ve already answered this one. On to the next.',
+  question_not_found: 'That question has gone. Pull down to refresh.',
 };
 
 export class AppError extends Error {

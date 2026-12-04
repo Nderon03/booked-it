@@ -22,7 +22,7 @@ export function Receipt({ showTitle, total, rank, of, correct, picks, best, perf
   const text = [
     `BOOKED IT · ${showTitle}`,
     `${total} pts · #${rank} of ${of} · ${correct}/${picks} right${perfect ? ' · PERFECT CARD' : ''}`,
-    best ? `Best call: ${best.answer} — only ${pct}% saw it coming (+${best.points})` : null,
+    best ? `Best call: ${best.answer}, only ${pct}% saw it coming (+${best.points})` : null,
   ].filter(Boolean).join('\n');
 
   async function send() {

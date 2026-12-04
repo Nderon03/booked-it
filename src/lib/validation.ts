@@ -33,12 +33,12 @@ export function passwordStrength(p: string): number {
 export function friendlyAuthError(e: unknown): string {
   const m = ((e as { message?: string })?.message ?? String(e)).toLowerCase();
   if (m.includes('invalid login credentials')) return 'That email and password don’t match. Try again or reset your password.';
-  if (m.includes('email not confirmed')) return 'Confirm your email first — check your inbox for the link we sent.';
-  if (m.includes('user already registered') || m.includes('already been registered')) return 'You already have an account with that email — it’s the same login as GRAND PIX. Sign in instead.';
+  if (m.includes('email not confirmed')) return 'Confirm your email first. Check your inbox for the link we sent.';
+  if (m.includes('user already registered') || m.includes('already been registered')) return 'You already have an account with that email. Sign in instead.';
   if (m.includes('password should be') || m.includes('weak password')) return 'Choose a stronger password: at least 8 characters with letters and a number.';
-  if (m.includes('rate limit') || m.includes('too many')) return 'Too many tries — wait a minute and try again.';
+  if (m.includes('rate limit') || m.includes('too many')) return 'Too many tries. Wait a minute and try again.';
   if (m.includes('provider is not enabled')) return 'Google sign-in isn’t switched on yet.';
-  if (m.includes('same password')) return 'That’s your current password — pick a new one.';
-  if (m.includes('network') || m.includes('fetch')) return 'Can’t reach the server — check your connection.';
-  return (e as Error)?.message ?? 'Something went wrong — try again.';
+  if (m.includes('same password')) return 'That’s your current password. Pick a new one.';
+  if (m.includes('network') || m.includes('fetch')) return 'Can’t reach the server. Check your connection.';
+  return (e as Error)?.message ?? 'Something went wrong. Try again.';
 }

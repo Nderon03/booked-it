@@ -64,7 +64,7 @@ export function ResultsReveal() {
               </View>
               <View style={{ width: '100%', gap: space(2) }}>
                 <Button title="Reveal my result" icon="eye" onPress={() => { reveal.mutate(current.id); setSeen((x) => new Set(x).add(current.id)); setRevealed(current.id); pop(0.5); }} />
-                <Button title="Not yet — no spoilers" variant="ghost" onPress={close} />
+                <Button title="Not yet, no spoilers" variant="ghost" onPress={close} />
               </View>
             </View>
           )}
@@ -101,7 +101,7 @@ function Recap({ show, userId, next, upNext, onNextResult, onClose }: { show: Sh
         {next ? (
           <Button title={`Next result: ${next.title}`} icon="arrow-forward" onPress={() => onNextResult(next.id)} />
         ) : upNext ? (
-          <Button title={`Up next: ${upNext.title} — make your picks`} icon="flash" onPress={() => { onClose(); router.push(`/show/${upNext.id}`); }} />
+          <Button title={`Up next: ${upNext.title}, make your picks`} icon="flash" onPress={() => { onClose(); router.push(`/show/${upNext.id}`); }} />
         ) : null}
         <Button title="See the full card" variant="secondary" icon="list" onPress={() => { onClose(); router.push(`/show/${show.id}`); }} />
         <Button title="Home" variant="ghost" onPress={onClose} />

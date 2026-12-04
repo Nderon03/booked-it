@@ -55,7 +55,7 @@ export default function AdminShow() {
       {(s as Show & { time_confirmed?: boolean }).time_confirmed === false ? (
         <Card tone="gold">
           <H2>Start time not listed yet</H2>
-          <P muted style={{ fontSize: 14 }}>WWE hasn’t published this PLE’s start time yet, so picks close at a safe early placeholder ({when(s.starts_at)}). The autopilot checks WWE.com’s schedule and event page every 15 minutes and sets it automatically as soon as it appears — nothing to do unless you want to set it by hand.</P>
+          <P muted style={{ fontSize: 14 }}>WWE hasn’t published this PLE’s start time yet, so picks close at a safe early placeholder ({when(s.starts_at)}). The autopilot checks WWE.com’s schedule and event page every 15 minutes and sets it automatically as soon as it appears. Nothing to do unless you want to set it by hand.</P>
         </Card>
       ) : null}
       <ShowDetails show={s} onSaved={refresh} />
@@ -79,7 +79,7 @@ export default function AdminShow() {
 
       <Card>
         <H2>Questions ({questions.data?.length ?? 0})</H2>
-        <P muted>{locked ? 'Card is locked: syncing only voids questions whose match changed — nothing is added.' : 'Sync after any change to matches or briefcase holders. Unchanged questions keep their picks.'}</P>
+        <P muted>{locked ? 'Card is locked: syncing only voids questions whose match changed. Nothing is added.' : 'Sync after any change to matches or briefcase holders. Unchanged questions keep their picks.'}</P>
         <Button title="Sync questions from matches" loading={busy === 'sync'} onPress={() => run('sync', async () => setSummary(await syncCard(s.id)))} />
         {summary ? <P muted>Added {summary.inserted} · replaced {summary.replaced} ({summary.picksCleared} picks cleared) · voided {summary.voided} · removed {summary.deleted} · kept {summary.kept}</P> : null}
         {(questions.data ?? []).map((qq) => (
@@ -139,7 +139,7 @@ function ShowDetails({ show, onSaved }: { show: Show; onSaved: () => void }) {
       <H2>Details</H2>
       <Input label="Title" value={title} onChangeText={setTitle} />
       <Input label="Bell (local)" value={start} onChangeText={setStart} />
-      <Input label="Ends (local) — results are checked after this" value={end} onChangeText={setEnd} />
+      <Input label="Ends (local), results are checked after this" value={end} onChangeText={setEnd} />
       <Input label="Taping starts (pre-taped only; picks lock then)" value={taping} onChangeText={setTaping} placeholder="leave empty for live" />
       <Input label="WWE.com page (announcements are read from here)" value={page} onChangeText={setPage} placeholder="/shows/raw/2026-11-30" autoCapitalize="none" />
       <Button small variant="secondary" title="Save details" onPress={save} />
@@ -186,7 +186,7 @@ function AddMatch({ show, count, existingKeys, onAdded }: { show: Show; count: n
     <View style={{ gap: space(3), borderTopWidth: 1, borderTopColor: c.border, paddingTop: space(3) }}>
       <Label>{futures ? 'Add a future' : 'Add a confirmed match'}</Label>
       {!futures ? <Row style={{ flexWrap: 'wrap' }}>{STIPS.map((x) => <Chip key={x.key} label={x.label} active={stip === x.key} onPress={() => setStip(x.key)} />)}</Row> : null}
-      {!futures ? <P muted style={{ fontSize: 13 }}>Asks: {STIPS.find((x) => x.key === stip)?.hint}{isTeamElimination(stip) ? ' — list each team’s members, e.g. “Team Cena (A & B & C & D & E) vs Team Punk (F & G & H & I & J)”' : ''}</P> : null}
+      {!futures ? <P muted style={{ fontSize: 13 }}>Asks: {STIPS.find((x) => x.key === stip)?.hint}{isTeamElimination(stip) ? ', list each team’s members, e.g. “Team Cena (A & B & C & D & E) vs Team Punk (F & G & H & I & J)”' : ''}</P> : null}
       <Input label={futures ? 'Question' : 'Match name (optional; needed for a Rumble)'} value={name} onChangeText={setName} placeholder={futures ? "Who wins the men's Royal Rumble?" : stip === 'rumble' ? "Men's Royal Rumble" : stip === 'mitb_ladder' ? "Men's Money in the Bank" : 'optional'} />
       <Input
         label={list ? (futures ? 'Candidates, one per line ("Someone else" is added)' : 'Everyone in it, one per line') : 'Sides'}
@@ -278,7 +278,7 @@ function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) 
       </Row>
       {result ? (
         <>
-          <P style={{ color: result.complete ? c.good : c.gold }}>{result.published ? `Published — ${result.players} players scored.` : result.complete ? 'Ready to publish.' : result.blocked}</P>
+          <P style={{ color: result.complete ? c.good : c.gold }}>{result.published ? `Published: ${result.players} players scored.` : result.complete ? 'Ready to publish.' : result.blocked}</P>
           {result.outcomes.map((o) => {
             const qq = questions.find((x) => x.id === o.id);
             if (!qq) return null;
@@ -287,9 +287,9 @@ function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) 
               <View key={o.id} style={{ gap: space(2), borderTopWidth: 1, borderTopColor: c.border, paddingTop: space(3) }}>
                 <P style={{ fontFamily: font.bodySemi }}>{qq.prompt}</P>
                 <Label color={o.state === 'settled' ? c.good : o.state === 'void' ? c.muted : o.state === 'manual' ? c.bad : c.gold}>
-                  {o.state === 'settled' ? `✓ ${label(qq, o.correctOptionIds)}` : o.state === 'void' ? `Void — ${o.reason ?? ''}` : o.state === 'manual' ? `Needs you — ${o.reason}` : `Waiting — ${o.reason}`}
+                  {o.state === 'settled' ? `✓ ${label(qq, o.correctOptionIds)}` : o.state === 'void' ? `Void: ${o.reason ?? ''}` : o.state === 'manual' ? `Needs you: ${o.reason}` : `Waiting: ${o.reason}`}
                 </Label>
-                {rs.map((r) => <P key={r.id} muted style={{ fontSize: 12 }}>{r.source}: {label(qq, r.answer)}{r.evidence ? ` — “${r.evidence}”` : ''}</P>)}
+                {rs.map((r) => <P key={r.id} muted style={{ fontSize: 12 }}>{r.source}: {label(qq, r.answer)}{r.evidence ? `, “${r.evidence}”` : ''}</P>)}
                 <Row style={{ flexWrap: 'wrap' }}>
                   {qq.options.map((op) => {
                     const on = o.correctOptionIds.includes(op.id);
@@ -343,13 +343,13 @@ function Suggestions({ showId, onChanged }: { showId: string; onChanged: () => v
         <View key={sg.id} style={{ gap: space(1.5), borderTopWidth: 1, borderTopColor: c.border, paddingTop: space(3) }}>
           <P style={{ fontFamily: font.bodySemi }}>{sg.headline}</P>
           <Label color={sg.status === 'pending' ? c.gold : sg.status === 'rejected' ? c.muted : c.good}>
-            {sg.status === 'auto_added' ? 'Added automatically' : sg.status === 'accepted' ? 'Added by you' : sg.status === 'rejected' ? 'Ignored' : `Needs you — ${sg.reason ?? 'check it'}`}
+            {sg.status === 'auto_added' ? 'Added automatically' : sg.status === 'accepted' ? 'Added by you' : sg.status === 'rejected' ? 'Ignored' : `Needs you: ${sg.reason ?? 'check it'}`}
           </Label>
           {sg.parsed?.type === 'match' && sg.parsed.sides ? <P muted style={{ fontSize: 13 }}>Read as: {sg.parsed.sides.map((x) => x.label).join(' vs ')}{sg.parsed.titleName ? ` · ${sg.parsed.titleName}` : ''}</P> : null}
           {sg.status === 'pending' ? (
             <Row>
               {sg.parsed?.type === 'match' ? <Button small title="Add to card" onPress={() => decide(sg, true)} /> : null}
-              <Button small variant="secondary" title={sg.parsed?.type === 'match' ? 'Ignore' : 'Not a match — ignore'} onPress={() => decide(sg, false)} />
+              <Button small variant="secondary" title={sg.parsed?.type === 'match' ? 'Ignore' : 'Not a match, ignore'} onPress={() => decide(sg, false)} />
             </Row>
           ) : null}
         </View>

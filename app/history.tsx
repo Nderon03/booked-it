@@ -48,7 +48,7 @@ export default function History() {
                 <Label color={brandColor(show.kind)}>{SHOW_KIND_LABEL[show.kind]} · {when(show.starts_at)}</Label>
                 <Strong style={{ fontSize: 16 }}>{show.title}</Strong>
                 {hidden ? (
-                  <Row gap={1.5}><Ionicons name="eye-off-outline" size={14} color={c.muted} /><P muted style={{ fontSize: 13 }}>Hidden by Spoiler Shield — tap to reveal</P></Row>
+                  <Row gap={1.5}><Ionicons name="eye-off-outline" size={14} color={c.muted} /><P muted style={{ fontSize: 13 }}>Hidden by Spoiler Shield. Tap to reveal</P></Row>
                 ) : (
                   <Row gap={3}>
                     <P muted style={{ fontSize: 13 }}>#{rank} of {of}</P>

@@ -122,7 +122,7 @@ export default function GroupScreen() {
       ) : null}
 
       {table.length === 0 ? (
-        <Empty icon="podium-outline" title="No scores yet" body="Make your picks for the next card — the table fills in once results are confirmed." />
+        <Empty icon="podium-outline" title="No scores yet" body="Make your picks for the next card. The table fills in once results are confirmed." />
       ) : (
         <Card style={{ gap: 0, padding: 0 }}>
           {table.map((r, i) => {
@@ -193,7 +193,7 @@ function NextCard({ groupId, groupName, code, members }: { groupId: string; grou
   const done = rows.filter((r) => r.confirmed || (total > 0 && r.picks >= total)).length;
   const nameOf = (uid: string) => members.find((m) => m.user_id === uid)?.profiles?.display_name ?? 'Someone';
   async function nudge() {
-    const text = `${next!.title} locks in ${countdown(next!.locks_at)} — ${members.length - done} of us still to pick in ${groupName}. ${inviteUrl(code).replace(/\/join\/.*/, '')}`;
+    const text = `${next!.title} locks in ${countdown(next!.locks_at)} - ${members.length - done} of us still to pick in ${groupName}. ${inviteUrl(code).replace(/\/join\/.*/, '')}`;
     if (Platform.OS === 'web') {
       const nav = navigator as Navigator & { share?: (d: object) => Promise<void> };
       if (nav.share) await nav.share({ text }).catch(() => {}); else await nav.clipboard?.writeText(text);

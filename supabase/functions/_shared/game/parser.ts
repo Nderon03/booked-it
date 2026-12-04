@@ -456,7 +456,7 @@ function eliminationOrder(lines: string[], q: ParsableQuestion): { opt: Parsable
 
 /** "Is there a sole survivor?" — "Yes — X" only if X is clearly the last one standing for the winners. */
 function soleSurvivor(lines: string[], q: ParsableQuestion, winnerNames: string[] | null): ParsedAnswer | null {
-  const people = q.options.filter((o) => o.key !== 'no').map((o) => ({ ...o, label: o.label.replace(/^Yes — /, '') }));
+  const people = q.options.filter((o) => o.key !== 'no').map((o) => ({ ...o, label: o.label.replace(/^Yes(?: —|:) /, '') }));
   const no = q.options.find((o) => o.key === 'no');
   const elim = eliminationOrder(lines, { ...q, options: people });
   const hits: { id: string; line: string }[] = [];

@@ -285,9 +285,9 @@ function PleInfo({ eventTier }: { eventTier: number }) {
     <Row gap={2} style={{ backgroundColor: c.goldSoft, padding: space(3), borderRadius: radius.md, alignItems: 'flex-start' }}>
       <Ionicons name="trophy" size={16} color={c.gold} style={{ marginTop: 2 }} />
       <P style={{ flex: 1, fontSize: 13 }}>
-        <Text style={{ fontFamily: font.bodySemi }}>PLE rewards</Text> — the bigger the show, the better the gear.{' '}
+        <Text style={{ fontFamily: font.bodySemi }}>PLE rewards</Text>, the bigger the show, the better the gear.{' '}
         {eventTier ? `Your best so far: ${['', 'played one', 'top half', 'top 3', 'a win'][eventTier]}. ` : ''}
-        {eventTier < 4 ? `Next: ${['play a PLE', 'finish in the top half of one', 'finish top 3 at one', 'win one'][eventTier]} for ${['the Premium Live Event arena', 'Fireworks and silver lights', 'the Big Match Player title and gold lights', 'Golden pyro, the PLE Champion title and platinum lights'][eventTier]}.` : 'You’ve won one — everything’s yours.'}
+        {eventTier < 4 ? `Next: ${['play a PLE', 'finish in the top half of one', 'finish top 3 at one', 'win one'][eventTier]} for ${['the Premium Live Event arena', 'Fireworks and silver lights', 'the Big Match Player title and gold lights', 'Golden pyro, the PLE Champion title and platinum lights'][eventTier]}.` : 'You’ve won one. Everything’s yours.'}
       </P>
     </Row>
   );

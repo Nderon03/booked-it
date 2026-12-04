@@ -82,7 +82,7 @@ export default function Shows() {
         <View style={{ gap: space(3) }}>
           <SectionHeader title="Coming up" />
           {soon.map((s) => <ShowRow key={s.id} show={s} subtitle={`${when(s.starts_at)} · card coming soon`} right={<Pill label="Soon" icon="hourglass-outline" color={c.muted} />} />)}
-          <P faint style={{ fontSize: 12.5 }}>Cards fill in automatically as WWE announces matches — you’ll get a notification when one is ready.</P>
+          <P faint style={{ fontSize: 12.5 }}>Cards fill in automatically as WWE announces matches. You’ll get a notification when one is ready.</P>
         </View>
       ) : null}
 
@@ -98,7 +98,7 @@ export default function Shows() {
           <SectionHeader title="Results" />
           {done.map((s) => {
             const hidden = profile?.spoiler_free !== false && !reveals.data?.has(s.id);
-            return <ShowRow key={s.id} show={s} subtitle={hidden ? 'Spoiler Shield on — tap to reveal' : 'Results in'} right={<Ionicons name={hidden ? 'eye-off-outline' : 'checkmark-circle'} size={20} color={hidden ? c.muted : c.good} />} />;
+            return <ShowRow key={s.id} show={s} subtitle={hidden ? 'Spoiler Shield on. Tap to reveal' : 'Results in'} right={<Ionicons name={hidden ? 'eye-off-outline' : 'checkmark-circle'} size={20} color={hidden ? c.muted : c.good} />} />;
           })}
         </View>
       ) : null}
@@ -238,7 +238,7 @@ function DeepCutPromo() {
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 28, color: c.text, letterSpacing: 0.6 }}>DEEP CUT</Text>
-          <P muted style={{ fontSize: 13.5 }}>{finished ? `Done for today · ${points} pts — see how you ranked` : done ? `${done} of ${qs.length} answered · ${points} pts so far` : '7 questions. Name the answer nobody else will.'}</P>
+          <P muted style={{ fontSize: 13.5 }}>{finished ? `Done for today · ${points} pts. See how you ranked` : done ? `${done} of ${qs.length} answered · ${points} pts so far` : '7 questions. Name the answer nobody else will.'}</P>
         </View>
         <Ionicons name="chevron-forward" size={20} color={c.muted} />
       </Row>
@@ -327,8 +327,8 @@ function OnAirCard({ show, phase, now }: { show: Show; phase: OnAirPhase; now: n
   const lockLabel = lockQ?.options.find((o) => o.id === lock?.option_id)?.label;
   const tag = phase === 'live' ? 'LIVE NOW' : phase === 'starting' ? `BELL IN ${countdown(show.starts_at, now)}` : 'RESULTS COMING IN';
   const body = phase === 'results'
-    ? 'The show’s over — points land as soon as two results sources agree.'
-    : mine.length ? `Your ${mine.length} of ${total} picks are in.${lockLabel ? ` Lock on ${lockLabel}.` : ''}` : 'You didn’t make picks for this one — follow along anyway.';
+    ? 'The show’s over. Points land as soon as two results sources agree.'
+    : mine.length ? `Your ${mine.length} of ${total} picks are in.${lockLabel ? ` Lock on ${lockLabel}.` : ''}` : 'You didn’t make picks for this one. Follow along anyway.';
   return (
     <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(3), paddingVertical: space(5), backgroundColor: '#0E0F14', borderColor: `${c.primary}88` }}>
       {theme ? <EventBackdrop theme={theme} /> : <PosterBackdrop color={color} />}
@@ -409,7 +409,7 @@ function LevelStrip() {
       {streak.current > 0 ? (
         <Row gap={1.5}>
           <Ionicons name="flame" size={14} color={c.gold} />
-          <P style={{ fontSize: 13, color: c.gold }}>{streak.current}-week streak{streak.playedThisWeek ? '' : ' — play a card this week to keep it'}</P>
+          <P style={{ fontSize: 13, color: c.gold }}>{streak.current}-week streak{streak.playedThisWeek ? '' : ', play a card this week to keep it'}</P>
         </Row>
       ) : null}
     </Card>

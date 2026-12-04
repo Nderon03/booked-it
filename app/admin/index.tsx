@@ -61,11 +61,11 @@ export default function Admin() {
         <Row style={{ flexWrap: 'wrap' }}>
           {(['raw', 'smackdown', 'ple', 'futures'] as ShowKind[]).map((k) => <Chip key={k} label={SHOW_KIND_LABEL[k]} active={kind === k} onPress={() => setKind(k)} />)}
         </Row>
-        <Input label="Title" value={title} onChangeText={setTitle} placeholder={kind === 'futures' ? 'Road to the Royal Rumble — Futures' : kind === 'ple' ? 'Royal Rumble 2027' : 'Raw — 5 Jan'} />
+        <Input label="Title" value={title} onChangeText={setTitle} placeholder={kind === 'futures' ? 'Road to the Royal Rumble: Futures' : kind === 'ple' ? 'Royal Rumble 2027' : 'Raw, 5 Jan'} />
         <Input label={kind === 'futures' ? 'Locks at (the event start), your local time' : 'Bell time, your local time'} value={start} onChangeText={setStart} placeholder="2027-01-31 19:00" />
         <Input label="Length (hours)" value={hours} onChangeText={setHours} keyboardType="numeric" />
         {kind === 'ple' ? <Input label="WWE.com event page (matches are read from here)" value={page} onChangeText={setPage} placeholder="/shows/royalrumble/2027" autoCapitalize="none" /> : null}
-        {kind === 'raw' || kind === 'smackdown' ? <P muted style={{ fontSize: 13 }}>Weekly Raw and SmackDown are created automatically — only add one here for a special date.</P> : null}
+        {kind === 'raw' || kind === 'smackdown' ? <P muted style={{ fontSize: 13 }}>Weekly Raw and SmackDown are created automatically. Only add one here for a special date.</P> : null}
         {kind === 'futures' ? <Input label="Picks open at (early-call bonus counts from here)" value={opens} onChangeText={setOpens} placeholder="2027-01-01 12:00" /> : null}
         <Row style={{ justifyContent: 'space-between' }}>
           <P>Pre-taped?</P>
@@ -141,7 +141,7 @@ function Inbox() {
   return (
     <Card tone={items.length ? 'gold' : undefined}>
       <H2>Needs you</H2>
-      {items.length === 0 ? <P muted>Nothing — autopilot has it covered.</P> : items.map((i) => (
+      {items.length === 0 ? <P muted>Nothing to do. Autopilot has it covered.</P> : items.map((i) => (
         <Button key={i.id + i.text} small variant="secondary" title={i.text} onPress={() => router.push(`/admin/show/${i.id}`)} />
       ))}
     </Card>
@@ -199,12 +199,12 @@ function Health() {
     <View style={{ gap: 6, borderWidth: 1, borderColor: !scheduleOk ? c.bad : !last?.ok ? c.gold : c.border, borderRadius: 12, padding: 12 }}>
       <P style={{ color: scheduleOk ? c.good : c.bad, fontSize: 14 }}>
         {scheduleOk
-          ? `✓ Running by itself — last automatic run ${autoMins} min ago (every 15 min)`
+          ? `✓ Running by itself. Last automatic run ${autoMins} min ago (every 15 min)`
           : autoMins === null
-            ? '⚠ No automatic runs yet — the 15-minute schedule isn’t set up. Run supabase/cron.sql once (see below).'
-            : `⚠ Last automatic run ${autoMins} min ago — the schedule has stopped. Run supabase/cron.sql again.`}
+            ? '⚠ No automatic runs yet. The 15-minute schedule isn’t set up. Run supabase/cron.sql once (see below).'
+            : `⚠ Last automatic run ${autoMins} min ago. The schedule has stopped. Run supabase/cron.sql again.`}
       </P>
-      {last && !last.ok ? <P style={{ color: c.gold, fontSize: 13 }}>⚠ The last run ({mins} min ago) had a problem — open recent runs.</P> : null}
+      {last && !last.ok ? <P style={{ color: c.gold, fontSize: 13 }}>⚠ The last run ({mins} min ago) had a problem. Open recent runs.</P> : null}
       {runs.data?.length ? <Button small variant="ghost" title={open ? 'Hide recent runs' : 'Show recent runs'} onPress={() => setOpen((v) => !v)} /> : null}
       {open ? runs.data!.map((r) => (
         <View key={r.id} style={{ gap: 2 }}>

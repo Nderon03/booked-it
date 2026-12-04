@@ -24,8 +24,8 @@ describe('each match type asks its own questions (remembered per type)', () => {
     expect(qs[0].options.map((o) => o.label)).toEqual(['Team A', 'Team B']);
     const sole = qs[2];
     expect(sole.options).toHaveLength(11);
-    expect(sole.options[0].label).toBe('Yes — A1');
-    expect(sole.options.at(-1)).toMatchObject({ key: 'no', label: 'No — more than one survives' });
+    expect(sole.options[0].label).toBe('Yes: A1');
+    expect(sole.options.at(-1)).toMatchObject({ key: 'no', label: 'No, more than one survives' });
   });
 
   it('Survivor Series with team members not announced yet: only the winning team', () => {
@@ -93,7 +93,7 @@ describe('reading elimination matches (shapes from real reports, made-up names)'
     const a = read(report);
     expect(a['ss:winner']).toEqual(['Team Red']);
     expect(a['ss:first_eliminated']).toEqual(['Lars Knight']);
-    expect(a['ss:sole_survivor']).toEqual(['Yes — Pen Ta']);
+    expect(a['ss:sole_survivor']).toEqual(['Yes: Pen Ta']);
   });
 
   it('an explicit "first eliminated" beats report order', () => {
@@ -101,7 +101,7 @@ describe('reading elimination matches (shapes from real reports, made-up names)'
   });
 
   it('several survivors → "No"', () => {
-    expect(read('Team Red defeated Team Blue. Pen Ta and Ray Fen both survived for Team Red.')['ss:sole_survivor']).toEqual(['No — more than one survives']);
+    expect(read('Team Red defeated Team Blue. Pen Ta and Ray Fen both survived for Team Red.')['ss:sole_survivor']).toEqual(['No, more than one survives']);
   });
 
   it('a "last one standing" on the losing team is not a sole survivor', () => {

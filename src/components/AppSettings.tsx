@@ -51,7 +51,7 @@ export function ReminderSetting() {
     <SettingRow
       icon="notifications-outline"
       title="Reminders"
-      body={state === 'blocked' ? 'Notifications are blocked for this site — allow them in your browser’s site settings.' : 'An hour before picks close, only if you’ve still got picks to make. Never any results.'}
+      body={state === 'blocked' ? 'Notifications are blocked for this site. Allow them in your browser’s site settings.' : 'An hour before picks close, only if you’ve still got picks to make. Never any results.'}
       right={state === 'blocked' || state === 'loading' ? null : (
         <Switch
           value={state === 'on'}
@@ -77,7 +77,7 @@ export function InstallSetting({ compact = false }: { compact?: boolean }) {
   const body = ios
     ? 'In Safari, tap the Share button, then “Add to Home Screen”. It opens full-screen like an app, and reminders work from there.'
     : canPromptInstall()
-      ? 'Opens full-screen from your home screen, like an app — and gets reminders.'
+      ? 'Opens full-screen from your home screen, like an app, with reminders.'
       : 'Use your browser’s menu → “Install app” or “Add to Home screen”.';
   return (
     <SettingRow

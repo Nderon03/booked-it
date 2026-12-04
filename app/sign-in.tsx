@@ -27,7 +27,6 @@ export default function SignIn() {
     <AuthShell
       kicker="Welcome back"
       title="Back to the ring."
-      subtitle="Play GRAND PIX? It’s the same login — sign in with it."
       footer={<P muted>New to BOOKED IT? <LinkText onPress={() => router.replace('/sign-up')}>Create an account</LinkText></P>}
     >
       {googleEnabled ? (

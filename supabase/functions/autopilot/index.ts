@@ -148,7 +148,7 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
           const { count } = await db.from('questions').select('*', { count: 'exact', head: true }).eq('show_id', s.id);
           const { data: picks } = await db.from('picks').select('user_id').eq('show_id', s.id);
           const users = [...new Set((picks ?? []).map((p) => p.user_id))];
-          if (users.length && (await once(db, `new-questions:${s.id}:${count}`))) await push(db, { users }, `New match added to ${s.title}`, 'WWE just announced another match — make your call before the bell.', `/show/${s.id}`);
+          if (users.length && (await once(db, `new-questions:${s.id}:${count}`))) await push(db, { users }, `New match added to ${s.title}`, 'WWE just announced another match. Make your call before the bell.', `/show/${s.id}`);
         }
       }
     }
@@ -202,7 +202,7 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
       const byLeft = new Map<number, string[]>();
       for (const u of unfinished) byLeft.set(u.left, [...(byLeft.get(u.left) ?? []), u.id]);
       for (const [left, users] of byLeft) {
-        const body = left === 1 ? 'One pick left — finish your card before the bell.' : `${left} picks left — finish your card before the bell.`;
+        const body = left === 1 ? 'One pick left. Finish your card before the bell.' : `${left} picks left. Finish your card before the bell.`;
         await push(db, { users }, `${s.title} locks in an hour`, body, `/show/${s.id}`);
       }
       log.push(`${s.title}: reminded ${unfinished.length} player(s)`);
@@ -393,7 +393,7 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
     const { data: picks } = qs?.length ? await db.from('picks').select('user_id').in('question_id', qs.map((q) => q.id)) : { data: [] };
     const users = [...new Set((picks ?? []).map((p) => p.user_id))];
     if (users.length && (await once(db, `match-changed:${s.id}:${affected.sort().join(',')}`))) {
-      await push(db, { users }, `A match on ${s.title} changed`, 'WWE updated the card — check your picks.', `/show/${s.id}`);
+      await push(db, { users }, `A match on ${s.title} changed`, 'WWE updated the card. Check your picks.', `/show/${s.id}`);
     }
   }
   return changed;

@@ -141,7 +141,7 @@ export function Splash({ rarity, correct, points, label, onDone, onImpact }: Pro
     <View
       onLayout={(e) => setW(Math.max(260, e.nativeEvent.layout.width))}
       accessible
-      accessibilityLabel={correct ? `${label}. ${points ?? 0} points.` : 'Botched — not a correct answer.'}
+      accessibilityLabel={correct ? `${label}. ${points ?? 0} points.` : 'Botched. Not a correct answer.'}
       style={{ height: H, borderRadius: 16, overflow: 'hidden', backgroundColor: '#0B0B10', borderWidth: 1, borderColor: c.border }}
     >
       <Animated.View style={{ flex: 1, transform: [{ translateX: v.shake }] }}>

@@ -35,7 +35,7 @@ describe('results-list shapes', () => {
     ]);
     expect(a['t:winner']).toEqual(['#CREW']);
     expect(a['t:finish']).toEqual(['Pinfall']);
-    expect(a['t:title_change']).toEqual(['No — champion retains']); // champion won
+    expect(a['t:title_change']).toEqual(['No, champion retains']); // champion won
   });
 
   it('team named by its members: "Cy Moss & Lee Hart of The 808 def. The Twins"', () => {
@@ -63,7 +63,7 @@ describe('results-list shapes', () => {
     ]);
     expect(a['wt:winner']).toEqual(['No winner (draw / no contest)']);
     expect(a['wt:finish']).toEqual(['No contest / draw']);
-    expect(a['wt:title_change']).toEqual(['No — champion retains']);
+    expect(a['wt:title_change']).toEqual(['No, champion retains']);
   });
 });
 
@@ -105,11 +105,11 @@ describe('prose shapes', () => {
 
   it('title change worked out from the champion side when the page doesn’t say "retains"', () => {
     const m = (stipulation: MatchDef['stipulation'] = 'standard') => [singles('t', 'Champ Co', 'Chal Lee', { isTitleMatch: true, championSide: 0, stipulation })];
-    expect(read('Champ Co def. Chal Lee', m())['t:title_change']).toEqual(['No — champion retains']);
-    expect(read('Chal Lee def. Champ Co via pinfall', m())['t:title_change']).toEqual(['Yes — new champion']);
+    expect(read('Champ Co def. Chal Lee', m())['t:title_change']).toEqual(['No, champion retains']);
+    expect(read('Chal Lee def. Champ Co via pinfall', m())['t:title_change']).toEqual(['Yes, new champion']);
     expect(read('Chal Lee def. Champ Co via DQ', m())['t:title_change']).toBeUndefined(); // DQ: titles usually don't change — wait
-    expect(read('Chal Lee def. Champ Co', m('ladder'))['t:title_change']).toEqual(['Yes — new champion']);
-    expect(read('Iris Sky def. Raya Rod to capture the Women’s Title', [singles('t', 'Raya Rod', 'Iris Sky', { isTitleMatch: true, championSide: 0 })])['t:title_change']).toEqual(['Yes — new champion']);
+    expect(read('Chal Lee def. Champ Co', m('ladder'))['t:title_change']).toEqual(['Yes, new champion']);
+    expect(read('Iris Sky def. Raya Rod to capture the Women’s Title', [singles('t', 'Raya Rod', 'Iris Sky', { isTitleMatch: true, championSide: 0 })])['t:title_change']).toEqual(['Yes, new champion']);
   });
 });
 

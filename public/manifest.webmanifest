@@ -1,7 +1,7 @@
 {
   "name": "BOOKED IT",
   "short_name": "BOOKED IT",
-  "description": "Call every WWE show with your friends — picks, groups, DEEP CUT trivia.",
+  "description": "Call every WWE show with your friends: picks, groups, DEEP CUT trivia.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

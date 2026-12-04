@@ -188,14 +188,14 @@ export default function ShowScreen() {
             <Ionicons name="eye-off" size={26} color={c.primary} />
           </View>
           <H2 style={{ textAlign: 'center' }}>Results are in</H2>
-          <P muted style={{ textAlign: 'center', maxWidth: 320 }}>Spoiler Shield is on — nothing is shown until you tap. Watch the show first if you haven’t.</P>
+          <P muted style={{ textAlign: 'center', maxWidth: 320 }}>Spoiler Shield is on. Nothing is shown until you tap. Watch the show first if you haven’t.</P>
           <Button title="Reveal results" icon="eye-outline" onPress={() => reveal.mutate(s.id)} loading={reveal.isPending} />
         </Card>
       ) : null}
 
       {settled && !shielded && myScore ? <MyResult score={myScore} rank={showScores.findIndex((r) => r.user_id === userId) + 1} of={showScores.length} questions={qs} showTitle={s.title} /> : null}
 
-      {qs.length === 0 ? <Empty icon="hourglass-outline" title="Card coming soon" body="The card fills in automatically as WWE announces matches — usually 1–3 days before the show. Check back, or watch for the “New card” notification." /> : null}
+      {qs.length === 0 ? <Empty icon="hourglass-outline" title="Card coming soon" body="The card fills in automatically as WWE announces matches. It’s usually 1 to 3 days before the show. Check back, or watch for the “New card” notification." /> : null}
 
       {liveWindow ? (
         <Card style={{ gap: space(2), borderColor: `${c.primary}66` }}>
@@ -208,11 +208,11 @@ export default function ShowScreen() {
           </Row>
           {showLive ? (
             <P muted style={{ fontSize: 13 }}>
-              {liveAll.size ? 'Match results show on the card as the results pages report them: “Early” is one source, “Confirmed” is two agreeing. Points are given once the show is over.' : 'Nothing reported yet — results appear here as each match finishes.'}
+              {liveAll.size ? 'Match results show on the card as the results pages report them: “Early” is one source, “Confirmed” is two agreeing. Points are given once the show is over.' : 'Nothing reported yet. Results appear here as each match finishes.'}
             </P>
           ) : (
             <>
-              <P muted style={{ fontSize: 13 }}>See who’s won so far, match by match. Spoilers — only if you’re watching live.</P>
+              <P muted style={{ fontSize: 13 }}>See who’s won so far, match by match. Spoilers, so only if you’re watching live.</P>
               <Button small variant="secondary" icon="eye-outline" title="Show live results" onPress={() => setLiveOn(true)} />
             </>
           )}
@@ -273,7 +273,7 @@ function ConfirmBar({ showId, showTitle, left }: { showId: string; showTitle: st
       {confirmed.data ? (
         <Card tone="good" style={{ gap: space(2), alignItems: 'center', paddingVertical: space(4) }}>
           <Row gap={2}><Ionicons name="checkmark-done-circle" size={20} color={c.good} /><Strong>Picks confirmed</Strong></Row>
-          <P muted style={{ fontSize: 13, textAlign: 'center' }}>You can still change anything until the bell — it stays confirmed.</P>
+          <P muted style={{ fontSize: 13, textAlign: 'center' }}>You can still change anything until the bell. It stays confirmed.</P>
         </Card>
       ) : (
         <View style={{ gap: space(2) }}>
@@ -296,7 +296,7 @@ function HowItWorks() {
   const rows: [string, string, string][] = [
     ['hand-left-outline', 'Pick', 'Tap an answer. Nobody sees your picks until the bell.'],
     ['trending-up-outline', 'Bold Call', 'The fewer people who made your pick, the more it’s worth when it lands: ×1 if everyone had it, ×2.5 at 1 in 4, up to ×3 for a blinder. Long shots that land make up for the ones that miss.'],
-    ['lock-closed-outline', 'Lock', 'One per card: ×2 if right, up to ×3 if hardly anyone else made that pick. Nothing lost if wrong — except on “safe bets” like “no cash-in tonight”, which cost points if they miss. No single pick can be worth more than ×5.'],
+    ['lock-closed-outline', 'Lock', 'One per card: ×2 if right, up to ×3 if hardly anyone else made that pick. Nothing lost if wrong, except on “safe bets” like “no cash-in tonight”, which cost points if they miss. No single pick can be worth more than ×5.'],
   ];
   return (
     <Card style={{ gap: space(3.5) }}>
@@ -575,7 +575,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: font.displayHeavy, fontSize: 18, letterSpacing: 2, color: c.muted }}>VOID</Text>
-            <P faint style={{ fontSize: 12.5 }}>{q.void_reason ?? 'It didn’t happen'} — no points either way{isLock ? ', and your Lock is refunded' : ''}.</P>
+            <P faint style={{ fontSize: 12.5 }}>{q.void_reason ?? 'It didn’t happen'}, no points either way{isLock ? ', and your Lock is refunded' : ''}.</P>
           </View>
         </Row>
       ) : null}
@@ -644,7 +644,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
       {revealResults && breakdown?.correct && breakdown.share <= 0.25 ? (
         <Row gap={1.5}>
           <Ionicons name="flame" size={14} color={c.gold} />
-          <P style={{ color: c.gold, fontSize: 13 }}>{breakdown.share <= 0.1 ? 'Blinder' : 'Bold Call'} — only {Math.max(1, Math.round(breakdown.share * 100))}% picked this.</P>
+          <P style={{ color: c.gold, fontSize: 13 }}>{breakdown.share <= 0.1 ? 'Blinder' : 'Bold Call'}, only {Math.max(1, Math.round(breakdown.share * 100))}% picked this.</P>
         </Row>
       ) : null}
       {q.admin_confirm_only && !locked ? <P faint style={{ fontSize: 12 }}>Confirmed by hand after the show.</P> : null}
@@ -717,7 +717,7 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
             <Pressable onPress={() => onSurprise(text.trim())} style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space(3.5), paddingVertical: space(3), backgroundColor: pressed ? c.raised : c.surface, borderTopWidth: hits.length ? 1 : 0, borderTopColor: c.border })}>
               <View style={{ flex: 1 }}>
                 <Strong numberOfLines={1}>“{text.trim()}” as a surprise</Strong>
-                <P muted style={{ fontSize: 12 }}>Not announced yet — scores as a surprise entrant</P>
+                <P muted style={{ fontSize: 12 }}>Not announced yet. Scores as a surprise entrant</P>
               </View>
               <P style={{ fontSize: 12.5, color: c.gold }}>+{surprise.points}</P>
             </Pressable>

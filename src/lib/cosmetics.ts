@@ -9,7 +9,11 @@
  */
 import type { Badge } from './progress';
 
-export interface GearColor { key: string; name: string; colors: [string, string]; accent: string; light?: boolean; unlock: number }
+export interface GearColor {
+  key: string; name: string; colors: [string, string]; accent: string; light?: boolean; unlock: number;
+  /** animated colours: the colourways they slowly shift through on your gear and your card */
+  cycle?: [string, string][];
+}
 export interface Emblem { key: string; name: string; icon: string; unlock: number }
 
 /** unlock = the ladder level (1–10) that opens it */
@@ -19,10 +23,13 @@ export const GEAR_COLORS: GearColor[] = [
   { key: 'blue', name: 'Blue Brand', colors: ['#4D86F7', '#0D1D4F'], accent: '#BFD4FF', unlock: 2 },
   { key: 'green', name: 'Toxic Green', colors: ['#3FD07A', '#08321A'], accent: '#14151B', unlock: 3 },
   { key: 'pink', name: 'Hot Pink', colors: ['#FF5FA8', '#4C0A2B'], accent: '#FFFFFF', unlock: 4 },
+  { key: 'inferno', name: 'Inferno', colors: ['#FF5A1F', '#4A0A06'], accent: '#FFFFFF', unlock: 4, cycle: [['#FF5A1F', '#4A0A06'], ['#E11D48', '#3A0617'], ['#F59E0B', '#5A2A00']] },
   { key: 'purple', name: 'Purple Reign', colors: ['#A88BFA', '#24124F'], accent: '#F2C14E', unlock: 5 },
   { key: 'orange', name: 'Sunset Flip', colors: ['#FF8A3D', '#5A1E02'], accent: '#14151B', light: true, unlock: 6 },
   { key: 'silver', name: 'Chrome', colors: ['#DADDE4', '#4A4E59'], accent: '#E5483F', light: true, unlock: 7 },
+  { key: 'entrance', name: 'Entrance Lights', colors: ['#2563EB', '#070B2A'], accent: '#F2C14E', unlock: 7, cycle: [['#2563EB', '#070B2A'], ['#9333EA', '#14062E'], ['#DB2777', '#2A0618'], ['#0891B2', '#04202A']] },
   { key: 'gold', name: 'Gold Standard', colors: ['#F2C14E', '#5C410A'], accent: '#14151B', light: true, unlock: 8 },
+  { key: 'holo', name: 'Holo', colors: ['#7C3AED', '#1E1B4B'], accent: '#FFFFFF', unlock: 10, cycle: [['#7C3AED', '#1E1B4B'], ['#DB2777', '#3B0764'], ['#0891B2', '#172554'], ['#059669', '#2E1065'], ['#D97706', '#4C0519']] },
   { key: 'hof', name: 'Hall of Fame', colors: ['#F4EEE3', '#2B2216'], accent: '#F2C14E', light: true, unlock: 10 },
 ];
 
@@ -73,6 +80,7 @@ export const EFFECTS: Effect[] = [
   { key: 'sweep', name: 'Spotlight sweep', unlock: 6 },
   { key: 'pyro', name: 'Pyro', unlock: 7 },
   { key: 'confetti', name: 'Confetti', unlock: 9 },
+  { key: 'holo', name: 'Holographic', unlock: 10 },
   { key: 'fireworks', name: 'Fireworks', unlock: 1, event: 2 },
   { key: 'gold_pyro', name: 'Golden pyro', unlock: 1, event: 4 },
 ];

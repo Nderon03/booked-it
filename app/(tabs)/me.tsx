@@ -170,7 +170,7 @@ export default function Me() {
         <Card tone="gold" style={{ paddingVertical: space(3) }}>
           <Row gap={3}>
             <Ionicons name="eye-off-outline" size={18} color={c.gold} />
-            <P style={{ flex: 1, fontSize: 14 }}>{myHidden} show{myHidden > 1 ? 's' : ''} waiting to be revealed — your XP will update when you reveal {myHidden > 1 ? 'them' : 'it'}.</P>
+            <P style={{ flex: 1, fontSize: 14 }}>{myHidden} show{myHidden > 1 ? 's' : ''} waiting to be revealed. Your XP will update when you reveal {myHidden > 1 ? 'them' : 'it'}.</P>
           </Row>
         </Card>
       ) : null}

@@ -101,7 +101,7 @@ export async function settle(db: SupabaseClient, showId: string, actor: string |
     const { error } = await db.rpc('apply_settlement', { p_show: showId, p_questions: payload.questions, p_scores: payload.scores, p_actor: actor });
     if (error) throw new Error(error.message);
     await updateStoryline(db, showId, matches);
-    await push(db, { users: pickers }, wasSettled ? `Scores corrected for ${show.title}` : `Results are in for ${show.title}`, 'Tap to reveal — no spoilers until you do.', `/show/${showId}`);
+    await push(db, { users: pickers }, wasSettled ? `Scores corrected for ${show.title}` : `Results are in for ${show.title}`, 'Tap to reveal. No spoilers until you do.', `/show/${showId}`);
   }
   return { complete: out.complete, blocked: out.blocked, outcomes: out.outcomes, published: write && out.complete, players: new Set(out.scores.map((s) => s.userId)).size };
 }

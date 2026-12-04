@@ -58,7 +58,7 @@ export default function SignUp() {
 
   if (existing) {
     return (
-      <AuthShell kicker="Already in the ring" title="You have an account." subtitle={`${existing} is already signed up — it’s the same login for BOOKED IT and GRAND PIX. Sign in with that password.`} footer={<P muted>Not you? <LinkText onPress={() => { setExisting(null); setStep(2); }}>Use another email</LinkText></P>}>
+      <AuthShell kicker="Already in the ring" title="You have an account." subtitle={`${existing} already has an account. Sign in with that password.`} footer={<P muted>Not you? <LinkText onPress={() => { setExisting(null); setStep(2); }}>Use another email</LinkText></P>}>
         <Button title="Sign in" icon="log-in-outline" onPress={() => router.replace({ pathname: '/sign-in', params: { email: existing } })} />
         <P style={{ textAlign: 'center', fontSize: 14 }}><LinkText onPress={() => router.push('/forgot-password')}>Forgot the password?</LinkText></P>
       </AuthShell>
@@ -70,7 +70,7 @@ export default function SignUp() {
       <AuthShell kicker="One last step" title="Check your email." subtitle={`We sent a confirmation link to ${sentTo}. Tap it and you’re in.`} footer={<P muted>Wrong email? <LinkText onPress={() => { setSentTo(null); setStep(2); }}>Go back</LinkText></P>}>
         <Row gap={3}>
           <Ionicons name="mail-unread-outline" size={26} color={c.gold} />
-          <P muted style={{ flex: 1, fontSize: 14 }}>Can’t see it? Check spam or promotions — it can take a minute.</P>
+          <P muted style={{ flex: 1, fontSize: 14 }}>Can’t see it? Check spam or promotions. It can take a minute.</P>
         </Row>
         <Button variant="secondary" icon="refresh" title="Resend the email" loading={busy === 'resend'} onPress={async () => {
           setBusy('resend');

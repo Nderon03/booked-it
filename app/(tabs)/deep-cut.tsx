@@ -83,7 +83,7 @@ function Header({ today }: { today: Today }) {
 function IntroCard({ players, onStart }: { players: number; onStart: () => void }) {
   const rules: [React.ComponentProps<typeof Ionicons>['name'], string][] = [
     ['list', 'Seven questions. Each one asks you to name anyone who fits.'],
-    ['trending-up', 'Every correct answer scores — the fewer players who said the same name, the more it’s worth.'],
+    ['trending-up', 'Every correct answer scores. The fewer players who said the same name, the more it’s worth.'],
     ['star', 'Question 7 is the Deep Cut: a hard one worth double.'],
     ['ribbon', 'One go at each. New questions every day at midnight (UK).'],
   ];
@@ -157,7 +157,7 @@ function Ask({ q, total, onAnswered }: { q: TodayQuestion; total: number; onAnsw
             ))}
           </View>
         ) : null}
-        {unknown ? <P faint style={{ fontSize: 13 }}>Not in our list of WWE names — check the spelling, or try their ring name.</P> : null}
+        {unknown ? <P faint style={{ fontSize: 13 }}>Not in our list of WWE names. Check the spelling, or try their ring name.</P> : null}
       </View>
 
       <Button title={exact ? `Lock in ${exact.name}` : 'Pick a name from the list'} icon="checkmark" disabled={!exact} loading={submit.isPending} onPress={() => exact && go(exact.name)} />
@@ -167,7 +167,7 @@ function Ask({ q, total, onAnswered }: { q: TodayQuestion; total: number; onAnsw
         small
         disabled={submit.isPending}
         onPress={async () => {
-          if (await confirm({ title: 'Pass on this one?', message: 'You’ll score 0 for this question and can’t come back to it. A guess costs nothing — a wrong answer also scores 0.', confirmLabel: 'Pass', cancelLabel: 'Keep thinking', icon: 'play-skip-forward-outline' })) go(null);
+          if (await confirm({ title: 'Pass on this one?', message: 'You’ll score 0 for this question and can’t come back to it. A guess costs nothing. A wrong answer also scores 0.', confirmLabel: 'Pass', cancelLabel: 'Keep thinking', icon: 'play-skip-forward-outline' })) go(null);
         }}
       />
       {submit.error ? <P style={{ color: c.bad }}>{(submit.error as Error).message}</P> : null}
@@ -263,7 +263,7 @@ function Provisional() {
     <Row gap={2} style={{ alignItems: 'flex-start', backgroundColor: c.surfaceAlt, borderRadius: radius.sm, padding: space(3) }}>
       <Ionicons name="time-outline" size={16} color={c.muted} style={{ marginTop: 2 }} />
       <P faint style={{ flex: 1, fontSize: 13 }}>
-        Early points are an estimate based on how obvious the answer is. Everyone’s score is recalculated from the whole day’s answers, so playing first never costs you — it’s final at midnight.
+        Early points are an estimate based on how obvious the answer is. Everyone’s score is recalculated from the whole day’s answers, so playing first never costs you. It’s final at midnight.
       </P>
     </Row>
   );
@@ -327,7 +327,7 @@ function Final() {
         </Row>
         <View style={{ width: '100%', marginTop: space(3) }}>
           <Button
-            title={copied ? 'Copied — paste it in the group chat' : 'Share my result'}
+            title={copied ? 'Copied. Paste it in the group chat' : 'Share my result'}
             icon="share-social"
             variant="gold"
             onPress={async () => { if ((await shareMessage(shareText(r, deepCutUrl()))) === 'copied') setCopied(true); }}
