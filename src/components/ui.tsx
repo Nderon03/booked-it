@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { c, font, radius, space } from '@/theme/tokens';
+import { c, font, radius, space, themed } from '@/theme/tokens';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -261,9 +261,9 @@ export function Disclaimer() {
   return <P faint style={{ fontSize: 12, lineHeight: 17, textAlign: 'center', paddingHorizontal: space(4) }}>BOOKED IT is an unofficial fan game, not affiliated with or endorsed by WWE or any wrestling promotion. Free to play. No betting, no prizes.</P>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   column: { width: '100%', maxWidth: 600, alignSelf: 'center' },
-  display: { fontFamily: font.displayHeavy, fontSize: 42, lineHeight: 44, color: c.text, textTransform: 'uppercase', letterSpacing: 0.2, transform: [{ skewX: '-6deg' }], textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 12 },
+  display: { fontFamily: font.displayHeavy, fontSize: 42, lineHeight: 44, color: c.text, textTransform: 'uppercase', letterSpacing: 0.2, transform: [{ skewX: '-6deg' }], textShadowColor: c.glow, textShadowRadius: 12 },
   h1: { fontFamily: font.displayHeavy, fontSize: 30, lineHeight: 33, color: c.text, textTransform: 'uppercase', letterSpacing: 0.3, transform: [{ skewX: '-6deg' }] },
   chyron: { fontFamily: font.displayHeavy, fontSize: 17, lineHeight: 21, color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 1 },
   h2: { fontFamily: font.display, fontSize: 21, lineHeight: 24, color: c.text, textTransform: 'uppercase', letterSpacing: 0.4 },
@@ -284,7 +284,7 @@ const s = StyleSheet.create({
   pill: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 2, paddingHorizontal: space(2.5), paddingVertical: 3, transform: [{ skewX: '-12deg' }] },
   pillText: { fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase' },
   track: { height: 6, borderRadius: 3, backgroundColor: c.surfaceAlt, overflow: 'hidden' },
-});
+}));
 
 /** A screen's data didn't load: say why, offer a retry (never an endless spinner). */
 export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {

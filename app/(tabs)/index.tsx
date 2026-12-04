@@ -18,7 +18,7 @@ import { Button, Card, Disclaimer, Display, Empty, Label, Loading, P, Pill, Prog
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
-import { brandColor, c, font, radius, space } from '@/theme/tokens';
+import { brandColor, c, font, radius, space, scheme } from '@/theme/tokens';
 import { PosterBackdrop } from '@/components/Broadcast';
 import { EventBackdrop } from '@/components/EventBackdrop';
 import { eventTheme } from '@/lib/eventTheme';
@@ -136,7 +136,7 @@ function NextUp({ show, now }: { show: Show; now: number }) {
   const pickedFriends = (friends.data ?? []).filter((f) => f.picks > 0);
   const nameOf = (uid: string) => members.data?.members.find((m) => m.user_id === uid)?.profiles?.display_name ?? '?';
   return (
-    <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5), backgroundColor: '#0E0F14', borderColor: theme?.prestige === 'mega' ? color : `${color}55`, borderWidth: theme?.prestige === 'mega' ? 2 : undefined }}>
+    <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5), backgroundColor: c.panel, borderColor: theme?.prestige === 'mega' ? color : `${color}55`, borderWidth: theme?.prestige === 'mega' ? 2 : undefined }}>
       {theme ? <EventBackdrop theme={theme} /> : <PosterBackdrop color={color} />}
       <Row style={{ justifyContent: 'space-between' }}>
         <Slant color={color} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
@@ -145,7 +145,7 @@ function NextUp({ show, now }: { show: Show; now: number }) {
         {taped ? <Pill label="Taped" icon="videocam-outline" color={c.gold} /> : null}
       </Row>
       <View style={{ gap: space(1) }}>
-        <Display numberOfLines={2} style={theme?.prestige === 'mega' ? { fontSize: 44, lineHeight: 46, color: '#FFF6D8', textShadowColor: color, textShadowRadius: 18 } : undefined}>{show.title}</Display>
+        <Display numberOfLines={2} style={theme?.prestige === 'mega' ? { fontSize: 44, lineHeight: 46, color: scheme === 'light' ? c.text : '#FFF6D8', textShadowColor: scheme === 'light' ? 'transparent' : color, textShadowRadius: 18 } : undefined}>{show.title}</Display>
         {theme ? <Text style={{ fontFamily: font.bodySemi, fontSize: 12, letterSpacing: 1.6, color, textTransform: 'uppercase' }}>{theme.tag}</Text> : null}
         <P muted style={{ fontSize: 13.5 }}>{when(show.starts_at)}</P>
       </View>
@@ -154,8 +154,8 @@ function NextUp({ show, now }: { show: Show; now: number }) {
         <Label>{taped ? 'Picks close in' : 'Bell in'}</Label>
         <Row gap={2}>
           {parts.map(([label, n]) => (
-            <View key={label} style={{ flex: 1, backgroundColor: '#07080B', borderRadius: 4, borderWidth: 1, borderColor: `${color}44`, paddingVertical: space(2.5), alignItems: 'center' }}>
-              <Text style={{ fontFamily: font.displayHeavy, fontSize: 36, lineHeight: 38, color: '#FFF4E6', textShadowColor: color, textShadowRadius: 12 }}>{String(n).padStart(2, '0')}</Text>
+            <View key={label} style={{ flex: 1, backgroundColor: c.panelDeep, borderRadius: 4, borderWidth: 1, borderColor: `${color}44`, paddingVertical: space(2.5), alignItems: 'center' }}>
+              <Text style={{ fontFamily: font.displayHeavy, fontSize: 36, lineHeight: 38, color: c.text, textShadowColor: scheme === 'light' ? 'transparent' : color, textShadowRadius: 12 }}>{String(n).padStart(2, '0')}</Text>
               <Label style={{ fontSize: 10 }}>{label}</Label>
             </View>
           ))}
@@ -334,7 +334,7 @@ function OnAirCard({ show, phase, now }: { show: Show; phase: OnAirPhase; now: n
     ? 'The show’s over. Points land as soon as two results sources agree.'
     : mine.length ? `Your ${mine.length} of ${total} picks are in.${lockLabel ? ` Lock on ${lockLabel}.` : ''}` : 'You didn’t make picks for this one. Follow along anyway.';
   return (
-    <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(3), paddingVertical: space(5), backgroundColor: '#0E0F14', borderColor: `${c.primary}88` }}>
+    <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(3), paddingVertical: space(5), backgroundColor: c.panel, borderColor: `${c.primary}88` }}>
       {theme ? <EventBackdrop theme={theme} /> : <PosterBackdrop color={color} />}
       <Row gap={2}>
         <Animated.View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary, opacity: phase === 'live' ? pulse : 1 }} />

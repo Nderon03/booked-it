@@ -19,7 +19,7 @@ import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { MATCH_TYPES, isFieldMatch } from '@game/matchTypes.ts';
-import { brandColor, c, font, radius, space } from '@/theme/tokens';
+import { brandColor, c, font, radius, space, scheme } from '@/theme/tokens';
 
 const STIP_LABEL: Record<string, string> = Object.fromEntries(MATCH_TYPES.filter((t) => t.key !== 'standard').map((t) => [t.key, t.label]));
 
@@ -137,7 +137,7 @@ export default function ShowScreen() {
           <View style={{ borderRadius: radius.lg, overflow: 'hidden', borderWidth: theme.prestige === 'mega' ? 2 : 1, borderColor: theme.prestige === 'mega' ? theme.accent : `${theme.accent}66`, paddingHorizontal: space(4), paddingVertical: theme.prestige === 'mega' ? space(8) : space(6), gap: space(1.5) }}>
             <EventBackdrop theme={theme} />
             <Text style={{ fontFamily: font.bodySemi, fontSize: 11.5, letterSpacing: 2, color: theme.accent }}>{SHOW_KIND_LABEL[s.kind].toUpperCase()} · {when(s.starts_at).toUpperCase()}</Text>
-            <Display style={theme.prestige === 'mega' ? { fontSize: 46, lineHeight: 48, color: '#FFF6D8', textShadowColor: theme.accent, textShadowRadius: 18 } : { color: '#FFFFFF' }}>{s.title}</Display>
+            <Display style={theme.prestige === 'mega' ? { fontSize: 46, lineHeight: 48, color: scheme === 'light' ? c.text : '#FFF6D8', textShadowColor: scheme === 'light' ? 'transparent' : theme.accent, textShadowRadius: 18 } : { color: c.text }}>{s.title}</Display>
             <Text style={{ fontFamily: font.bodySemi, fontSize: 12.5, letterSpacing: 1.6, color: theme.accent, textTransform: 'uppercase' }}>{theme.tag}</Text>
           </View>
         ) : (
@@ -462,7 +462,7 @@ function MatchHeader({ match, picked }: { match: MatchRow; picked: 0 | 1 | null 
     return (
       <View style={{ gap: space(2) }}>
         {tags}
-        <View style={{ borderRadius: 6, overflow: 'hidden', borderWidth: 1, borderColor: c.border, padding: space(3.5), backgroundColor: '#0B0C10' }}>
+        <View style={{ borderRadius: 6, overflow: 'hidden', borderWidth: 1, borderColor: c.border, padding: space(3.5), backgroundColor: c.panel }}>
           <PosterBackdrop color={match.stipulation === 'rumble' ? c.gold : c.primary} />
           <Text style={headerStyle}>{match.name ?? STIP_LABEL[match.stipulation] ?? 'Match'}</Text>
           <P muted style={{ fontSize: 12.5 }}>{match.sides.length} {match.stipulation === 'rumble' ? 'announced so far' : 'in the match'}{match.sides.length <= 8 ? ` · ${match.sides.map((sd) => sd.label).join(', ')}` : ''}</P>
@@ -569,7 +569,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
         {revealResults && breakdown ? <Points value={breakdown.points} /> : null}
       </Row>
       {voided ? (
-        <Row gap={3} style={{ backgroundColor: '#14151B', borderRadius: 6, borderWidth: 1, borderColor: c.borderStrong, padding: space(3) }}>
+        <Row gap={3} style={{ backgroundColor: c.surfaceAlt, borderRadius: 6, borderWidth: 1, borderColor: c.borderStrong, padding: space(3) }}>
           <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#000', borderWidth: 2, borderColor: c.faint, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="close" size={20} color={c.muted} />
           </View>

@@ -5,6 +5,7 @@
  */
 import React, { useId, useState } from 'react';
 import { View, type ViewStyle } from 'react-native';
+import { scheme } from '@/theme/tokens';
 import Svg, { Circle, Defs, LinearGradient, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { EventTheme } from '@/lib/eventTheme';
 import { Burst, Shimmer, useReducedMotion } from './CardFx';
@@ -16,7 +17,7 @@ export function EventBackdrop({ theme, style }: { theme: EventTheme; style?: Vie
   const [a, b] = theme.colors;
   const { w, h } = size;
   return (
-    <View pointerEvents="none" onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' }, style]}>
+    <View pointerEvents="none" onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden', opacity: scheme === 'light' ? 0.2 : 1 }, style]}>
       {w ? (
         <Svg width={w} height={h}>
           <Defs>

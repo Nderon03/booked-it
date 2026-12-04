@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AppearancePicker } from '@/components/AppearancePicker';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +21,10 @@ import { useCareer, useFriendships } from '@/lib/social';
 import { RecapButton } from '@/components/RecapButton';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
+
+type MeTab = 'profile' | 'badges' | 'settings';
+// kept outside the screen so switching light/dark (which remounts the app) leaves you where you were
+let lastTab: MeTab = 'profile';
 
 export default function Me() {
   const { profile, profileError, refreshProfile, signOut, userId, session } = useAuth();
@@ -49,7 +54,8 @@ export default function Me() {
 
   const stats = useMemo(() => statsFor(userId ?? '', global.data ?? []), [userId, global.data]);
   const level = levelFor(stats.xp);
-  const [tab, setTab] = useState<'profile' | 'badges' | 'settings'>('profile');
+  const [tab, setTabState] = useState<MeTab>(lastTab);
+  const setTab = (t: MeTab) => { lastTab = t; setTabState(t); };
   const streak = weeklyStreak(userId ?? '', global.data, shows.data ?? [], new Date());
   const dcStats = useDeepCutStats();
   const h2h = useHeadToHeadWins(shows.data);
@@ -252,6 +258,7 @@ export default function Me() {
           </Row>
         </Card>
 
+        <Card><AppearancePicker /></Card>
         <SoundSetting />
         <ReminderSetting />
         <InstallSetting />
