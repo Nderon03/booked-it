@@ -18,7 +18,7 @@ create index if not exists reactions_author on public.reactions (author);
 
 -- Friends (accepted) or in a group together right now.
 create or replace function public.connected(a uuid, b uuid) returns boolean
-language sql stable security definer set search_path = public, extensions, public as $$
+language sql stable security definer set search_path = public, extensions as $$
   select exists (select 1 from public.friendships where user_a = least(a, b) and user_b = greatest(a, b) and status = 'accepted')
       or exists (select 1 from public.memberships m1 join public.memberships m2 on m2.group_id = m1.group_id
                  where m1.user_id = a and m2.user_id = b and m1.left_at is null and m2.left_at is null)
@@ -26,7 +26,7 @@ $$;
 
 -- Is there a locked pick of the owner's behind this target?
 create or replace function public.reaction_target_open(p_owner uuid, p_target text) returns boolean
-language plpgsql stable security definer set search_path = public, extensions, public as $$
+language plpgsql stable security definer set search_path = public, extensions as $$
 begin
   if p_target ~ '^lock:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return exists (select 1 from public.picks p join public.shows s on s.id = p.show_id
@@ -45,7 +45,7 @@ create policy reactions_read on public.reactions for select to authenticated
 
 -- React to someone's pick (p_emoji null takes your reaction back).
 create or replace function public.react(p_owner uuid, p_target text, p_emoji text) returns void
-language plpgsql security definer set search_path = public, extensions, public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_me uuid := auth.uid();
 begin
