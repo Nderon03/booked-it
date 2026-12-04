@@ -35,7 +35,8 @@ export function UnlockMoment() {
     const now: Snapshot = {
       level: career.level.level,
       eventTier: career.eventTier,
-      titles: TITLES.filter((t) => titleEarned(t, career.level.level, career.badges, career.eventTier)).map((t) => t.key),
+      titles: TITLES.filter((t) => titleEarned(t, career.level.level, career.earned, career.eventTier)).map((t) => t.key),
+      occasions: career.occasions.map((o) => o.key),
     };
     AsyncStorage.getItem(KEY(userId!))
       .then((raw) => {
@@ -45,7 +46,7 @@ export function UnlockMoment() {
         else return AsyncStorage.setItem(KEY(userId!), JSON.stringify(now));
       })
       .catch(() => {});
-  }, [ready, career.badges, career.level.level, career.eventTier, userId]);
+  }, [ready, career.earned, career.occasions, career.level.level, career.eventTier, userId]);
 
   const close = (go?: boolean) => {
     if (news && userId) AsyncStorage.setItem(KEY(userId), JSON.stringify(news.now)).catch(() => {});
@@ -54,12 +55,12 @@ export function UnlockMoment() {
   };
 
   if (!news || !profile) return null;
-  return <Reveal name={profile.display_name} username={profile.username} choices={profile} news={news.news} level={career.level} eventTier={career.eventTier} badges={career.badges} streak={career.streak.current} onClose={close} />;
+  return <Reveal name={profile.display_name} username={profile.username} choices={profile} news={news.news} level={career.level} eventTier={career.eventTier} badges={career.earned} streak={career.streak.current} onClose={close} />;
 }
 
 export function Reveal({ name, username, choices, news, level, eventTier, badges, streak, onClose }: {
   name: string; username?: string | null; choices: CardChoices;
-  news: UnlockNews; level: ReturnType<typeof useCareer>['level']; eventTier: number; badges: ReturnType<typeof useCareer>['badges']; streak: number;
+  news: UnlockNews; level: ReturnType<typeof useCareer>['level']; eventTier: number; badges: ReturnType<typeof useCareer>['earned']; streak: number;
   onClose: (go?: boolean) => void;
 }) {
   const { width } = useWindowDimensions();
@@ -73,8 +74,8 @@ export function Reveal({ name, username, choices, news, level, eventTier, badges
   // a new frame tier gets its own moment: the old frame breaks and the new one slams on
   const was = tierFor(news.from), tier = tierFor(level.level);
   const tierUp = news.levelUp && was !== tier ? was : undefined;
-  const headline = news.levelUp ? `LEVEL ${level.level}` : news.eventUp ? 'PLE REWARD' : 'NEW TITLE';
-  const sub = news.levelUp ? (tierUp ? `${level.title} · ${TIER_NAME[tier]} frame` : level.title) : news.eventUp ? EVENT_TIERS[eventTier] : 'Earned with a badge';
+  const headline = news.levelUp ? `LEVEL ${level.level}` : news.eventUp ? 'PLE REWARD' : news.occasion ? 'LIMITED EDITION' : 'NEW TITLE';
+  const sub = news.levelUp ? (tierUp ? `${level.title} · ${TIER_NAME[tier]} frame` : level.title) : news.eventUp ? EVENT_TIERS[eventTier] : news.occasion ? `Only for those who played ${news.occasion}` : 'Earned with a badge';
   return (
     <Modal transparent animationType="fade" visible onRequestClose={() => onClose()}>
       <View style={{ flex: 1, backgroundColor: '#07080B', alignItems: 'center', justifyContent: 'center', padding: space(4) }}>

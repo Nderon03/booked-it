@@ -133,6 +133,26 @@ export function CardPattern({ look, width, height }: { look: Look; width: number
 
       {k === 'ple' ? <PleArena width={width} height={height} tier={look.eventTier} /> : null}
 
+      {k === 'mania' ? (
+        // the biggest night of the year: an open-air stadium at night, a towering stage, pyro columns
+        <G>
+          <Rect x={0} y={0} width={width} height={height} fill="#05030F" opacity={0.35} />
+          {Array.from({ length: 40 }, (_, i) => <Circle key={`s${i}`} cx={rand(i, 131) * width} cy={rand(i, 132) * height * 0.35} r={0.5 + rand(i, 133)} fill="#FFFFFF" opacity={0.6} />)}
+          <Path d={`M0 ${height * 0.5} Q${width / 2} ${height * 0.28} ${width} ${height * 0.5} L${width} ${height} L0 ${height} Z`} fill="#000000" opacity={0.35} />
+          {Array.from({ length: 36 }, (_, i) => <Circle key={`p${i}`} cx={rand(i, 134) * width} cy={height * (0.5 + rand(i, 135) * 0.45)} r={1.1} fill={i % 4 ? '#FFFFFF' : '#F2C14E'} opacity={0.75} />)}
+          <Polygon points={`${width * 0.56},${height * 0.62} ${width * 0.96},${height * 0.62} ${width * 0.9},${height * 0.16} ${width * 0.62},${height * 0.16}`} fill="#1A1033" opacity={0.75} />
+          <Rect x={width * 0.64} y={height * 0.2} width={width * 0.24} height={height * 0.24} fill="#7C3AED" opacity={0.55} />
+          <Rect x={width * 0.64} y={height * 0.2} width={width * 0.24} height={height * 0.24} fill="none" stroke="#F2C14E" strokeWidth={1.5} opacity={0.8} />
+          {[0.6, 0.92].map((x, i) => (
+            <G key={`py${i}`}>
+              <Polygon points={`${width * x - 3},${height * 0.62} ${width * x + 3},${height * 0.62} ${width * x + 9},${height * 0.04} ${width * x - 9},${height * 0.04}`} fill="#F97316" opacity={0.35} />
+              <Polygon points={`${width * x - 1.5},${height * 0.62} ${width * x + 1.5},${height * 0.62} ${width * x + 4},${height * 0.1} ${width * x - 4},${height * 0.1}`} fill="#FDE68A" opacity={0.7} />
+            </G>
+          ))}
+          <Path d={`M${width * 0.76} ${height * 0.62} L${width * 0.5} ${height * 0.95}`} stroke="#F2C14E" strokeWidth={3} opacity={0.5} />
+        </G>
+      ) : null}
+
       {/* a soft shade at the bottom so text always reads */}
       <Rect x={0} y={height * 0.6} width={width} height={height * 0.4} fill={b} opacity={0.15} />
     </Svg>

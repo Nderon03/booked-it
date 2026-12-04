@@ -4,6 +4,7 @@
  * saving keeps only what you've unlocked.
  */
 import React, { useState } from 'react';
+import { occasion } from '@/lib/occasions';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ARTS, CATCHPHRASE_MAX, EFFECTS, EMBLEMS, FAV_MAX, GEAR_COLORS, PATTERNS, TIER_NAMES, TITLES, EVENT_WHY, isOpen, keepUnlocked, lockedChoices, nextUnlock, titleEarned, tryOnLook, type CardChoices, type Look } from '@/lib/cosmetics';
@@ -14,8 +15,10 @@ import { Belt, Mask, Medallion } from './Art';
 import { Button, Card, ErrorText, Input, Label, P, Row } from './ui';
 import { c, font, radius, space } from '@/theme/tokens';
 
-export function CardEditor({ name, username, level, streak, badges, allBadges = [], eventTier = 0, saved, onSave }: {
+export function CardEditor({ name, username, level, streak, badges, allBadges = [], eventTier = 0, occasions = [], saved, onSave }: {
   name: string; username?: string | null; level: LevelInfo; streak: number; badges: Badge[]; allBadges?: Badge[]; eventTier?: number;
+  /** the real shows you've played that open limited items (lib/occasions) */
+  occasions?: { key: string; tier: number }[];
   saved: CardChoices; onSave: (choices: CardChoices) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<CardChoices>(saved);
@@ -27,7 +30,8 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
   // the preview shows exactly what you picked, locked or not
   // tried-on picks show as chosen; the metal and finish are your real level's
   const look = { ...tryOnLook(draft), eventTier: Math.max(1, eventTier), level: level.level };
-  const locked = lockedChoices(draft, level.level, allBadges, eventTier);
+  const earned = [...allBadges, ...occasions];
+  const locked = lockedChoices(draft, level.level, earned, eventTier);
   const clean = (ch: CardChoices) => ({
     card_color: ch.card_color ?? null,
     card_emblem: ch.card_emblem ?? null,
@@ -38,7 +42,7 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
     card_effect: ch.card_effect ?? null,
     card_title: ch.card_title ?? null,
   });
-  const toSave = clean(keepUnlocked(draft, saved, level.level, allBadges, eventTier));
+  const toSave = clean(keepUnlocked(draft, saved, level.level, earned, eventTier));
   const changed = JSON.stringify(toSave) !== JSON.stringify(clean(saved));
   const next = nextUnlock(level.level);
 
@@ -67,7 +71,7 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
           </Row>
           {locked.map((l) => <P key={l.field} style={{ fontSize: 13 }}>{l.name} <Text style={{ color: c.muted }}>· {l.why.startsWith('level') ? 'unlocks at' : l.why.endsWith('badge') ? 'earned with a' : 'earned by'} {l.why}</Text></P>)}
           <Row gap={2} style={{ flexWrap: 'wrap' }}>
-            <Button small variant="secondary" icon="arrow-undo" title="Back to my look" onPress={() => setDraft(keepUnlocked(draft, saved, level.level, allBadges, eventTier))} />
+            <Button small variant="secondary" icon="arrow-undo" title="Back to my look" onPress={() => setDraft(keepUnlocked(draft, saved, level.level, earned, eventTier))} />
           </Row>
           <P faint style={{ fontSize: 12 }}>Everyone else sees your card without these until you unlock them. Saving keeps your unlocked picks.</P>
         </View>
@@ -116,7 +120,7 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
           <Section title="Ring gear colours" hint="Your colours, everywhere: the card, your art and your badge in every list.">
             <Grid cols={4}>
               {GEAR_COLORS.map((g) => (
-                <Tile key={g.key} name={g.name} on={look.color.key === g.key} locked={g.unlock > level.level} why={`LVL ${g.unlock}`} onPress={() => set({ card_color: g.key })} height={58}>
+                <Tile key={g.key} name={g.name} on={look.color.key === g.key} locked={!isOpen(g, level.level, eventTier, earned)} why={g.occasion ? '★ LIMITED' : `LVL ${g.unlock}`} event={!!g.occasion} onPress={() => set({ card_color: g.key })} height={58}>
                   <View>
                     <MiniCard look={{ ...look, color: g, effect: EFFECTS[0] }} />
                     <View style={{ position: 'absolute', left: -4, bottom: -6 }}>
@@ -134,7 +138,7 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
             <Section title="Arena">
               <Grid cols={4}>
                 {PATTERNS.map((x) => (
-                  <Tile key={x.key} name={x.name} on={look.pattern.key === x.key} locked={!isOpen(x, level.level, eventTier)} why={x.event !== undefined ? '★ PLE' : `LVL ${x.unlock}`} event={x.event !== undefined} onPress={() => set({ card_pattern: x.key })} height={48}>
+                  <Tile key={x.key} name={x.name} on={look.pattern.key === x.key} locked={!isOpen(x, level.level, eventTier, earned)} why={x.occasion ? '★ LIMITED' : x.event !== undefined ? '★ PLE' : `LVL ${x.unlock}`} event={x.event !== undefined || !!x.occasion} onPress={() => set({ card_pattern: x.key })} height={48}>
                     <MiniCard look={{ ...look, pattern: x, effect: EFFECTS[0] }} />
                   </Tile>
                 ))}
@@ -143,7 +147,7 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
             <Section title="Effect" hint="These move on your card (they stay still if your phone asks for less motion).">
               <Grid cols={4}>
                 {EFFECTS.map((x) => (
-                  <Tile key={x.key} name={x.name} on={look.effect.key === x.key} locked={!isOpen(x, level.level, eventTier)} why={x.event !== undefined ? '★ PLE' : `LVL ${x.unlock}`} event={x.event !== undefined} onPress={() => set({ card_effect: x.key })} height={48}>
+                  <Tile key={x.key} name={x.name} on={look.effect.key === x.key} locked={!isOpen(x, level.level, eventTier, earned)} why={x.occasion ? '★ LIMITED' : x.event !== undefined ? '★ PLE' : `LVL ${x.unlock}`} event={x.event !== undefined || !!x.occasion} onPress={() => set({ card_effect: x.key })} height={48}>
                     <MiniCard look={{ ...look, effect: x }} />
                   </Tile>
                 ))}
@@ -158,8 +162,8 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
             <View style={{ gap: space(2) }}>
               {[null, ...TITLES].map((t) => {
                 const on = (look.title?.key ?? null) === (t?.key ?? null);
-                const lockedT = t ? !titleEarned(t, level.level, allBadges, eventTier) : false;
-                const why = !t ? '' : t.event !== undefined ? EVENT_WHY[t.event] : t.level ? `reaching level ${t.level}` : `a ${TIER_NAMES[t.tier ?? 1]} ${allBadges.find((b) => b.key === t.badge)?.name ?? (t.badge ?? '').replace(/-/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase())} badge`;
+                const lockedT = t ? !titleEarned(t, level.level, earned, eventTier) : false;
+                const why = !t ? '' : t.occasion ? occasion(t.occasion)?.how ?? '' : t.event !== undefined ? EVENT_WHY[t.event] : t.level ? `reaching level ${t.level}` : `a ${TIER_NAMES[t.tier ?? 1]} ${allBadges.find((b) => b.key === t.badge)?.name ?? (t.badge ?? '').replace(/-/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase())} badge`;
                 return (
                   <Pressable key={t?.key ?? 'none'} onPress={() => set({ card_title: t?.key ?? null })} accessibilityRole="button" accessibilityState={{ selected: on }}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), borderRadius: radius.md, borderWidth: on ? 2 : 1, borderColor: on ? (lockedT ? c.gold : c.text) : t && t.event !== undefined ? `${c.gold}99` : c.border, backgroundColor: c.surfaceAlt, opacity: lockedT && !on ? 0.6 : 1 }}>
@@ -249,7 +253,7 @@ function Tile({ name, on, locked, why, event, onPress, height, children }: { nam
       {locked || event ? (
         <Row gap={1}>
           {locked ? <Ionicons name="lock-closed" size={9} color={on ? c.gold : c.faint} /> : null}
-          <Text style={{ fontSize: 9, color: event ? c.gold : on ? c.gold : c.faint }} numberOfLines={1}>{event && !locked ? '★ PLE' : why}</Text>
+          <Text style={{ fontSize: 9, color: event ? c.gold : on ? c.gold : c.faint }} numberOfLines={1}>{why}</Text>
         </Row>
       ) : null}
       {on ? <View style={{ position: 'absolute', top: 4, right: 4 }}><Ionicons name="checkmark-circle" size={15} color={locked ? c.gold : c.good} /></View> : null}

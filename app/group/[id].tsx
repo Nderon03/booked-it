@@ -16,6 +16,7 @@ import { inviteUrl } from '@/lib/invite';
 import type { ScoreRow, Show } from '@/lib/types';
 import { BeltMark } from '@/components/Logo';
 import { useConfirm } from '@/components/Confirm';
+import { peek } from '@/components/CardPeek';
 import { useFriendships } from '@/lib/social';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -129,7 +130,7 @@ export default function GroupScreen() {
             const me = r.userId === userId;
             const m = medal(i);
             return (
-              <Pressable key={r.userId} onPress={() => router.push(`/player/${r.userId}`)} accessibilityRole="link" accessibilityLabel={`${nameOf(r.userId)}. Open player card`}>
+              <Pressable key={r.userId} onPress={() => peek(r.userId)} accessibilityRole="link" accessibilityLabel={`${nameOf(r.userId)}. Open player card`}>
               <Row gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3.25), borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: me ? c.primarySoft : undefined }}>
                 <View style={{ width: 28, height: 28, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: m ? `${m}26` : 'transparent' }}>
                   <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, color: m ?? c.faint }}>{i + 1}</Text>
@@ -161,7 +162,7 @@ export default function GroupScreen() {
           <SectionHeader title="Members" />
           <Row style={{ flexWrap: 'wrap' }} gap={2}>
             {members.map((mm) => (
-              <Pressable key={mm.user_id} onPress={() => router.push(`/player/${mm.user_id}`)} accessibilityRole="link">
+              <Pressable key={mm.user_id} onPress={() => peek(mm.user_id)} accessibilityRole="link">
               <Row gap={2} style={{ backgroundColor: c.surface, borderRadius: radius.pill, paddingRight: space(3), borderWidth: 1, borderColor: mm.role === 'owner' ? `${c.gold}66` : c.border }}>
                 <Avatar name={mm.profiles?.display_name ?? '?'} size={28} />
                 <P style={{ fontSize: 13 }}>{mm.profiles?.display_name}</P>

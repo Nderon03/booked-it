@@ -13,6 +13,7 @@ import { hiddenShows } from './leaderboard';
 import { badgesFor, levelFor, statsFor, type DeepCutStats } from './progress';
 import { weeklyStreak } from './engagement';
 import { eventTier } from './events';
+import { occasionsFor } from './occasions';
 import { useAuth } from '@/providers/AuthProvider';
 
 export const CARD_COLUMNS = 'id, display_name, username, showcase, card_color, card_emblem, catchphrase, fav_wrestler, card_art, card_pattern, card_effect, card_title';
@@ -76,7 +77,9 @@ export function useCareer(id: string | undefined, headToHeadWins = 0) {
     // best finish at a Premium Live Event, for the PLE-only card rewards
     const ple = new Set(shows.filter((s) => s.kind === 'ple').map((s) => s.id));
     const tier = eventTier(uid, rows.filter((r) => r.group_id === null && ple.has(r.show_id)).map((r) => ({ event: r.show_id, user_id: r.user_id, points: r.points })));
-    return { stats, level: levelFor(stats.xp), streak, badges, rows, eventTier: tier, ready: allReady };
+    // limited items from real occasions (WrestleMania), checked alongside badges
+    const occasions = occasionsFor(uid, rows, shows);
+    return { stats, level: levelFor(stats.xp), streak, badges, occasions, earned: [...badges, ...occasions], rows, eventTier: tier, ready: allReady };
   }, [id, rows, shows, dc.data, headToHeadWins, allReady]);
 }
 

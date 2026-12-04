@@ -3,6 +3,7 @@ import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { CardPeekHost } from '@/components/CardPeek';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold } from '@expo-google-fonts/barlow-condensed';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
@@ -111,6 +112,7 @@ export default function RootLayout() {
             <StatusBar style="light" />
             {isConfigured ? <Gate /> : <NotConfigured />}
             <Entrance />
+            {isConfigured ? <CardPeekHost /> : null}
           </ConfirmProvider>
         </AuthProvider>
       </QueryClientProvider>

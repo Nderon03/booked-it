@@ -11,6 +11,7 @@ import { levelFor, statsFor } from '@/lib/progress';
 import { useFindPlayers, useFriendAction, useFriendships, usePlayers, useVisibleGlobalScores, type PlayerProfile } from '@/lib/social';
 import { PlayerAvatar } from '@/components/PlayerCard';
 import { Button, Card, Empty, ErrorText, Input, LoadError, Loading, P, Row, Screen, SectionHeader, Strong } from '@/components/ui';
+import { peek } from '@/components/CardPeek';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
@@ -106,7 +107,7 @@ export default function Friends() {
           <SectionHeader title="You and your friends · all time" />
           <Card style={{ padding: 0, gap: 0 }}>
             {table.map((r, i) => (
-              <Pressable key={r.id} onPress={() => router.push(`/player/${r.id}`)} accessibilityRole="link">
+              <Pressable key={r.id} onPress={() => peek(r.id)} accessibilityRole="link">
                 <Row gap={3} style={{ paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: i ? 1 : 0, borderTopColor: c.border, backgroundColor: r.id === userId ? c.primarySoft : undefined }}>
                   <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, color: i === 0 ? c.gold : c.faint, width: 22 }}>{i + 1}</Text>
                   <Strong style={{ flex: 1 }} numberOfLines={1}>{nameOf(r.id)}{r.id === userId ? <Text style={{ color: c.muted, fontFamily: font.body }}>  (you)</Text> : null}</Strong>
