@@ -9,7 +9,8 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { lookFor, shownBadges } from '@/lib/cosmetics';
 import { useCareer, useFriendAction, useFriendships, usePlayer, versus } from '@/lib/social';
-import { PlayerCard, TIER_COLOR } from '@/components/PlayerCard';
+import { TIER_COLOR } from '@/components/PlayerCard';
+import { FlipCard } from '@/components/FlipCard';
 import { Button, Card, ErrorText, Label, LoadError, Loading, P, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -55,7 +56,8 @@ export default function PlayerProfile() {
     <Screen>
       <Stack.Screen options={{ title: me ? 'Your card' : p.display_name }} />
       <View onLayout={(e) => setWidth(Math.min(520, e.nativeEvent.layout.width))} style={{ alignItems: 'center' }}>
-        {width ? <PlayerCard width={width} name={p.display_name} username={p.username} look={look} level={career.level} streak={career.streak.current} badges={shown} /> : null}
+        {width ? <FlipCard width={width} name={p.display_name} username={p.username} look={look} level={career.level} streak={career.streak.current} badges={shown} stats={career.stats} /> : null}
+        <P faint style={{ fontSize: 12, marginTop: space(1.5) }}>Tap the card to turn it over</P>
       </View>
       {friendButton()}
       <ErrorText error={act.error} />

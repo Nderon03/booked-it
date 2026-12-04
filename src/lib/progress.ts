@@ -178,3 +178,15 @@ export function badgesFor(userId: string, globalRows: ScoreRow[], extra: { showS
     tiered('dc-champ', 'Trivia Champ', 'DEEP CUT weeks finished top', 'trophy', dc?.weekly_wins ?? 0, [1, 5, 15, 40]),
   ];
 }
+
+/** The numbers on the back of a card. */
+export function backStats(s: Stats): { label: string; value: string }[] {
+  return [
+    { label: 'Shows', value: String(s.shows) },
+    { label: 'Points', value: String(s.points) },
+    { label: 'Accuracy', value: s.picks ? `${Math.round(s.accuracy * 100)}%` : '–' },
+    { label: 'Best show', value: s.bestShow ? `${s.bestShow.points} pts` : '–' },
+    { label: 'Bold calls', value: String(s.boldCalls) },
+    { label: 'Show wins', value: String(s.showWins) },
+  ];
+}

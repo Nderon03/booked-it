@@ -7,7 +7,7 @@ import { ActivityIndicator, Animated, Modal, Platform, Pressable, Text, View, us
 import { router } from 'expo-router';
 import { lookFor, shownBadges } from '@/lib/cosmetics';
 import { useCareer, usePlayer } from '@/lib/social';
-import { PlayerCard } from './PlayerCard';
+import { FlipCard } from './FlipCard';
 import { Button } from './ui';
 import { c, font, space } from '@/theme/tokens';
 
@@ -43,9 +43,9 @@ function Peek({ id, onClose }: { id: string; onClose: () => void }) {
           <Animated.View style={{ alignItems: 'center', gap: space(3), opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) }] }}>
             {/* taps on the card itself shouldn't close it (you can tilt it) */}
             <Pressable onPress={() => {}} accessible={false}>
-              <PlayerCard width={cardW} name={p.display_name} username={p.username} look={lookFor(p, career.level.level, career.earned, career.eventTier)} level={career.level} streak={career.streak.current} badges={shownBadges(p.showcase, career.badges)} />
+              <FlipCard width={cardW} name={p.display_name} username={p.username} look={lookFor(p, career.level.level, career.earned, career.eventTier)} level={career.level} streak={career.streak.current} badges={shownBadges(p.showcase, career.badges)} stats={career.stats} />
             </Pressable>
-            <Text style={{ fontFamily: font.bodySemi, fontSize: 13, letterSpacing: 1.5, color: c.gold }}>LEVEL {career.level.level} · {career.level.title.toUpperCase()}</Text>
+            <Text style={{ fontFamily: font.bodySemi, fontSize: 12, letterSpacing: 1.5, color: c.muted }}>TAP THE CARD TO TURN IT OVER</Text>
             <View style={{ flexDirection: 'row', gap: space(2) }}>
               <Button title="Full card" icon="person-outline" onPress={view} />
               <Button title="Close" variant="secondary" onPress={onClose} />
