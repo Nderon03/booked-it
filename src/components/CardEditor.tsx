@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { occasion } from '@/lib/occasions';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ARTS, BELTS, MASKS, materialFor, CATCHPHRASE_MAX, EFFECTS, EMBLEMS, FAV_MAX, GEAR_COLORS, PATTERNS, TIER_NAMES, TITLES, EVENT_WHY, isOpen, keepUnlocked, lockedChoices, nextUnlock, titleEarned, tryOnLook, type CardChoices, type Look } from '@/lib/cosmetics';
+import { ARTS, BELTS, MASKS, MATERIALS, materialFor, CATCHPHRASE_MAX, EFFECTS, EMBLEMS, FAV_MAX, GEAR_COLORS, PATTERNS, TIER_NAMES, TITLES, EVENT_WHY, isOpen, keepUnlocked, lockedChoices, nextUnlock, titleEarned, tryOnLook, type CardChoices, type Look } from '@/lib/cosmetics';
 import type { Badge, LevelInfo } from '@/lib/progress';
 import { PlayerCard } from './PlayerCard';
 import { CardEffect, CardPattern } from './CardFx';
@@ -26,10 +26,15 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [tab, setTab] = useState<Tab>('art');
+  // a level you're previewing from the cabinet (your mask, belt or medallion at that level), or null for yours
+  const [peek, setPeek] = useState<number | null>(null);
   const set = (patch: CardChoices) => setDraft((d) => ({ ...d, ...patch }));
   // the preview shows exactly what you picked, locked or not
   // tried-on picks show as chosen; the metal and finish are your real level's
-  const look = { ...tryOnLook(draft), eventTier: Math.max(1, eventTier), level: level.level };
+  const look = { ...tryOnLook(draft), eventTier: Math.max(1, eventTier), level: peek ?? level.level };
+  const mine = { ...look, level: level.level };
+  const cabinet = look.art.key === 'mask' ? MASKS : look.art.key === 'belt' ? BELTS : MATERIALS.map((x) => ({ from: x.from, name: x.m.name }));
+  const peeking = peek ? cabinet.find((x) => materialFor(x.from).key === materialFor(peek).key) : null;
   const earned = [...allBadges, ...occasions];
   const locked = lockedChoices(draft, level.level, earned, eventTier);
   const clean = (ch: CardChoices) => ({
@@ -63,15 +68,16 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
       <View onLayout={(e) => setWidth(Math.min(520, e.nativeEvent.layout.width))} style={{ alignItems: 'center' }}>
         {width ? <PlayerCard width={width} name={name} username={username} look={look} level={level} streak={streak} badges={badges} /> : null}
       </View>
-      {locked.length ? (
+      {locked.length || peeking ? (
         <View style={{ gap: space(2), backgroundColor: c.goldSoft, borderColor: c.gold, borderWidth: 1, borderRadius: radius.md, padding: space(3) }}>
           <Row gap={2}>
             <Ionicons name="eye-outline" size={16} color={c.gold} />
             <Text style={{ fontFamily: font.bodySemi, fontSize: 12, letterSpacing: 1, color: c.gold }}>TRYING IT ON</Text>
           </Row>
+          {peeking ? <P style={{ fontSize: 13 }}>{look.art.key === 'medallion' ? `The ${peeking.name.toLowerCase()} medallion` : `The ${peeking.name} ${look.art.key === 'mask' ? 'mask' : 'belt'}`} <Text style={{ color: c.muted }}>· {peeking.from > level.level ? `unlocks at level ${peeking.from}` : `from level ${peeking.from}`}</Text></P> : null}
           {locked.map((l) => <P key={l.field} style={{ fontSize: 13 }}>{l.name} <Text style={{ color: c.muted }}>· {l.why.startsWith('level') ? 'unlocks at' : l.why.endsWith('badge') ? 'earned with a' : 'earned by'} {l.why}</Text></P>)}
           <Row gap={2} style={{ flexWrap: 'wrap' }}>
-            <Button small variant="secondary" icon="arrow-undo" title="Back to my look" onPress={() => setDraft(keepUnlocked(draft, saved, level.level, earned, eventTier))} />
+            <Button small variant="secondary" icon="arrow-undo" title="Back to my look" onPress={() => { setPeek(null); setDraft(keepUnlocked(draft, saved, level.level, earned, eventTier)); }} />
           </Row>
           <P faint style={{ fontSize: 12 }}>Everyone else sees your card without these until you unlock them. Saving keeps your unlocked picks.</P>
         </View>
@@ -102,24 +108,23 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
                 ))}
               </Grid>
             </Section>
-            {look.art.key !== 'medallion' ? (
-              <Section title={look.art.key === 'mask' ? 'Mask cabinet' : 'Belt cabinet'} hint={look.art.key === 'mask' ? 'Your mask changes character every couple of levels, and comes alive at the top.' : 'Your belt is in your colours. Its plate gets grander every couple of levels, and comes alive from silver up.'}>
-                <Grid cols={3}>
-                  {(look.art.key === 'mask' ? MASKS : BELTS).map((x) => {
-                    const got = level.level >= x.from;
-                    const now = materialFor(level.level).key === materialFor(x.from).key;
-                    const lk = { ...look, level: now ? level.level : x.from };
-                    return (
-                      <View key={x.from} style={{ alignItems: 'center', gap: 2, padding: space(1.5), borderRadius: radius.md, borderWidth: now ? 2 : 1, borderColor: now ? c.gold : c.border, backgroundColor: c.surfaceAlt, opacity: got ? 1 : 0.55 }}>
-                        <View style={{ height: 58, justifyContent: 'center' }}>{look.art.key === 'mask' ? <Mask look={lk} size={56} /> : <Belt look={lk} label={initialsOf(name)} width={84} />}</View>
-                        <Text style={{ fontFamily: font.bodySemi, fontSize: 11.5, color: c.text, textAlign: 'center' }} numberOfLines={1}>{x.name}</Text>
-                        <Text style={{ fontFamily: font.bodySemi, fontSize: 9, letterSpacing: 0.5, color: now ? c.gold : c.faint }}>{now ? 'YOURS NOW' : got ? 'EARNED' : `LVL ${x.from}`}</Text>
-                      </View>
-                    );
-                  })}
-                </Grid>
-              </Section>
-            ) : null}
+            <Section title={look.art.key === 'mask' ? 'Mask cabinet' : look.art.key === 'belt' ? 'Belt cabinet' : 'Medallion cabinet'} hint={`${look.art.key === 'mask' ? 'Your mask changes character every couple of levels, and comes alive at the top.' : look.art.key === 'belt' ? 'Your belt is in your colours. Its plate gets grander every couple of levels, and comes alive from silver up.' : 'Your medallion takes a finer metal every couple of levels, with gems and shine at the top.'} Tap one to see it on your card.`}>
+              <Grid cols={3}>
+                {cabinet.map((x) => {
+                  const got = level.level >= x.from;
+                  const now = materialFor(level.level).key === materialFor(x.from).key;
+                  const viewing = peeking ? peeking.from === x.from : now;
+                  const lk = { ...mine, level: now ? level.level : x.from };
+                  return (
+                    <Pressable key={x.from} onPress={() => setPeek(now ? null : x.from)} accessibilityRole="button" accessibilityLabel={`Preview ${x.name}`} style={{ alignItems: 'center', gap: 2, padding: space(1.5), borderRadius: radius.md, borderWidth: viewing ? 2 : 1, borderColor: viewing ? c.gold : c.border, backgroundColor: c.surfaceAlt, opacity: got || viewing ? 1 : 0.6 }}>
+                      <View style={{ height: 58, justifyContent: 'center' }}>{look.art.key === 'mask' ? <Mask look={lk} size={56} /> : look.art.key === 'belt' ? <Belt look={lk} label={initialsOf(name)} width={84} /> : <Medallion look={lk} label={initialsOf(name)} size={56} />}</View>
+                      <Text style={{ fontFamily: font.bodySemi, fontSize: 11.5, color: c.text, textAlign: 'center' }} numberOfLines={1}>{x.name}</Text>
+                      <Text style={{ fontFamily: font.bodySemi, fontSize: 9, letterSpacing: 0.5, color: now || viewing ? c.gold : c.faint }}>{now ? 'YOURS NOW' : viewing ? 'PREVIEWING' : got ? 'EARNED' : `LVL ${x.from}`}</Text>
+                    </Pressable>
+                  );
+                })}
+              </Grid>
+            </Section>
             <Section title="Emblem" hint={`Your emblem is on your ${look.art.key === 'belt' ? 'title belt' : look.art.key === 'mask' ? 'mask' : 'medallion'}, and next to your name in every list.`}>
               <Grid cols={4}>
                 {EMBLEMS.map((em) => (
