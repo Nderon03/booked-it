@@ -25,6 +25,7 @@ import { eventTheme } from '@/lib/eventTheme';
 import { InstallPrompt } from '@/components/AppSettings';
 import { ResultsReveal } from '@/components/ResultsReveal';
 import { UnlockMoment } from '@/components/UnlockMoment';
+import { WeekWin } from '@/components/WeekWin';
 import { onAir, type OnAirPhase } from '@/lib/onair';
 
 export default function Shows() {
@@ -52,6 +53,7 @@ export default function Shows() {
   return (
     <Screen refreshControl={<RefreshControl refreshing={shows.isRefetching} onRefresh={() => { shows.refetch(); }} tintColor={c.primary} />}>
       <UnlockMoment />
+      <WeekWin />
       <ResultsReveal />
       {profile && profile.name_set === false ? <PickName /> : <Welcome />}
       <Intro />
