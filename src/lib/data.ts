@@ -292,3 +292,14 @@ export function useMyProgress(showIds: string[]) {
     },
   });
 }
+
+/** Everyone in any of your groups (you included). */
+export function useGroupMates() {
+  const groups = useMyGroups();
+  const ids = (groups.data ?? []).map((g) => g.id);
+  return useQuery({
+    queryKey: ['group-mates', ids.join(',')],
+    enabled: ids.length > 0,
+    queryFn: async () => [...new Set((await q<{ user_id: string }[]>(supabase.from('memberships').select('user_id').in('group_id', ids).is('left_at', null))).map((m) => m.user_id))],
+  });
+}

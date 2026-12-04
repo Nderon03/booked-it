@@ -15,6 +15,7 @@ import { deriveAnswer, type KnownAnswer } from '@game/derive.ts';
 import { rpc } from '@/lib/api';
 import { Button, Card, Chip, Disclaimer, Display, Empty, ErrorText, H2, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, Strong } from '@/components/ui';
 import { Receipt } from '@/components/Receipt';
+import { MatesLocks } from '@/components/MatesLocks';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
@@ -249,6 +250,7 @@ export default function ShowScreen() {
           </View>
         );
       })}
+      {locked ? <MatesLocks showId={s.id} picks={allPicks.data ?? []} questions={questions.data ?? []} /> : null}
       {!locked && openQs.length ? <ConfirmBar showId={s.id} showTitle={s.title} left={openQs.length - picked} /> : null}
       <Disclaimer />
     </Screen>

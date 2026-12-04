@@ -13,6 +13,8 @@ const FRIENDLY: Record<string, string> = {
   answer_first: 'Answer the question first to see every answer.',
   already_answered: 'You’ve already answered this one. On to the next.',
   not_friends: 'You can only battle your friends.',
+  not_connected: 'You can only react to friends and people in your groups.',
+  not_locked_yet: 'You can react once it’s locked.',
   already_battling: 'You’ve already got a battle on this week.',
   friend_busy: 'They’ve already got a battle on this week. Pick someone else.',
   question_not_found: 'That question has gone. Pull down to refresh.',
