@@ -10,6 +10,7 @@ import { specFromRows } from './game/cardSpec.ts';
 import type { QuestionDef } from './game/types.ts';
 import type { KnownAnswer } from './game/derive.ts';
 import { storylineActions } from './auto/storyline.ts';
+import { bestMove, moveLine, withRound, type GroupTotals } from './auto/movement.ts';
 import { runningOrder } from './auto/order.ts';
 
 export const UA = 'BookedItBot/0.2 (+fan prediction game; results checker)';
@@ -101,9 +102,62 @@ export async function settle(db: SupabaseClient, showId: string, actor: string |
     const { error } = await db.rpc('apply_settlement', { p_show: showId, p_questions: payload.questions, p_scores: payload.scores, p_actor: actor });
     if (error) throw new Error(error.message);
     await updateStoryline(db, showId, matches);
-    await push(db, { users: pickers }, wasSettled ? `Scores corrected for ${show.title}` : `Results are in for ${show.title}`, 'Tap to reveal. No spoilers until you do.', `/show/${showId}`);
+    if (wasSettled) {
+      await push(db, { users: pickers }, `Scores corrected for ${show.title}`, 'Tap to reveal. No spoilers until you do.', `/show/${showId}`);
+    } else {
+      // Spoiler Shield on (the default): the spoiler-safe push. Off: how you did and where it left you.
+      const told = await personalResults(db, show, pickers);
+      await push(db, { users: pickers.filter((u) => !told.has(u)) }, `Results are in for ${show.title}`, 'Tap to reveal. No spoilers until you do.', `/show/${showId}`);
+      for (const [u, body] of told) await push(db, { users: [u] }, `Results are in for ${show.title}`, body, `/show/${showId}`);
+    }
   }
   return { complete: out.complete, blocked: out.blocked, outcomes: out.outcomes, published: write && out.complete, players: new Set(out.scores.map((s) => s.userId)).size };
+}
+
+/**
+ * For pickers with Spoiler Shield off: "You scored 34 pts. You're up to 2nd in Sunday Sesh."
+ * Season totals per group before and after this show. Anyone it can't work out for gets the
+ * spoiler-safe push instead.
+ */
+async function personalResults(db: SupabaseClient, show: Record<string, any>, pickers: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  try {
+    const { data: open } = pickers.length ? await db.from('profiles').select('id').in('id', pickers).eq('spoiler_free', false) : { data: [] };
+    const users = (open ?? []).map((p) => p.id as string);
+    if (!users.length) return out;
+    const { data: season } = await db.from('seasons').select('starts_at, ends_at').lte('starts_at', show.starts_at).gt('ends_at', show.starts_at).maybeSingle();
+    let shows = db.from('shows').select('id').eq('status', 'settled');
+    if (season) shows = shows.gte('starts_at', season.starts_at).lt('starts_at', season.ends_at);
+    const { data: seasonShows } = await shows;
+    const ids = [...new Set([...(seasonShows ?? []).map((x) => x.id as string), show.id as string])];
+    const { data: mine } = await db.from('memberships').select('group_id, user_id').in('user_id', users).is('left_at', null);
+    const groupIds = [...new Set((mine ?? []).map((m) => m.group_id as string))];
+    const [{ data: groups }, { data: rows }, { data: global }] = await Promise.all([
+      groupIds.length ? db.from('groups').select('id, name').in('id', groupIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+      groupIds.length ? db.from('scores').select('group_id, user_id, show_id, points').in('group_id', groupIds).in('show_id', ids) : Promise.resolve({ data: [] as Record<string, any>[] }),
+      db.from('scores').select('user_id, points').is('group_id', null).eq('show_id', show.id).in('user_id', users),
+    ]);
+    const totals: GroupTotals[] = (groups ?? []).map((g) => {
+      const here = (rows ?? []).filter((r) => r.group_id === g.id);
+      const before = new Map<string, number>();
+      const round = new Map<string, number>();
+      for (const r of here) {
+        const m = r.show_id === show.id ? round : before;
+        m.set(r.user_id, (m.get(r.user_id) ?? 0) + Number(r.points));
+      }
+      return { id: g.id, name: g.name, before, after: withRound(before, round) };
+    });
+    for (const u of users) {
+      const pts = (global ?? []).find((r) => r.user_id === u)?.points;
+      if (pts === undefined) continue;
+      const theirs = totals.filter((g) => (mine ?? []).some((m) => m.user_id === u && m.group_id === g.id));
+      const line = moveLine(bestMove(u, theirs));
+      out.set(u, `You scored ${pts} pts.${line ? ` ${line}` : ''}`);
+    }
+  } catch (e) {
+    console.error('personal results', (e as Error).message);
+  }
+  return out;
 }
 
 /** Champions and briefcases follow the settled answers. */
