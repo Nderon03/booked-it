@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { q, rpc } from './api';
 import type { Group, MatchRow, PickRow, Profile, QuestionRow, ScoreRow, Season, Show, StorylineRow } from './types';
 import { useAuth } from '@/providers/AuthProvider';
+import { enqueue, flush, isOffline, settle, waiting } from './outbox';
 import { headToHead } from './engagement';
 
 export function useShows() {
@@ -60,12 +61,45 @@ export function useAllPicks(showId: string | undefined, enabled: boolean) {
   });
 }
 
+/** What a pick mutation gives back when it was kept on the device (offline). */
+export const QUEUED = { queued: true } as const;
+
+/** Send it; if you're offline, keep it on this device to send when you're back. */
+async function sendOrKeep(fn: string, args: Record<string, unknown>, key: string, user: string, label: string) {
+  // something older is still waiting: go behind it, then send the lot in order
+  if (await waiting(user)) {
+    await enqueue({ key, user, fn, args, label });
+    await flush(user, (f, a) => rpc(f, a));
+    return (await waiting(user, key)) ? QUEUED : null;
+  }
+  try {
+    const r = await rpc(fn, args);
+    settle(key);
+    return r;
+  } catch (e) {
+    if (!isOffline(e)) throw e;
+    await enqueue({ key, user, fn, args, label });
+    return QUEUED;
+  }
+}
+
+/** The question's wording, from what's loaded (for the offline banner). */
+function questionLabel(qc: ReturnType<typeof useQueryClient>, showId: string, questionId: string): string {
+  for (const [, list] of qc.getQueriesData<QuestionRow[]>({ queryKey: ['questions', showId] })) {
+    const hit = Array.isArray(list) ? list.find((x) => x.id === questionId) : undefined;
+    if (hit) return hit.prompt;
+  }
+  return 'A pick';
+}
+
 /** Picks show instantly (with a tick) and stay that way; the server's answer replaces them a moment later. */
 export function useSubmitPick(showId: string) {
   const qc = useQueryClient();
   const { userId } = useAuth();
   return useMutation({
-    mutationFn: (v: { questionId: string; optionId: string; isLock: boolean }) => rpc('submit_pick', { p_question: v.questionId, p_option: v.optionId, p_lock: v.isLock }),
+    // runs offline too: sendOrKeep keeps it on the device until you're back
+    networkMode: 'always',
+    mutationFn: (v: { questionId: string; optionId: string; isLock: boolean }) => sendOrKeep('submit_pick', { p_question: v.questionId, p_option: v.optionId, p_lock: v.isLock }, `pick:${v.questionId}`, userId!, questionLabel(qc, showId, v.questionId)),
     onMutate: async (v) => {
       const key = ['picks', showId, userId];
       await qc.cancelQueries({ queryKey: key });
@@ -86,7 +120,8 @@ export function useClearPick(showId: string) {
   const qc = useQueryClient();
   const { userId } = useAuth();
   return useMutation({
-    mutationFn: (questionId: string) => rpc('clear_pick', { p_question: questionId }),
+    networkMode: 'always',
+    mutationFn: (questionId: string) => sendOrKeep('clear_pick', { p_question: questionId }, `pick:${questionId}`, userId!, questionLabel(qc, showId, questionId)),
     onMutate: async (questionId) => {
       const key = ['picks', showId, userId];
       await qc.cancelQueries({ queryKey: key });
@@ -120,8 +155,12 @@ export function useMyConfirmation(showId: string | undefined) {
 
 export function useConfirmPicks(showId: string) {
   const qc = useQueryClient();
+  const { userId } = useAuth();
   return useMutation({
-    mutationFn: () => rpc('confirm_picks', { p_show: showId }),
+    networkMode: 'always',
+    // goes after any picks still waiting, so it never confirms ahead of them
+    mutationFn: () => sendOrKeep('confirm_picks', { p_show: showId }, `confirm:${showId}`, userId!, 'Your confirmation'),
+    onMutate: () => { qc.setQueryData(['confirmed', showId, userId], true); },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['confirmed', showId] });
       qc.invalidateQueries({ queryKey: ['progress'] });
