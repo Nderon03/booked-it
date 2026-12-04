@@ -54,6 +54,16 @@ export const EMBLEMS: Emblem[] = [
 ];
 
 /** What sits beside your name. */
+/** Your mask and belt change with your level's metal (MATERIALS below): a new look at each step. */
+export const MASKS: { from: number; name: string }[] = [
+  { from: 1, name: 'Rookie' }, { from: 3, name: 'Técnico' }, { from: 5, name: 'Winged' },
+  { from: 7, name: 'Demon' }, { from: 9, name: 'Royal' }, { from: 10, name: 'Legend' },
+];
+export const BELTS: { from: number; name: string }[] = [
+  { from: 1, name: 'Club title' }, { from: 3, name: 'Regional title' }, { from: 5, name: 'National title' },
+  { from: 7, name: 'World title' }, { from: 9, name: 'Jewelled world title' }, { from: 10, name: 'Diamond world title' },
+];
+
 export interface CardArt { key: 'medallion' | 'mask' | 'belt'; name: string; unlock: number }
 export const ARTS: CardArt[] = [
   { key: 'medallion', name: 'Medallion', unlock: 1 },
