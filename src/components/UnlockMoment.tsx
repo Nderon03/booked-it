@@ -14,6 +14,7 @@ import { TITLES, lookFor, titleEarned, type CardChoices } from '@/lib/cosmetics'
 import { showcaseChoice, unlockNews, type Snapshot, type UnlockNews } from '@/lib/unlocks';
 import { EVENT_TIERS } from '@/lib/events';
 import { PlayerCard } from './PlayerCard';
+import { TIER_NAME, tierFor } from './TierFrame';
 import { Button, P } from './ui';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -69,8 +70,11 @@ export function Reveal({ name, username, choices, news, level, eventTier, badges
   // your card, wearing the best of what's new
   const look = lookFor({ ...choices, ...showcaseChoice(news.items) }, level.level, badges, eventTier);
   const cardW = Math.min(480, width - space(8));
+  // a new frame tier gets its own moment: the old frame breaks and the new one slams on
+  const was = tierFor(news.from), tier = tierFor(level.level);
+  const tierUp = news.levelUp && was !== tier ? was : undefined;
   const headline = news.levelUp ? `LEVEL ${level.level}` : news.eventUp ? 'PLE REWARD' : 'NEW TITLE';
-  const sub = news.levelUp ? level.title : news.eventUp ? EVENT_TIERS[eventTier] : 'Earned with a badge';
+  const sub = news.levelUp ? (tierUp ? `${level.title} · ${TIER_NAME[tier]} frame` : level.title) : news.eventUp ? EVENT_TIERS[eventTier] : 'Earned with a badge';
   return (
     <Modal transparent animationType="fade" visible onRequestClose={() => onClose()}>
       <View style={{ flex: 1, backgroundColor: '#07080B', alignItems: 'center', justifyContent: 'center', padding: space(4) }}>
@@ -82,7 +86,7 @@ export function Reveal({ name, username, choices, news, level, eventTier, badges
           </Animated.View>
 
           <Animated.View style={{ opacity: pop, transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] }}>
-            <PlayerCard width={cardW} name={name} username={username} look={look} level={level} streak={streak} />
+            <PlayerCard width={cardW} name={name} username={username} look={look} level={level} streak={streak} tierUp={tierUp} />
           </Animated.View>
 
           <View style={{ width: cardW, gap: space(2) }}>

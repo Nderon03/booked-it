@@ -9,7 +9,10 @@ export const FRAMES: [number, string][] = [[3, 'Bronze'], [5, 'Silver'], [7, 'Go
 
 export interface Snapshot { level: number; eventTier: number; titles: string[] }
 export interface Unlock { kind: 'colours' | 'emblem' | 'art' | 'arena' | 'effect' | 'title' | 'frame'; key: string; name: string }
-export interface UnlockNews { levelUp: boolean; eventUp: boolean; items: Unlock[] }
+export interface UnlockNews {
+  /** your level when you last looked */
+  from: number;
+  levelUp: boolean; eventUp: boolean; items: Unlock[] }
 
 const between = (x: { unlock: number; event?: number }, a: Snapshot, b: Snapshot) =>
   x.event !== undefined ? x.event > a.eventTier && x.event <= b.eventTier : x.unlock > a.level && x.unlock <= b.level;
@@ -27,7 +30,7 @@ export function unlockNews(before: Snapshot, now: Snapshot): UnlockNews | null {
   const levelUp = now.level > before.level;
   const eventUp = now.eventTier > before.eventTier;
   if (!levelUp && !eventUp && !items.length) return null;
-  return { levelUp, eventUp, items };
+  return { from: before.level, levelUp, eventUp, items };
 }
 
 /** The most eye-catching new things, to show on your card in the reveal. */
