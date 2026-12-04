@@ -22,12 +22,12 @@ const star = (cx: number, cy: number, r: number) =>
     return `${cx + rr * Math.cos(a)},${cy + rr * Math.sin(a)}`;
   }).join(' ');
 
-/** The emblem, laid over an SVG at (x, y) in a box of `box` px, with a soft drop shadow. */
+/** The emblem, laid over an SVG at (x, y) in a box of `box` px, with a crisp dark edge. */
 function EmblemOver({ icon, color, x, y, size }: { icon: string; color: string; x: number; y: number; size: number }) {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ position: 'absolute', left: 1.5, top: 2 }}><Ionicons name={icon as never} size={size} color="rgba(0,0,0,0.45)" /></View>
-      <Ionicons name={icon as never} size={size} color={color} />
+      {/* one crisp icon with a tight dark edge (an offset copy as a shadow read as a blurry double) */}
+      <Ionicons name={icon as never} size={size} color={color} style={{ textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 1.2, textShadowOffset: { width: 0, height: 0 } }} />
     </View>
   );
 }
