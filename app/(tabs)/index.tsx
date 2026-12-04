@@ -26,6 +26,7 @@ import { InstallPrompt } from '@/components/AppSettings';
 import { ResultsReveal } from '@/components/ResultsReveal';
 import { UnlockMoment } from '@/components/UnlockMoment';
 import { WeekWin } from '@/components/WeekWin';
+import { Battles } from '@/components/Battles';
 import { onAir, type OnAirPhase } from '@/lib/onair';
 
 export default function Shows() {
@@ -69,6 +70,7 @@ export default function Shows() {
       <DeepCutPromo />
       <QuickTiles />
       <LevelStrip />
+      <Battles />
       {/* loads last, so it sits below the things you came for instead of pushing them down */}
       <BlinderCard />
       <InstallPrompt />

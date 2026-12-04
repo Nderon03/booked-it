@@ -12,6 +12,9 @@ const FRIENDLY: Record<string, string> = {
   pick_surprise_first: 'Choose “surprise entrant” first.',
   answer_first: 'Answer the question first to see every answer.',
   already_answered: 'You’ve already answered this one. On to the next.',
+  not_friends: 'You can only battle your friends.',
+  already_battling: 'You’ve already got a battle on this week.',
+  friend_busy: 'They’ve already got a battle on this week. Pick someone else.',
   question_not_found: 'That question has gone. Pull down to refresh.',
 };
 
