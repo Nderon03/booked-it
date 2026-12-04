@@ -20,6 +20,8 @@ import { SHOWCASE_MAX, lookFor, shownBadges, type CardChoices } from '@/lib/cosm
 import { useCareer, useFriendships } from '@/lib/social';
 import { RecapButton } from '@/components/RecapButton';
 import { ShareCardButton } from '@/components/ShareCardButton';
+import { CollectionButton } from '@/components/Collection';
+import { collectionFor } from '@/lib/collection';
 import { PlayerCard } from '@/components/PlayerCard';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
@@ -144,6 +146,7 @@ export default function Me() {
         <View style={{ gap: space(3) }}>
           <SectionHeader title="Your player card" action={<Button small variant="ghost" icon="eye-outline" title="As others see it" onPress={() => router.push(`/player/${userId}`)} />} />
           <P muted style={{ fontSize: 13, marginTop: -space(1.5) }}>This is what everyone sees when they tap your name. Colours, emblems, art, arenas and animated effects unlock as you climb the ladder; titles come with badges. LIMITED ones only come from playing WrestleMania. Show off up to three badges from its Badges tab.</P>
+          <CollectionButton groups={() => collectionFor(level.level, badges, career.occasions, career.eventTier)} />
           <ShareCardButton name={profile.display_name} colors={[look.color.colors[0], '#0B0B0E', '#EE5E55']}
             card={(w) => <PlayerCard width={w} name={profile.display_name} username={profile.username} look={look} level={level} streak={streak.current} badges={shownBadges(showcase, badges)} />}
             lines={[`Level ${level.level} · ${level.title}`, `${stats.points.toLocaleString()} points · ${stats.shows} shows${streak.current ? ` · ${streak.current} weeks in a row` : ''}`]} />
