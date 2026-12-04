@@ -18,7 +18,7 @@ import { Button, Card, Disclaimer, Display, Empty, Label, Loading, P, Pill, Prog
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type Show } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
-import { brandColor, c, font, radius, space, scheme } from '@/theme/tokens';
+import { brandColor, c, font, radius, space, scheme, brandFill } from '@/theme/tokens';
 import { PosterBackdrop } from '@/components/Broadcast';
 import { EventBackdrop } from '@/components/EventBackdrop';
 import { eventTheme } from '@/lib/eventTheme';
@@ -139,7 +139,7 @@ function NextUp({ show, now }: { show: Show; now: number }) {
     <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(4), paddingVertical: space(5), backgroundColor: c.panel, borderColor: theme?.prestige === 'mega' ? color : `${color}55`, borderWidth: theme?.prestige === 'mega' ? 2 : undefined }}>
       {theme ? <EventBackdrop theme={theme} /> : <PosterBackdrop color={color} />}
       <Row style={{ justifyContent: 'space-between' }}>
-        <Slant color={color} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
+        <Slant color={theme ? color : brandFill(show.kind)} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 13, letterSpacing: 1.2, color: show.kind === 'ple' ? '#14151B' : '#fff', textTransform: 'uppercase' }}>Next up · {SHOW_KIND_LABEL[show.kind]}</Text>
         </Slant>
         {taped ? <Pill label="Taped" icon="videocam-outline" color={c.gold} /> : null}
@@ -338,7 +338,7 @@ function OnAirCard({ show, phase, now }: { show: Show; phase: OnAirPhase; now: n
       {theme ? <EventBackdrop theme={theme} /> : <PosterBackdrop color={color} />}
       <Row gap={2}>
         <Animated.View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary, opacity: phase === 'live' ? pulse : 1 }} />
-        <Slant color={c.primary} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
+        <Slant color={c.fill} style={{ paddingHorizontal: 8, paddingVertical: 2 }}>
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 14, letterSpacing: 1.4, color: '#fff' }}>{tag}</Text>
         </Slant>
       </Row>

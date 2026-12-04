@@ -129,7 +129,7 @@ export default function Me() {
             <Strong>Friends</Strong>
             <P muted style={{ fontSize: 13 }}>{friends.data ? `${friends.data.friends.length} friend${friends.data.friends.length === 1 ? '' : 's'}` : 'Find people and add them'}</P>
           </View>
-          {friends.data?.incoming.length ? <Pill label={`${friends.data.incoming.length} request${friends.data.incoming.length === 1 ? '' : 's'}`} color={c.primary} solid /> : null}
+          {friends.data?.incoming.length ? <Pill label={`${friends.data.incoming.length} request${friends.data.incoming.length === 1 ? '' : 's'}`} color={c.fill} solid /> : null}
           <Ionicons name="chevron-forward" size={18} color={c.faint} />
         </Row>
       </Card>

@@ -14,7 +14,7 @@ const DARK = {
   muted: '#A9A6AE',
   faint: '#85838F',
 
-  primary: '#E5483F', // belt red
+  primary: '#EE5E55', // belt red, as text and lines (fills use `fill`)
   primaryPressed: '#C93A32',
   primarySoft: 'rgba(229,72,63,0.14)',
   onPrimary: '#FFFFFF',
@@ -40,6 +40,7 @@ const DARK = {
   panel: '#0E0F14', // a poster
   panelDeep: '#07080B',
   glow: 'rgba(0,0,0,0.45)', // behind big titles
+  fill: '#D63B32', // red behind white text (a shade deeper than red text, so both read)
 };
 
 /** Daylight: the same colours, deep enough to read on white. Contrast checked for body text ≥ 4.5:1. */
@@ -80,6 +81,7 @@ const LIGHT: typeof DARK = {
   panel: '#FFFFFF',
   panelDeep: '#F1EDE6',
   glow: 'rgba(0,0,0,0)',
+  fill: '#B32A24',
 };
 
 /** The live palette. Swapped in place by applyScheme, so `c.text` is always the current one. */
@@ -97,6 +99,8 @@ export const space = (n: number) => n * 4;
 export const radius = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 };
 
 export const brandColor = (kind: string) => (c as Record<string, string>)[kind] ?? c.muted;
+/** a show's colour as a fill behind white text */
+export const brandFill = (kind: string) => (kind === 'raw' ? c.fill : brandColor(kind));
 
 // ── light and dark ────────────────────────────────────────────────────────────────────────
 export type Scheme = 'dark' | 'light';

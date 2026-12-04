@@ -81,7 +81,7 @@ export default function Friends() {
 
       {f.incoming.length ? (
         <View style={{ gap: space(2) }}>
-          <SectionHeader title="Requests" action={<View style={{ backgroundColor: c.primary, borderRadius: radius.pill, paddingHorizontal: 8 }}><P style={{ fontSize: 12, color: '#fff' }}>{f.incoming.length}</P></View>} />
+          <SectionHeader title="Requests" action={<View style={{ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: 8 }}><P style={{ fontSize: 12, color: '#fff' }}>{f.incoming.length}</P></View>} />
           <Card style={{ paddingVertical: space(1) }}>
             {f.incoming.map((id) => person(id, (
               <Row gap={2}>

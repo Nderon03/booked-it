@@ -564,7 +564,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
           <Strong style={{ fontSize: 15.5 }}>{shortPrompt(q, match)}</Strong>
           {grid && !locked ? <P faint style={{ fontSize: 12.5 }}>+{q.options.find((o) => !o.is_catch_all)?.points} each · surprise +{q.options.find((o) => o.is_catch_all)?.points ?? 0}</P> : null}
         </View>
-        {isNew ? <Pill label="New" icon="sparkles" color={c.primary} solid /> : null}
+        {isNew ? <Pill label="New" icon="sparkles" color={c.fill} solid /> : null}
         {isLock ? <Pill label="Lock" icon="lock-closed" color={c.gold} solid /> : null}
         {revealResults && breakdown ? <Points value={breakdown.points} /> : null}
       </Row>
@@ -675,7 +675,7 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
   if (chosen) {
     const isSurprise = chosen.is_catch_all;
     return (
-      <Row style={{ justifyContent: 'space-between', backgroundColor: c.primary, borderRadius: 6, paddingHorizontal: space(3.5), paddingVertical: space(3), shadowColor: c.primary, shadowOpacity: 0.4, shadowRadius: 12 }} gap={2}>
+      <Row style={{ justifyContent: 'space-between', backgroundColor: c.fill, borderRadius: 6, paddingHorizontal: space(3.5), paddingVertical: space(3), shadowColor: c.primary, shadowOpacity: 0.4, shadowRadius: 12 }} gap={2}>
         <Row gap={2} style={{ flex: 1 }}>
           <Ionicons name="checkmark-circle" size={20} color="#fff" />
           <View style={{ flex: 1 }}>
@@ -758,7 +758,7 @@ function VersusTile({ o, chosen, dim, right, pct, who, locked, showSplit, onPres
       accessibilityState={{ selected: chosen, disabled: locked }}
       accessibilityLabel={`${o.label}${chosen ? ', your pick' : ''}`}
       onPress={onPress}
-      style={({ pressed }) => [{ flex: 1, minHeight: 96, borderRadius: 6, borderWidth: chosen || right || live ? 2 : 1, borderColor: border, backgroundColor: mine ? c.primary : c.surfaceAlt, padding: space(3), justifyContent: 'space-between', overflow: 'hidden', opacity: dim ? 0.45 : 1 }, mine && { shadowColor: c.primary, shadowOpacity: 0.45, shadowRadius: 14 }, pressed && !locked && { opacity: 0.85 }]}
+      style={({ pressed }) => [{ flex: 1, minHeight: 96, borderRadius: 6, borderWidth: chosen || right || live ? 2 : 1, borderColor: border, backgroundColor: mine ? c.fill : c.surfaceAlt, padding: space(3), justifyContent: 'space-between', overflow: 'hidden', opacity: dim ? 0.45 : 1 }, mine && { shadowColor: c.primary, shadowOpacity: 0.45, shadowRadius: 14 }, pressed && !locked && { opacity: 0.85 }]}
     >
       {showSplit ? <View style={{ position: 'absolute', left: 0, bottom: 0, right: 0, height: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
       <Row style={{ justifyContent: 'space-between' }}>
@@ -782,7 +782,7 @@ function OptionRowView({ o, chosen, dim, right, pct, who, locked, showSplit, com
       accessibilityState={{ selected: chosen, disabled: locked }}
       accessibilityLabel={`${o.label}${chosen ? ', your pick' : ''}`}
       onPress={onPress}
-      style={({ pressed }) => [{ borderRadius: 6, borderWidth: chosen || right || live ? 2 : 1, borderColor: right || live === 'confirmed' ? c.good : live === 'early' ? c.gold : chosen ? c.primary : c.border, backgroundColor: mine ? c.primary : c.surfaceAlt, overflow: 'hidden', opacity: dim ? 0.45 : 1 }, pressed && !locked && { opacity: 0.85 }]}
+      style={({ pressed }) => [{ borderRadius: 6, borderWidth: chosen || right || live ? 2 : 1, borderColor: right || live === 'confirmed' ? c.good : live === 'early' ? c.gold : chosen ? c.primary : c.border, backgroundColor: mine ? c.fill : c.surfaceAlt, overflow: 'hidden', opacity: dim ? 0.45 : 1 }, pressed && !locked && { opacity: 0.85 }]}
     >
       {showSplit ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, backgroundColor: right ? c.goodSoft : chosen ? c.primarySoft : 'rgba(244,238,227,0.06)' }} /> : null}
       <Row style={{ paddingHorizontal: space(3), paddingVertical: compact ? space(2.25) : space(3), justifyContent: 'space-between' }}>

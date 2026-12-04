@@ -84,7 +84,7 @@ export function SectionHeader({ title, action }: { title: string; action?: React
   return (
     <Row style={{ justifyContent: 'space-between' }} gap={3}>
       <Row gap={0} style={{ flex: 1 }}>
-        <Slant color={c.primary} style={{ paddingHorizontal: space(3), paddingVertical: 3, marginLeft: 4 }}>
+        <Slant color={c.fill} style={{ paddingHorizontal: space(3), paddingVertical: 3, marginLeft: 4 }}>
           <Text style={s.chyron} numberOfLines={1}>{title}</Text>
         </Slant>
         <View style={{ flex: 1, height: 2, marginLeft: 6, backgroundColor: c.primary, opacity: 0.28 }} />
@@ -120,7 +120,7 @@ export function Card({ children, style, onPress, tone, stripe }: { children: Rea
 
 /** Slanted slab buttons with a heavy bottom edge — like a graphic on a WWE broadcast. */
 export function Button({ title, onPress, variant = 'primary', loading, disabled, small, icon }: { title: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold'; loading?: boolean; disabled?: boolean; small?: boolean; icon?: IconName }) {
-  const bg = { primary: c.primary, secondary: c.surfaceAlt, ghost: 'transparent', danger: c.badSoft, gold: c.gold }[variant];
+  const bg = { primary: c.fill, secondary: c.surfaceAlt, ghost: 'transparent', danger: c.badSoft, gold: c.gold }[variant];
   const fg = { primary: c.onPrimary, secondary: c.text, ghost: c.primary, danger: c.bad, gold: c.onGold }[variant];
   const edge = { primary: '#9E2B25', secondary: '#0B0C10', ghost: 'transparent', danger: 'transparent', gold: '#B98A1E' }[variant];
   const slab = variant !== 'ghost';
@@ -279,7 +279,7 @@ const s = themed(() => StyleSheet.create({
   chipText: { fontFamily: font.bodySemi, fontSize: 13, color: c.text },
   segment: { flexDirection: 'row', backgroundColor: c.surface, borderRadius: 4, padding: 3, borderWidth: 1, borderColor: c.border, gap: 3 },
   segmentItem: { flex: 1, paddingVertical: space(2), borderRadius: 2, alignItems: 'center', transform: [{ skewX: '-10deg' }] },
-  segmentOn: { backgroundColor: c.primary },
+  segmentOn: { backgroundColor: c.fill },
   segmentText: { fontFamily: font.display, fontSize: 15, letterSpacing: 0.6, textTransform: 'uppercase', color: c.muted },
   pill: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 2, paddingHorizontal: space(2.5), paddingVertical: 3, transform: [{ skewX: '-12deg' }] },
   pillText: { fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase' },

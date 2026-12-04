@@ -126,7 +126,7 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
             </View>
           </View>
           {streak >= 2 ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: c.primary, borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 2 }}>
               <Ionicons name="flame" size={12} color="#fff" />
               <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: '#fff' }}>{streak} wk</Text>
             </View>

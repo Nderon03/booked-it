@@ -47,7 +47,7 @@ export function Receipt({ showTitle, total, rank, of, correct, picks, best, perf
   const medal = rank === 1 ? c.gold : rank === 2 ? c.silver : rank === 3 ? c.bronze : '#fff';
   return (
     <View style={{ gap: space(2) }}>
-      <View ref={ref} collapsable={false} style={{ backgroundColor: c.primary, borderRadius: radius.xl, padding: space(5), gap: space(4), overflow: 'hidden' }}>
+      <View ref={ref} collapsable={false} style={{ backgroundColor: c.fill, borderRadius: radius.xl, padding: space(5), gap: space(4), overflow: 'hidden' }}>
         <View style={{ position: 'absolute', left: 0, right: 0, top: 18, gap: 5, opacity: 0.18 }}>
           {[0, 1, 2].map((i) => <View key={i} style={{ height: 3, backgroundColor: '#fff' }} />)}
         </View>
