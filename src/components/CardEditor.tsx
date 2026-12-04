@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { occasion } from '@/lib/occasions';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ARTS, BELTS, MASKS, MATERIALS, materialFor, CATCHPHRASE_MAX, EFFECTS, EMBLEMS, FAV_MAX, GEAR_COLORS, PATTERNS, TIER_NAMES, TITLES, EVENT_WHY, isOpen, keepUnlocked, lockedChoices, nextUnlock, titleEarned, tryOnLook, type CardChoices, type Look } from '@/lib/cosmetics';
+import { ARTS, BELTS, MASKS, MATERIALS, NOT_SHOWABLE, SHOWCASE_MAX, materialFor, shownBadges, toggleShowcase, CATCHPHRASE_MAX, EFFECTS, EMBLEMS, FAV_MAX, GEAR_COLORS, PATTERNS, TIER_NAMES, TITLES, EVENT_WHY, isOpen, keepUnlocked, lockedChoices, nextUnlock, titleEarned, tryOnLook, type CardChoices, type Look } from '@/lib/cosmetics';
 import type { Badge, LevelInfo } from '@/lib/progress';
 import { PlayerCard } from './PlayerCard';
 import { CardEffect, CardPattern } from './CardFx';
@@ -15,17 +15,23 @@ import { Belt, Mask, Medallion } from './Art';
 import { Button, Card, ErrorText, Input, Label, P, Row } from './ui';
 import { c, font, radius, space } from '@/theme/tokens';
 
-export function CardEditor({ name, username, level, streak, badges, allBadges = [], eventTier = 0, occasions = [], saved, onSave }: {
-  name: string; username?: string | null; level: LevelInfo; streak: number; badges: Badge[]; allBadges?: Badge[]; eventTier?: number;
+export function CardEditor({ name, username, level, streak, allBadges = [], showcase = [], eventTier = 0, occasions = [], saved, onSave }: {
+  name: string; username?: string | null; level: LevelInfo; streak: number; allBadges?: Badge[]; eventTier?: number;
+  /** the badges you show on your card (keys, up to SHOWCASE_MAX) */
+  showcase?: string[];
   /** the real shows you've played that open limited items (lib/occasions) */
   occasions?: { key: string; tier: number }[];
-  saved: CardChoices; onSave: (choices: CardChoices) => Promise<void>;
+  saved: CardChoices; onSave: (choices: CardChoices, showcase: string[]) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<CardChoices>(saved);
   const [width, setWidth] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [tab, setTab] = useState<Tab>('art');
+  const showable = (b: Badge) => b.earned && !NOT_SHOWABLE.has(b.key);
+  const start = shownBadges(showcase, allBadges).map((b) => b.key);
+  const [shown, setShown] = useState<string[]>(start);
+  const badges = shownBadges(shown, allBadges);
   // a level you're previewing from the cabinet (your mask, belt or medallion at that level), or null for yours
   const [peek, setPeek] = useState<number | null>(null);
   const set = (patch: CardChoices) => setDraft((d) => ({ ...d, ...patch }));
@@ -48,14 +54,14 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
     card_title: ch.card_title ?? null,
   });
   const toSave = clean(keepUnlocked(draft, saved, level.level, earned, eventTier));
-  const changed = JSON.stringify(toSave) !== JSON.stringify(clean(saved));
+  const changed = JSON.stringify(toSave) !== JSON.stringify(clean(saved)) || shown.join() !== start.join();
   const next = nextUnlock(level.level);
 
   async function save() {
     setError(null);
     setBusy(true);
     try {
-      await onSave(toSave);
+      await onSave(toSave, shown);
     } catch (e) {
       setError(e);
     } finally {
@@ -206,6 +212,31 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
           </Section>
         ) : null}
 
+        {tab === 'badges' ? (
+          <Section title="Badges on your card" hint={`Tap up to ${SHOWCASE_MAX} earned badges to show them on your card, your profile and your card peek. A fourth replaces the oldest.`}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
+              {[...allBadges].sort((a, b) => Number(showable(b)) - Number(showable(a))).map((b) => {
+                const on = shown.includes(b.key);
+                const ok = showable(b);
+                const col = [c.faint, c.bronze, c.silver, c.gold, '#A88BFA'][b.tier];
+                return (
+                  <Pressable key={b.key} disabled={!ok} onPress={() => setShown((s) => toggleShowcase(s, b.key))} accessibilityRole="button" accessibilityState={{ selected: on, disabled: !ok }}
+                    accessibilityLabel={`${b.name}${b.earned ? `, ${b.tierName}` : ', not earned yet'}${on ? ', on your card' : ''}`}
+                    style={{ flexBasis: '47%', flexGrow: 1, backgroundColor: on ? c.surface : c.surfaceAlt, borderRadius: radius.md, borderWidth: on ? 2 : 1, borderColor: on ? col : b.earned ? `${col}66` : c.border, padding: space(2.5), gap: 3, opacity: ok ? 1 : 0.5 }}>
+                    <Row gap={2}>
+                      <Ionicons name={b.icon as never} size={16} color={b.earned ? col : c.faint} />
+                      <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: c.text, flex: 1 }} numberOfLines={1}>{b.name}</Text>
+                      {ok ? <Ionicons name={on ? 'checkmark-circle' : 'add-circle-outline'} size={16} color={on ? c.good : c.faint} /> : <Ionicons name="lock-closed" size={12} color={c.faint} />}
+                    </Row>
+                    <Text style={{ fontFamily: font.body, fontSize: 11.5, color: c.muted }} numberOfLines={1}>{b.earned && !ok ? 'Private, can’t be shown' : `${b.tierName ? `${b.tierName} · ` : ''}${b.count}${b.next !== null ? `/${b.next}` : ''}`}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.6, color: c.faint }}>{shown.length}/{SHOWCASE_MAX} ON YOUR CARD</Text>
+          </Section>
+        ) : null}
+
         {tab === 'details' ? (
           <>
             <Input label="Catchphrase" value={draft.catchphrase ?? ''} onChangeText={(t) => set({ catchphrase: t.slice(0, CATCHPHRASE_MAX) })} placeholder="Called it before the bell" maxLength={CATCHPHRASE_MAX} />
@@ -227,12 +258,13 @@ export function CardEditor({ name, username, level, streak, badges, allBadges = 
   );
 }
 
-type Tab = 'art' | 'colours' | 'scene' | 'title' | 'details';
+type Tab = 'art' | 'colours' | 'scene' | 'title' | 'badges' | 'details';
 const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'art', label: 'Art', icon: 'brush' },
   { key: 'colours', label: 'Colours', icon: 'color-palette' },
   { key: 'scene', label: 'Scene', icon: 'image' },
   { key: 'title', label: 'Title', icon: 'ribbon' },
+  { key: 'badges', label: 'Badges', icon: 'medal' },
   { key: 'details', label: 'Details', icon: 'create' },
 ];
 

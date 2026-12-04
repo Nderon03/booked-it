@@ -16,7 +16,7 @@ import { InstallSetting, ReminderSetting, SoundSetting } from '@/components/AppS
 import { Ladder } from '@/components/Ladder';
 import { CardEditor } from '@/components/CardEditor';
 import { PlayerAvatar } from '@/components/PlayerCard';
-import { NOT_SHOWABLE, SHOWCASE_MAX, lookFor, shownBadges, toggleShowcase, type CardChoices } from '@/lib/cosmetics';
+import { SHOWCASE_MAX, lookFor, type CardChoices } from '@/lib/cosmetics';
 import { useCareer, useFriendships } from '@/lib/social';
 import { RecapButton } from '@/components/RecapButton';
 import { useAuth } from '@/providers/AuthProvider';
@@ -74,7 +74,6 @@ export default function Me() {
     if (error) throw error;
     await refreshProfile();
   }
-  const toggleShow = (key: string) => saveCard({ showcase: toggleShowcase(showcase, key) }).catch(setError);
 
   async function save(patch: { display_name?: string; spoiler_free?: boolean; name_set?: boolean; username?: string }) {
     setSaving(true); setError(null);
@@ -142,19 +141,19 @@ export default function Me() {
       {profile ? (
         <View style={{ gap: space(3) }}>
           <SectionHeader title="Your player card" action={<Button small variant="ghost" icon="eye-outline" title="As others see it" onPress={() => router.push(`/player/${userId}`)} />} />
-          <P muted style={{ fontSize: 13, marginTop: -space(1.5) }}>This is what everyone sees when they tap your name. Colours, emblems, art, arenas and animated effects unlock as you climb the ladder; titles come with badges. LIMITED ones only come from playing WrestleMania. Show off badges from the Badges tab.</P>
+          <P muted style={{ fontSize: 13, marginTop: -space(1.5) }}>This is what everyone sees when they tap your name. Colours, emblems, art, arenas and animated effects unlock as you climb the ladder; titles come with badges. LIMITED ones only come from playing WrestleMania. Show off up to three badges from its Badges tab.</P>
           <CardEditor
-            key={JSON.stringify(cardChoices)}
+            key={JSON.stringify(cardChoices) + showcase.join()}
             name={profile.display_name}
             username={profile.username}
             level={level}
             streak={streak.current}
-            badges={shownBadges(showcase, badges)}
             allBadges={badges}
+            showcase={showcase}
             eventTier={career.eventTier}
             occasions={career.occasions}
             saved={cardChoices}
-            onSave={saveCard}
+            onSave={(choices, shown) => saveCard({ ...choices, showcase: shown } as CardChoices)}
           />
         </View>
       ) : null}
@@ -223,9 +222,9 @@ export default function Me() {
         <>
       {/* badges */}
       <View style={{ gap: space(3) }}>
-        <P muted style={{ fontSize: 13 }}>Earn them again to upgrade: Bronze → Silver → Gold → Hall of Fame. Tap an earned badge to show it on your card ({showcase.filter((k) => badges.some((b) => b.key === k && b.earned)).length}/{SHOWCASE_MAX}).</P>
+        <P muted style={{ fontSize: 13 }}>Earn them again to upgrade: Bronze → Silver → Gold → Hall of Fame. Choose which ones show on your card in the Badges tab of your card on the Profile tab ({showcase.filter((k) => badges.some((b) => b.key === k && b.earned)).length}/{SHOWCASE_MAX}).</P>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
-          {badges.map((b) => <BadgeTile key={b.key} b={b} shown={showcase.includes(b.key)} onPress={b.earned && !NOT_SHOWABLE.has(b.key) ? () => toggleShow(b.key) : undefined} />)}
+          {badges.map((b) => <BadgeTile key={b.key} b={b} shown={showcase.includes(b.key)} />)}
         </View>
         <ErrorText error={error} />
       </View>
