@@ -21,6 +21,7 @@ import { useCareer, useFriendships } from '@/lib/social';
 import { RecapButton } from '@/components/RecapButton';
 import { ShareCardButton } from '@/components/ShareCardButton';
 import { CollectionButton } from '@/components/Collection';
+import { SportsBrain } from '@/components/SportsBrain';
 import { HowItWorksButton } from '@/components/Intro';
 import { collectionFor } from '@/lib/collection';
 import { PlayerCard } from '@/components/PlayerCard';
@@ -209,6 +210,7 @@ export default function Me() {
 
       {/* the numbers */}
       <View style={{ gap: space(3) }}>
+        <SportsBrain here="wrestling" />
         <SectionHeader title="Career" action={<Button small variant="ghost" icon="time-outline" title="History" onPress={() => router.push('/history')} />} />
         {stats.shows === 0 ? (
           <Card><P muted>Your stats start after your first confirmed show. Make picks on the next card to make your debut.</P></Card>

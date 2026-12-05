@@ -36,8 +36,9 @@ export function toAppError(e: unknown): AppError {
   return new AppError(key ?? err?.code ?? 'error', key ? FRIENDLY[key] : msg);
 }
 
-export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.rpc(fn, args ?? {});
+/** `schema` reaches a function in another schema of the shared project (e.g. 'public' for Sports Brain). */
+export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>, opts?: { schema?: string }): Promise<T> {
+  const { data, error } = await (opts?.schema ? supabase.schema(opts.schema) : supabase).rpc(fn, args ?? {});
   if (error) throw toAppError(error);
   return data as T;
 }
