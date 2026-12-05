@@ -4,7 +4,7 @@
  * Each reveal is remembered (it also lifts Spoiler Shield for that show), so it's shown once.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useLeagueScores, useQuestions, useReveal, useReveals, useShows } from '@/lib/data';
@@ -14,6 +14,7 @@ import { Button, P } from './ui';
 import { Receipt } from './Receipt';
 import { BeltMark } from './Logo';
 import { afterEntrance } from './Entrance';
+import { RevealGate, RevealModal } from './RevealMoment';
 import { reveal as revealSound } from '@/lib/sound';
 import { c, font, space } from '@/theme/tokens';
 import type { Show } from '@/lib/types';
@@ -47,30 +48,21 @@ export function ResultsReveal() {
   if (!ready || !open || !current) return null;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={close}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(5,6,9,0.96)' }}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space(5), gap: space(5), maxWidth: 480, width: '100%', alignSelf: 'center' }}>
-          {revealed ? (
-            <Recap show={current} userId={userId!} next={unopened[0] ?? null} upNext={nextShow ?? null}
-              onNextResult={() => setRevealed(null)}
-              onClose={close} />
-          ) : (
-            <View style={{ alignItems: 'center', gap: space(4) }}>
-              <BeltMark size={84} />
-              <View style={{ alignItems: 'center', gap: space(1) }}>
-                <Text style={{ fontFamily: font.bodySemi, fontSize: 12, letterSpacing: 1.6, color: c.gold }}>RESULTS ARE IN</Text>
-                <Text style={{ fontFamily: font.displayHeavy, fontSize: 38, lineHeight: 40, color: '#fff', textAlign: 'center', transform: [{ skewX: '-6deg' }] }}>{current.title.toUpperCase()}</Text>
-                <P muted style={{ textAlign: 'center' }}>{unopened.length > 1 ? `${unopened.length} shows have results waiting.` : 'Your picks have been scored.'} Ready to see how you did?</P>
-              </View>
-              <View style={{ width: '100%', gap: space(2) }}>
-                <Button title="Reveal my result" icon="eye" onPress={() => { reveal.mutate(current.id); setSeen((x) => new Set(x).add(current.id)); setRevealed(current.id); revealSound(); }} />
-                <Button title="Not yet, no spoilers" variant="ghost" onPress={close} />
-              </View>
-            </View>
-          )}
-        </ScrollView>
-      </View>
-    </Modal>
+    <RevealModal onClose={close}>
+      {revealed ? (
+        <Recap show={current} userId={userId!} next={unopened[0] ?? null} upNext={nextShow ?? null}
+          onNextResult={() => setRevealed(null)}
+          onClose={close} />
+      ) : (
+        <RevealGate
+          mark={<BeltMark size={84} />}
+          title={current.title}
+          blurb={`${unopened.length > 1 ? `${unopened.length} shows have results waiting.` : 'Your picks have been scored.'} Ready to see how you did?`}
+          onReveal={() => { reveal.mutate(current.id); setSeen((x) => new Set(x).add(current.id)); setRevealed(current.id); revealSound(); }}
+          onLater={close}
+        />
+      )}
+    </RevealModal>
   );
 }
 
