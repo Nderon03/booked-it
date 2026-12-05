@@ -7,6 +7,7 @@ import { Logo } from '@/components/Logo';
 import { useFriendships } from '@/lib/social';
 import { c, font } from '@/theme/tokens';
 import { HomeButton } from '@/components/HomeButton';
+import { useDeepCutToday } from '@/deepcut/api';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
 // the active tab gets a slanted red bar above it, like the live-show tag on a broadcast
@@ -17,7 +18,12 @@ const icon = (on: Icon, off: Icon) => ({ color, focused, size }: { color: string
   </View>
 );
 
+/** A small dot on a tab: today's daily game is waiting. */
+const DOT = { minWidth: 8, width: 8, height: 8, borderRadius: 4, paddingHorizontal: 0, fontSize: 1, lineHeight: 8, color: 'transparent', backgroundColor: c.primary, top: 4 } as const;
+
 export default function TabsLayout() {
+  const dc = useDeepCutToday();
+  const quizWaiting = !!dc.data?.questions?.length && !dc.data.questions.some((q) => q.mine);
   const narrow = useWindowDimensions().width < 360;
   const { profile } = useAuth();
   // friend requests waiting on you show as a badge on the Me tab
@@ -48,7 +54,7 @@ export default function TabsLayout() {
       })}
     >
       <Tabs.Screen name="index" options={{ title: 'Shows', headerTitle: () => <Logo size={22} />, headerRight: adminButton, tabBarIcon: icon('flash', 'flash-outline') as never }} />
-      <Tabs.Screen name="deep-cut" options={{ title: 'Deep Cut', headerTitle: 'DEEP CUT', headerShown: false, tabBarIcon: icon('diamond', 'diamond-outline') as never }} />
+      <Tabs.Screen name="deep-cut" options={{ tabBarBadge: quizWaiting ? '' : undefined, tabBarBadgeStyle: DOT, title: 'Deep Cut', headerTitle: 'DEEP CUT', headerShown: false, tabBarIcon: icon('diamond', 'diamond-outline') as never }} />
       <Tabs.Screen name="groups" options={{ title: 'Groups', headerTitle: 'GROUPS', tabBarIcon: icon('people', 'people-outline') as never }} />
       <Tabs.Screen name="me" options={{ title: 'Me', headerTitle: 'ME', tabBarIcon: icon('person-circle', 'person-circle-outline') as never, tabBarBadge: requests || undefined, tabBarBadgeStyle: { backgroundColor: c.primary, color: '#fff', fontFamily: font.bodySemi, fontSize: 11 } }} />
     </Tabs>

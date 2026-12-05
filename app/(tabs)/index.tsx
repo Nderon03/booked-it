@@ -240,9 +240,9 @@ function DeepCutPromo() {
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 28, color: c.text, letterSpacing: 0.6 }}>DEEP CUT</Text>
-          <P muted style={{ fontSize: 13.5 }}>{finished ? `Done for today · ${points} pts. See how you ranked` : done ? `${done} of ${qs.length} answered · ${points} pts so far` : '7 questions. Name the answer nobody else will.'}</P>
+          <P muted style={{ fontSize: 13.5 }}>{finished ? `Done today · ${points} pts. See how you ranked` : done ? `${done} of ${qs.length} answered · ${points} pts so far` : '7 questions. Name the answer nobody else will.'}</P>
         </View>
-        <Ionicons name="chevron-forward" size={20} color={c.muted} />
+        {finished ? <Ionicons name="checkmark-circle" size={22} color={c.good} accessibilityLabel="Done today" /> : <Ionicons name="chevron-forward" size={20} color={c.muted} />}
       </Row>
       {done && !finished ? <ProgressBar value={done / qs.length} color={c.futures} /> : null}
     </Card>
