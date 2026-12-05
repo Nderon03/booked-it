@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HomeButton, WithHome } from '@/components/HomeButton';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar, Button, Card, Chip, Display, Empty, H1, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, SectionHeader, Strong } from '@/components/ui';
 import { deepCutUrl, shareMessage, useDeepCutPeople, useDeepCutResults, useDeepCutSubmit, useDeepCutToday, useDeepCutWeek } from '@/deepcut/api';
@@ -30,10 +31,10 @@ export default function DeepCut() {
   const [started, setStarted] = useState(false);
   const [last, setLast] = useState<{ q: TodayQuestion; r: SubmitResult } | null>(null);
 
-  if (today.isLoading) return <Loading />;
-  if (today.isError || !today.data) return <LoadError error={today.error} onRetry={() => today.refetch()} />;
+  if (today.isLoading) return <WithHome><Loading /></WithHome>;
+  if (today.isError || !today.data) return <WithHome><LoadError error={today.error} onRetry={() => today.refetch()} /></WithHome>;
   const t = today.data;
-  if (!t.questions.length) return <Screen><Empty icon="help-circle-outline" title="No questions yet" body="Today's DEEP CUT is being set up. Check back in a few minutes." /></Screen>;
+  if (!t.questions.length) return <WithHome><Screen><Empty icon="help-circle-outline" title="No questions yet" body="Today's DEEP CUT is being set up. Check back in a few minutes." /></Screen></WithHome>;
 
   const answered = t.questions.filter((q) => q.mine).length;
   const next = t.questions.find((q) => !q.mine);
@@ -65,7 +66,7 @@ function Header({ today }: { today: Today }) {
     <View style={{ gap: space(3), paddingTop: insets.top }}>
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <View style={{ flex: 1 }}>
-          <Label color={c.gold}>Daily trivia · {day}</Label>
+          <Row style={{ alignItems: 'center' }}><HomeButton /><Label color={c.gold}>Daily trivia · {day}</Label></Row>
           <Text style={{ fontFamily: font.displayHeavy, fontSize: 44, color: c.text, letterSpacing: 1, lineHeight: 46, transform: [{ skewX: '-6deg' }], textShadowColor: 'rgba(168,139,250,0.45)', textShadowRadius: 16 }}>DEEP CUT</Text>
         </View>
         <Pill label={`${today.players} playing`} icon="people" color={c.muted} />

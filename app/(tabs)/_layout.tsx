@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Logo } from '@/components/Logo';
 import { useFriendships } from '@/lib/social';
 import { c, font } from '@/theme/tokens';
+import { HomeButton } from '@/components/HomeButton';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
 // the active tab gets a slanted red bar above it, like the live-show tag on a broadcast
@@ -30,7 +31,9 @@ export default function TabsLayout() {
     : undefined;
   return (
     <Tabs
-      screenOptions={{
+      screenOptions={({ route }) => ({
+        // every tab but home gets a house, top left, to jump straight back
+        headerLeft: route.name === 'index' ? undefined : () => <HomeButton inHeader />,
         headerStyle: { backgroundColor: c.bg },
         headerTintColor: c.text,
         headerTitleStyle: { fontFamily: font.displayHeavy, fontSize: 26, letterSpacing: 0.6 },
@@ -42,7 +45,7 @@ export default function TabsLayout() {
         // narrow phones: smaller labels so nothing is cut off
         tabBarLabelStyle: { fontFamily: font.display, fontSize: narrow ? 11 : 12.5, lineHeight: 15, letterSpacing: narrow ? 0.4 : 0.8, textTransform: 'uppercase', marginBottom: 8 },
         sceneStyle: { backgroundColor: c.bg },
-      }}
+      })}
     >
       <Tabs.Screen name="index" options={{ title: 'Shows', headerTitle: () => <Logo size={22} />, headerRight: adminButton, tabBarIcon: icon('flash', 'flash-outline') as never }} />
       <Tabs.Screen name="deep-cut" options={{ title: 'Deep Cut', headerTitle: 'DEEP CUT', headerShown: false, tabBarIcon: icon('diamond', 'diamond-outline') as never }} />

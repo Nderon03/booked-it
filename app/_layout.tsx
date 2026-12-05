@@ -11,7 +11,7 @@ import { useFonts, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold } from 
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { H1, Loading, P, Screen } from '@/components/ui';
-import { BackButton } from '@/components/BackButton';
+import { BackHome } from '@/components/HomeButton';
 import { ConfirmProvider } from '@/components/Confirm';
 import { Entrance } from '@/components/Entrance';
 import { c, font } from '@/theme/tokens';
@@ -90,15 +90,15 @@ function Gate() {
       <Stack.Screen name="sign-up" options={{ headerShown: false }} />
       <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
       <Stack.Screen name="reset-password" options={{ headerShown: false }} />
-      <Stack.Screen name="show/[id]" options={{ title: 'Card', headerLeft: () => <BackButton fallback="/" /> }} />
-      <Stack.Screen name="group/[id]" options={{ title: 'Group', headerLeft: () => <BackButton fallback="/groups" /> }} />
-      <Stack.Screen name="join/[code]" options={{ title: 'Join group', headerLeft: () => <BackButton fallback="/groups" /> }} />
-      <Stack.Screen name="admin/index" options={{ title: 'Admin', headerLeft: () => <BackButton fallback="/me" /> }} />
-      <Stack.Screen name="admin/show/[id]" options={{ title: 'Edit card', headerLeft: () => <BackButton fallback="/admin" /> }} />
-      <Stack.Screen name="admin/storyline" options={{ title: 'Storyline', headerLeft: () => <BackButton fallback="/admin" /> }} />
-      <Stack.Screen name="history" options={{ title: 'History', headerLeft: () => <BackButton fallback="/me" /> }} />
-      <Stack.Screen name="friends" options={{ title: 'Friends', headerLeft: () => <BackButton fallback="/me" /> }} />
-      <Stack.Screen name="player/[id]" options={{ title: 'Player', headerLeft: () => <BackButton fallback="/me" /> }} />
+      <Stack.Screen name="show/[id]" options={{ title: 'Card', headerLeft: () => <BackHome fallback="/" /> }} />
+      <Stack.Screen name="group/[id]" options={{ title: 'Group', headerLeft: () => <BackHome fallback="/groups" /> }} />
+      <Stack.Screen name="join/[code]" options={{ title: 'Join group', headerLeft: () => <BackHome fallback="/groups" /> }} />
+      <Stack.Screen name="admin/index" options={{ title: 'Admin', headerLeft: () => <BackHome fallback="/me" /> }} />
+      <Stack.Screen name="admin/show/[id]" options={{ title: 'Edit card', headerLeft: () => <BackHome fallback="/admin" /> }} />
+      <Stack.Screen name="admin/storyline" options={{ title: 'Storyline', headerLeft: () => <BackHome fallback="/admin" /> }} />
+      <Stack.Screen name="history" options={{ title: 'History', headerLeft: () => <BackHome fallback="/me" /> }} />
+      <Stack.Screen name="friends" options={{ title: 'Friends', headerLeft: () => <BackHome fallback="/me" /> }} />
+      <Stack.Screen name="player/[id]" options={{ title: 'Player', headerLeft: () => <BackHome fallback="/me" /> }} />
     </Stack>
   );
 }
