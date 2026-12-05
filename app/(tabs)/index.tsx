@@ -23,6 +23,7 @@ import { PosterBackdrop } from '@/components/Broadcast';
 import { EventBackdrop } from '@/components/EventBackdrop';
 import { eventTheme } from '@/lib/eventTheme';
 import { ResultsReveal } from '@/components/ResultsReveal';
+import { YourWeekHere } from '@/components/YourWeekHere';
 import { UnlockMoment } from '@/components/UnlockMoment';
 import { WeekWin } from '@/components/WeekWin';
 import { Battles } from '@/components/Battles';
@@ -57,6 +58,7 @@ export default function Shows() {
       <ResultsReveal />
       {profile && profile.name_set === false ? <PickName /> : <Welcome />}
       <Intro />
+      <YourWeekHere />
 
       {air ? <OnAirCard show={air.show as Show} phase={air.phase} now={now} /> : null}
 
