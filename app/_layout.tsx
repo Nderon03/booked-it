@@ -91,6 +91,7 @@ function Gate() {
       <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
       <Stack.Screen name="reset-password" options={{ headerShown: false }} />
       <Stack.Screen name="show/[id]" options={{ title: 'Card', headerLeft: () => <BackButton fallback="/" /> }} />
+      <Stack.Screen name="book/[id]" options={{ title: 'Book It Yourself', headerLeft: () => <BackButton fallback="/" /> }} />
       <Stack.Screen name="group/[id]" options={{ title: 'Group', headerLeft: () => <BackButton fallback="/groups" /> }} />
       <Stack.Screen name="join/[code]" options={{ title: 'Join group', headerLeft: () => <BackButton fallback="/groups" /> }} />
       <Stack.Screen name="admin/index" options={{ title: 'Admin', headerLeft: () => <BackButton fallback="/me" /> }} />
