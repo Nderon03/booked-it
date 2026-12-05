@@ -18,6 +18,7 @@
 // POST { dry_run: true }     (admin JWT: shows what it would do — no writes)
 // POST { run: true }         (admin JWT: run now)
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { contradictions, type ResultReport } from '../_shared/game/consensus.ts';
 import { collect, fetchText, matchKeyFor, once, push, settle, syncCard, isServerKey } from '../_shared/io.ts';
 import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
 import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
@@ -228,6 +229,12 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
         await collect(db, s.id);
         const r = await settle(db, s.id, null, false, true);
         log.push(`${s.title}: ${r.published ? `results published (${r.players} players)` : r.blocked}`);
+        // sources that disagree: tell the admin straight away, one alert per question
+        const split = r.outcomes.filter((o: { state: string; reason?: string }) => o.state === 'manual' && o.reason === 'Sources disagree');
+        if (split.length) {
+          const { data: qs } = await db.from('questions').select('id, prompt').in('id', split.map((o: { id: string }) => o.id));
+          for (const qq of qs ?? []) await notifyAdminsOnce(db, `disagree:${s.id}:${qq.id}`, `${s.title}: sources disagree`, `${qq.prompt}. Tap to see what each site says and pick the right one.`, `/admin/show/${s.id}`);
+        }
         const waiting = r.outcomes.filter((o: { state: string }) => o.state === 'manual' || o.state === 'waiting').length;
         if (!r.published && waiting && now - Date.parse(s.ends_at) > 3 * HOUR) {
           await notifyAdminsOnce(db, `needs-you:${s.id}`, `${s.title} needs you`, `${waiting} question(s) couldn’t be confirmed automatically.`, `/admin/show/${s.id}`);
@@ -245,6 +252,37 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
     if (!locked && !dry && Date.parse(s.starts_at) - now < 24 * HOUR) {
       const { count } = await db.from('match_suggestions').select('*', { count: 'exact', head: true }).eq('show_id', s.id).eq('status', 'pending');
       if (count) await notifyAdminsOnce(db, `suggestions:${s.id}`, `${s.title}: ${count} announcement(s) to check`, 'Tap to add or ignore them.', `/admin/show/${s.id}`);
+    }
+  }
+
+  // 9. Correction watch: for 2 days after results go out, re-read the sources once an hour.
+  //    A site that now says something else is flagged to the admin (scores never change on their own).
+  if (!dry) await watchCorrections(db, log, now);
+}
+
+async function watchCorrections(db: SupabaseClient, log: string[], now: number) {
+  const { data: done } = await db.from('shows').select('id, title, result_source_urls, ends_at').eq('status', 'settled').eq('cancelled', false).gte('ends_at', new Date(now - 48 * HOUR).toISOString());
+  for (const s of done ?? []) {
+    if (!(s.result_source_urls ?? []).length) continue;
+    if (!(await once(db, `correction-watch:${s.id}:${new Date(now).toISOString().slice(0, 13)}`))) continue;
+    await collect(db, s.id);
+    const { data: qs } = await db.from('questions').select('id, prompt, status, correct_option_ids, multi_correct').eq('show_id', s.id);
+    const ids = (qs ?? []).map((q) => q.id);
+    if (!ids.length) continue;
+    const [{ data: reps }, { data: opts }] = await Promise.all([
+      db.from('result_reports').select('question_id, source, answer, is_admin, created_at').in('question_id', ids),
+      db.from('options').select('id, question_id').in('question_id', ids),
+    ]);
+    const reports: ResultReport[] = (reps ?? []).map((r) => ({ questionId: r.question_id, source: r.source, answer: r.answer, isAdmin: r.is_admin, createdAt: r.created_at }));
+    for (const q of qs ?? []) {
+      // an admin decided this one: their word stands, sites can't overrule it
+      if (reports.some((r) => r.questionId === q.id && r.isAdmin)) continue;
+      const against = contradictions({ id: q.id, optionIds: (opts ?? []).filter((o) => o.question_id === q.id).map((o) => o.id), adminConfirmOnly: false, multiCorrect: q.multi_correct, status: q.status, correctOptionIds: q.correct_option_ids ?? [] }, reports);
+      for (const r of against) {
+        const site = r.source.replace(/^source:/, '');
+        log.push(`${s.title}: ${site} now disagrees with the published result for "${q.prompt}"`);
+        await notifyAdminsOnce(db, `contradict:${q.id}:${r.source}:${JSON.stringify(r.answer)}`, `${s.title}: a site changed its result`, `${site} now disagrees with the published answer to "${q.prompt}". Tap to check and publish a correction if needed.`, `/admin/show/${s.id}`);
+      }
     }
   }
 }

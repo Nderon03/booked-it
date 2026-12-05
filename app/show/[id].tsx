@@ -171,7 +171,7 @@ export default function ShowScreen() {
         ) : null}
         {taped && !locked ? <P muted style={{ fontSize: 13 }}>This show is taped ahead of time, so picks close when taping starts ({when(s.locks_at)}), not when it airs.</P> : null}
         {kickoffClose ? <P muted style={{ fontSize: 13 }}>There’s a Kickoff match before the main show, so the whole card closes when the Kickoff starts ({when(s.locks_at)}).</P> : null}
-        {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results are confirmed after the show, once two independent sources agree.</P> : null}
+        {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results are confirmed after the show from results sites, and checked by a person if they disagree.</P> : null}
       </View>
 
       {showHelp ? <HowItWorks /> : null}

@@ -226,6 +226,13 @@ function AddMatch({ show, count, existingKeys, onAdded }: { show: Show; count: n
   );
 }
 
+/** The latest report from each site (admin decisions left out). */
+function latestPerSource<T extends { source: string; is_admin: boolean; created_at: string }>(rs: T[]): T[] {
+  const by = new Map<string, T>();
+  for (const r of rs) if (!r.is_admin && (!by.has(r.source) || by.get(r.source)!.created_at <= r.created_at)) by.set(r.source, r);
+  return [...by.values()];
+}
+
 function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) {
   const { userId } = useAuth();
   const [urls, setUrls] = useState(show.result_source_urls.join('\n'));
@@ -265,8 +272,8 @@ function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) 
   return (
     <Card>
       <H2>Results</H2>
-      <P muted>Two independent sources must agree before a question settles automatically. Anything else waits for you. Nothing is published until every question is settled or void.</P>
-      <Input label="Results pages (one URL per line, at least two sites)" value={urls} onChangeText={setUrls} multiline autoCapitalize="none" />
+      <P muted>Two sites that agree settle a question straight away. One clear site settles it 2 hours after the show if nobody disagrees (WWE.com counts at once). A site that can't tell is ignored if another is clear. Disagreements come to you, with each site's words side by side. After results go out, sites are re-checked for 2 days and any change is flagged to you.</P>
+      <Input label="Results pages (one URL per line)" value={urls} onChangeText={setUrls} multiline autoCapitalize="none" />
       <Button small variant="secondary" title="Save sources" onPress={saveUrls} />
       <Row style={{ flexWrap: 'wrap' }}>
         <Button small title="Collect from sources" loading={busy === 'collect'} onPress={() => call('collect')} />
@@ -289,7 +296,21 @@ function Results({ show, questions }: { show: Show; questions: QuestionRow[] }) 
                 <Label color={o.state === 'settled' ? c.good : o.state === 'void' ? c.muted : o.state === 'manual' ? c.bad : c.gold}>
                   {o.state === 'settled' ? `✓ ${label(qq, o.correctOptionIds)}` : o.state === 'void' ? `Void: ${o.reason ?? ''}` : o.state === 'manual' ? `Needs you: ${o.reason}` : `Waiting: ${o.reason}`}
                 </Label>
-                {rs.map((r) => <P key={r.id} muted style={{ fontSize: 12 }}>{r.source}: {label(qq, r.answer)}{r.evidence ? `, “${r.evidence}”` : ''}</P>)}
+                {o.state === 'manual' && o.reason === 'Sources disagree' ? (
+                  <View style={{ gap: space(2) }}>
+                    {latestPerSource(rs).filter((r) => r.answer !== null).map((r) => (
+                      <View key={r.id} style={{ gap: space(1), padding: space(3), borderRadius: 10, backgroundColor: c.surfaceAlt, borderWidth: 1, borderColor: c.border }}>
+                        <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                          <P style={{ fontFamily: font.bodySemi, fontSize: 13 }}>{r.source.replace(/^source:/, '')} says: {label(qq, r.answer)}</P>
+                          <Button small variant="secondary" title="Use this" onPress={() => decide(qq.id, r.answer as string[] | 'void')} />
+                        </Row>
+                        {r.evidence ? <P muted style={{ fontSize: 12 }}>“{r.evidence}”</P> : null}
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  rs.map((r) => <P key={r.id} muted style={{ fontSize: 12 }}>{r.source}: {label(qq, r.answer)}{r.evidence ? `, “${r.evidence}”` : ''}</P>)
+                )}
                 <Row style={{ flexWrap: 'wrap' }}>
                   {qq.options.map((op) => {
                     const on = o.correctOptionIds.includes(op.id);

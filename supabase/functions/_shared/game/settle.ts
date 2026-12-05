@@ -3,7 +3,7 @@
  * the global league and every group. The Edge Function only loads data and writes the output.
  * Nothing is published until EVERY question is settled or void and the cool-down has passed.
  */
-import { resolveQuestion, type ResultReport } from './consensus.ts';
+import { ONE_SOURCE_GRACE_MS, resolveQuestion, type ResultReport } from './consensus.ts';
 import { deriveAnswer, type KnownAnswer } from './derive.ts';
 import { canSettle } from './lock.ts';
 import { scoreCard, type Member, type ScoringPick, type UserScore } from './scoring.ts';
@@ -76,7 +76,7 @@ export function settleShow(input: SettleInput): SettleOutput {
     }
     const hasAdmin = reports.some((r) => r.questionId === q.id && r.isAdmin && r.answer !== null);
     if (q.derived && !hasAdmin) continue; // handled below
-    const res = resolveQuestion({ id: q.id, optionIds: optsOf(q.id).map((o) => o.id), adminConfirmOnly: q.adminConfirmOnly, multiCorrect: q.multiCorrect }, reports);
+    const res = resolveQuestion({ id: q.id, optionIds: optsOf(q.id).map((o) => o.id), adminConfirmOnly: q.adminConfirmOnly, multiCorrect: q.multiCorrect }, reports, { now: input.now, oneSourceFrom: new Date(Date.parse(input.show.endsAt) + (input.force ? 0 : ONE_SOURCE_GRACE_MS)) });
     outcomes.set(q.id, toOutcome(q, res));
   }
 

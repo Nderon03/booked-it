@@ -58,11 +58,17 @@ describe('settling a show', () => {
   });
 
   it('publishes nothing while any question is waiting', () => {
-    const out = settleShow(input(fullReports.filter((r) => !(r.questionId === 'b:finish' && r.source === 's2'))));
+    const lone = fullReports.filter((r) => !(r.questionId === 'b:finish' && r.source === 's2'));
+    const out = settleShow(input(lone, { now: new Date('2027-02-01T04:00:00Z') }));
     expect(out.complete).toBe(false);
     expect(out.scores).toEqual([]);
     expect(out.outcomes.find((o) => o.key === 'b:finish')?.state).toBe('waiting');
     expect(out.outcomes.find((o) => o.key === 'show:any_dq')?.state).toBe('waiting');
+  });
+
+  it('a lone clear source counts once the 2-hour grace window has passed', () => {
+    const lone = fullReports.filter((r) => !(r.questionId === 'b:finish' && r.source === 's2'));
+    expect(settleShow(input(lone, { now: AFTER })).complete).toBe(true);
   });
 
   it('holds results during the cool-down unless forced', () => {

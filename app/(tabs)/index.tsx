@@ -331,7 +331,7 @@ function OnAirCard({ show, phase, now }: { show: Show; phase: OnAirPhase; now: n
   const lockLabel = lockQ?.options.find((o) => o.id === lock?.option_id)?.label;
   const tag = phase === 'live' ? 'LIVE NOW' : phase === 'starting' ? `BELL IN ${countdown(show.starts_at, now)}` : 'RESULTS COMING IN';
   const body = phase === 'results'
-    ? 'The show’s over. Points land as soon as two results sources agree.'
+    ? 'The show’s over. Points land once the results are confirmed.'
     : mine.length ? `Your ${mine.length} of ${total} picks are in.${lockLabel ? ` Lock on ${lockLabel}.` : ''}` : 'You didn’t make picks for this one. Follow along anyway.';
   return (
     <Card onPress={() => router.push(`/show/${show.id}`)} style={{ gap: space(3), paddingVertical: space(5), backgroundColor: c.panel, borderColor: `${c.primary}88` }}>
