@@ -68,6 +68,38 @@ describe('results parser', () => {
     expect(out2['m1:finish']).toBeNull(); // the page contradicts itself → unknown
   });
 
+  describe('who scored the fall, from match write-ups (SmackDown, 4 Dec 2026)', () => {
+    const tag = [{ key: 't1', stipulation: 'standard' as const, sides: [{ label: 'Chelsea Green & Paige', names: ['Chelsea Green', 'Paige'] }, { label: 'Tiffany Stratton & Blake Monroe', names: ['Tiffany Stratton', 'Blake Monroe'] }] }];
+    const t = card(tag);
+    const fall = (text: string) => answers(parseResults(text, t.questions, t.pm))['t1:fall'];
+    const GREEN = ['t1:fall/chelsea-green'];
+
+    it('reads the finish told as a story, by surname or first name', () => {
+      // Wrestling Inc
+      expect(fall(`Chelsea Green and Paige def. Tiffany Stratton and Blake Monroe via pinfall.
+        Monroe moves out of the way and lansd a boot on Green’s midsection, but Green sits dwon into a pin on Monroe.
+        Stratton breaks the fall and Monroe fires off right hands on the interfering Paige’s spine.
+        Paige trips up Stratton while the referee is focused on Paige, and Green delivers the Unprettier to Stratton for the win.`)).toEqual(GREEN);
+      // PWMania
+      expect(fall(`Chelsea climbed the turnbuckles, but Monroe knocked her down and Stratton followed with a spinebuster for two.
+        Paige recovered and delivered a German suplex. Green capitalized by hitting Stratton with the Unpretti-HER and securing the pinfall.
+        Winners: Paige & Chelsea Green via Pinfall`)).toEqual(GREEN);
+      // Ringside News
+      expect(fall(`Tiffany hits a spinebuster for a near fall before sending Chelsea into the corner and kicking her.
+        Chelsea hits the UnprettiHER for the three count. Winners: Paige and Chelsea Green`)).toEqual(GREEN);
+    });
+
+    it('passive wording, and a loser named first', () => {
+      expect(fall('Blake Monroe was pinned by Paige after a Rampaige.')).toEqual(['t1:fall/paige']);
+      expect(fall('Stratton ate the Unprettier and Green got the pin.')).toEqual(GREEN);
+    });
+
+    it('a page that names two different scorers gives no answer, and near falls never count', () => {
+      expect(fall('Green hits the Unprettier for the win. Paige hits Rampaige for the three count.')).toBeNull();
+      expect(fall('Green hits the Unprettier for a near fall, but Stratton kicks out.')).toBeUndefined();
+    });
+  });
+
   it('a DQ finish voids "who scores the fall"', () => {
     const out = answers(parseResults('The Skylines defeated Iron Pact by disqualification.', questions, pm));
     expect(out['m3:fall']).toBe('void');

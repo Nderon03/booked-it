@@ -262,8 +262,10 @@ function readMatch(units: Unit[], m: ParsableMatch, declared: DeclaredWinner[] =
 
   const votes = new Map<string, Unit>();
   for (const d of declared) if (!votes.has(String(d.side))) votes.set(String(d.side), { text: d.line, line: d.line });
-  const structured = about.filter((u) => NO_RESULT.test(u.text) || structuredWinner(u.text, m) !== null);
-  const pool = structured.length ? structured : about.filter((u) => VERB_RE.test(norm(u.text)));
+  // "A was pinned by B" reads backwards: never taken as A winning
+  const forwards = about.filter((u) => !PASSIVE.test(u.text));
+  const structured = forwards.filter((u) => NO_RESULT.test(u.text) || structuredWinner(u.text, m) !== null);
+  const pool = structured.length ? structured : forwards.filter((u) => VERB_RE.test(norm(u.text)));
   for (const u of pool) {
     const w = NO_RESULT.test(u.text) ? 'none' : structured.length ? structuredWinner(u.text, m) : proseWinner(u.text, m);
     if (w !== null && !votes.has(String(w))) votes.set(String(w), u);
@@ -539,6 +541,48 @@ function readCashIn(lines: string[], q: ParsableQuestion): ParsedAnswer | null {
   return id ? { questionId: q.id, answer: [id], evidence } : null;
 }
 
+// ── who scored the fall, from a match write-up ──────────────────────────────────────────────
+/** the phrase that ends a match: "for the win", "for the three count", "securing the pinfall", "got the pin" */
+const FINISHER = /\b(?:for the (?:win|victory|pin(?:fall)?|three[- ]count|three|1-2-3|submission(?: win)?)|(?:secur(?:e|es|ed|ing)|gets?|got|getting|picks? up|picked up|picking up|scor(?:e|es|ed|ing)|earn(?:s|ed|ing)?) the (?:pin(?:fall)?|three[- ]count|1-2-3|win|victory|submission)|pinned|pins|submitted|submits|forc(?:e|es|ed|ing) .{1,30} to tap|ma(?:de|kes?) .{1,30} tap)\b/i;
+const PASSIVE = /\b(?:was|were|gets?|got) (?:pinned|submitted) by\b/i;
+/** where a sentence starts a new action: ", and Green delivers…", "; Green…", " as Green…" */
+const CLAUSE = /[,;:]\s+(?:and|but|then|before|as|while|when|until)?\s*(?=[A-Z])|\s+(?:and|but|then|before|as|while|when|until)\s+(?=[A-Z])/g;
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Each sentence in the write-up that finishes this match, and who it says did it. A person is
+ * found by full name, or by a first or last name only they have on this match (capitalised, so
+ * "Green" the wrestler, not the colour). The scorer is the first person named in the clause that
+ * ends the match, on the winning side when that's known. Near falls never count.
+ */
+function storyScorers(lines: string[], q: ParsableQuestion, m: ParsableMatch, winner: number | null): Map<string, string> {
+  const opts = q.options.filter((o) => !o.isCatchAll);
+  const words = (l: string) => l.split(/[\s&]+/).filter((w) => w.length >= 3);
+  const patterns = opts.map((o) => {
+    const own = words(o.label).filter((w) => opts.every((x) => x === o || !words(x.label).some((y) => y.toLowerCase() === w.toLowerCase())));
+    return { o, side: m.sides.findIndex((sd) => sd.names.some((n) => n.toLowerCase() === o.label.toLowerCase())), re: new RegExp(`(?<![\\w'’-])(?:${[o.label, ...own].map(esc).join('|')})(?![\\w-])`, 'g') };
+  });
+  const found = (text: string) => patterns.flatMap((p) => [...text.matchAll(p.re)].map((x) => ({ p, at: x.index ?? 0 }))).sort((a, b) => a.at - b.at);
+  const out = new Map<string, string>();
+  for (const line of lines) {
+    if (NOT_A_RESULT.test(line) || NEAR_MISS.test(line)) continue;
+    const f = line.match(FINISHER);
+    if (!f || f.index === undefined) continue;
+    let who: (typeof patterns)[number] | undefined;
+    const passive = line.match(PASSIVE);
+    if (passive && passive.index !== undefined) {
+      who = found(line.slice(passive.index + passive[0].length))[0]?.p;
+    } else {
+      const before = line.slice(0, f.index);
+      const starts = [0, ...[...before.matchAll(CLAUSE)].map((c) => (c.index ?? 0) + c[0].length)];
+      const named = found(before.slice(starts[starts.length - 1]));
+      who = (winner === null ? named : named.filter((n) => n.p.side === winner))[0]?.p;
+    }
+    if (who && (winner === null || who.side === winner)) out.set(who.o.id, line);
+  }
+  return out;
+}
+
 // ── main ────────────────────────────────────────────────────────────────────────────────────
 export function parseResults(text: string, questions: ParsableQuestion[], matches: ParsableMatch[], opts: ParseOptions = {}): ParsedAnswer[] {
   const lines = splitSentences(text).filter((l) => !aboutAnotherShow(l, opts.showDate));
@@ -627,12 +671,15 @@ export function parseResults(text: string, questions: ParsableQuestion[], matche
       const scorers = new Map<string, string>();
       for (const u of rd.units) {
         const mm = u.text.match(/(.+?)\b(pinned|pins|submitted|submits|forced|made|to score the pin(?:fall)?)\b/i);
-        if (!mm || NEAR_MISS.test(u.text)) continue;
-        const named = q.options.filter((o) => has(mm[1], o.label));
+        if (!mm || NEAR_MISS.test(u.text) || PASSIVE.test(u.text)) continue;
+        const onSide = (o: { label: string }) => typeof rd.winner !== 'number' || m.sides[rd.winner].names.some((n) => n.toLowerCase() === o.label.toLowerCase());
+        const named = q.options.filter((o) => has(mm[1], o.label) && onSide(o));
         if (!named.length) continue;
         const last = named.sort((a, b) => norm(mm[1]).lastIndexOf(norm(b.label)) - norm(mm[1]).lastIndexOf(norm(a.label)))[0];
         scorers.set(last.id, u.line);
       }
+      // write-ups often tell the finish as a story: "…and Green delivers the Unprettier to Stratton for the win"
+      if (!scorers.size) for (const [id, line] of storyScorers(lines, q, m, typeof rd.winner === 'number' ? rd.winner : null)) scorers.set(id, line);
       if (scorers.size === 1) {
         const [[id, line]] = [...scorers.entries()];
         out.push({ questionId: q.id, answer: [id], evidence: line });
