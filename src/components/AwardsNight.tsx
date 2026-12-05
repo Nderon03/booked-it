@@ -231,7 +231,7 @@ export function AwardsStory({ heading, group, awards }: { heading: string; group
                 <Ionicons name={x.icon as never} size={16} color={x.color} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontFamily: font.bodySemi, fontSize: 10.5, letterSpacing: 1.2, color: x.color }} numberOfLines={1}>{x.title.toUpperCase()} · {x.value}</Text>
+                <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 1.2, color: x.color }} numberOfLines={1}>{x.title.toUpperCase()} · {x.value}</Text>
                 <Text style={{ fontFamily: font.displayHeavy, fontSize: 17, color: '#FFFFFF' }} numberOfLines={1}>{x.winners.join(' & ')}</Text>
               </View>
             </View>

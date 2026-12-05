@@ -53,14 +53,14 @@ export function RecapCard({ r, hero }: { r: Recap; hero: React.ReactNode }) {
       </Svg>
       <View style={{ flex: 1, paddingHorizontal: 22, paddingTop: 24, paddingBottom: 18 }}>
         <Text style={{ fontFamily: font.displayHeavy, fontSize: 14, color: '#FFFFFF', letterSpacing: 1.2 }} numberOfLines={1}>{r.brand}</Text>
-        <Text style={{ fontFamily: font.bodySemi, fontSize: 10.5, color: accent, letterSpacing: 2, marginTop: 3 }} numberOfLines={1}>{r.season}{r.ongoing ? ' · SO FAR' : ''}</Text>
+        <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: accent, letterSpacing: 2, marginTop: 3 }} numberOfLines={1}>{r.season}{r.ongoing ? ' · SO FAR' : ''}</Text>
         <Text style={{ fontFamily: font.displayHeavy, fontSize: 27, color: '#FFFFFF', marginTop: 12, lineHeight: 30 }} numberOfLines={1} adjustsFontSizeToFit>{possessive(r.name)} season</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, gap: 12 }}>
           <View style={{ width: 132, height: 158, alignItems: 'center', justifyContent: 'center' }}>{hero}</View>
           <View style={{ flex: 1 }}>
             {r.position ? (
               <>
-                <Text style={{ fontFamily: font.bodySemi, fontSize: 10.5, color: 'rgba(255,255,255,0.6)', letterSpacing: 1.5 }}>{r.ongoing ? 'RIGHT NOW' : 'FINISHED'}</Text>
+                <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: 'rgba(255,255,255,0.6)', letterSpacing: 1.5 }}>{r.ongoing ? 'RIGHT NOW' : 'FINISHED'}</Text>
                 <Text style={{ fontFamily: font.displayHeavy, fontSize: 58, color: accent, lineHeight: 62 }}>{r.position.big}</Text>
                 <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: '#FFFFFF' }}>{r.position.line}</Text>
               </>
@@ -73,12 +73,12 @@ export function RecapCard({ r, hero }: { r: Recap; hero: React.ReactNode }) {
           {r.stats.slice(0, 4).map((s) => (
             <View key={s.label} style={{ width: (RECAP_W - 44 - 8) / 2, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}>
               <Text style={{ fontFamily: font.displayHeavy, fontSize: 21, color: '#FFFFFF' }} numberOfLines={1} adjustsFontSizeToFit>{s.value}</Text>
-              <Text style={{ fontFamily: font.bodySemi, fontSize: 10, color: 'rgba(255,255,255,0.6)', letterSpacing: 1 }} numberOfLines={1}>{s.label.toUpperCase()}</Text>
+              <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: 'rgba(255,255,255,0.6)', letterSpacing: 1 }} numberOfLines={1}>{s.label.toUpperCase()}</Text>
             </View>
           ))}
         </View>
 
-        <Text style={{ fontFamily: font.bodySemi, fontSize: 10.5, color: accent, letterSpacing: 2, marginTop: 14, marginBottom: 6 }}>BEST MOMENTS</Text>
+        <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: accent, letterSpacing: 2, marginTop: 14, marginBottom: 6 }}>BEST MOMENTS</Text>
         <View style={{ gap: 7 }}>
           {r.moments.slice(0, 3).map((m) => (
             <View key={m.title} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

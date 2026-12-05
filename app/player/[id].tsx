@@ -70,7 +70,7 @@ export default function PlayerProfile() {
               <View key={b.key} style={{ alignItems: 'center', gap: 4, width: 104, paddingVertical: space(2.5), borderRadius: radius.md, borderWidth: 1, borderColor: `${col}99`, backgroundColor: `${col}14` }}>
                 <Ionicons name={b.icon as never} size={22} color={col} />
                 <Strong style={{ fontSize: 12.5, textAlign: 'center' }} numberOfLines={1}>{b.name}</Strong>
-                <Text style={{ fontFamily: font.bodySemi, fontSize: 10, letterSpacing: 0.6, color: col }}>{b.tierName?.toUpperCase()}</Text>
+                <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 0.6, color: col }}>{b.tierName?.toUpperCase()}</Text>
               </View>
             );
           })}
@@ -92,7 +92,7 @@ export default function PlayerProfile() {
               ['Week streak', career.streak.current ? `🔥${career.streak.current}` : '–'],
             ] as const).map(([label, v]) => (
               <View key={label} style={{ flexGrow: 1, flexBasis: '30%', backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space(3), gap: 2 }}>
-                <Label style={{ fontSize: 10 }}>{label}</Label>
+                <Label style={{ fontSize: 11 }}>{label}</Label>
                 <Text style={{ fontFamily: font.displayHeavy, fontSize: 24, color: c.text }}>{v}</Text>
               </View>
             ))}

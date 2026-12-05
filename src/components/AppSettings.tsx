@@ -32,7 +32,7 @@ export function SoundSetting() {
       icon="musical-notes-outline"
       title="Sounds"
       body={Platform.OS === 'web' ? 'Short sounds for picks, your Lock, the ring bell and DEEP CUT answers.' : 'Vibration for picks, your Lock and DEEP CUT answers.'}
-      right={<Switch value={on} onValueChange={async (v) => { setOn(v); await setSoundsOn(v); if (v) bell(1); }} trackColor={{ true: c.primary, false: c.raised }} thumbColor="#fff" {...({ activeThumbColor: "#fff" } as object)} />}
+      right={<Switch accessibilityLabel="Sounds" value={on} onValueChange={async (v) => { setOn(v); await setSoundsOn(v); if (v) bell(1); }} trackColor={{ true: c.primary, false: c.raised }} thumbColor="#fff" {...({ activeThumbColor: "#fff" } as object)} />}
     />
   );
 }
@@ -53,7 +53,7 @@ export function ReminderSetting() {
       title="Reminders"
       body={state === 'blocked' ? 'Notifications are blocked for this site. Allow them in your browser’s site settings.' : 'An hour before picks close, only if you’ve still got picks to make. Never any results.'}
       right={state === 'blocked' || state === 'loading' ? null : (
-        <Switch
+        <Switch accessibilityLabel="Reminders"
           value={state === 'on'}
           onValueChange={async (v) => {
             if (!userId) return;

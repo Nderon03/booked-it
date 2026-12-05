@@ -10,7 +10,7 @@ import { Linking, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { rpc } from '@/lib/api';
 import { useAuth } from '@/providers/AuthProvider';
-import { c, font, radius, space } from '@/theme/tokens';
+import { c, font, radius, scheme, space } from '@/theme/tokens';
 
 export interface BrainRow { rank: number; user_id: string; display_name: string; brain: number; apps: number; wrestling: number | null; f1: number | null; football: number | null }
 
@@ -19,6 +19,13 @@ export const SPORTS = [
   { key: 'f1', label: 'F1', app: 'Grand Pix', url: 'https://grand-pix.netlify.app', color: '#2F80ED' },
   { key: 'football', label: 'Football', app: 'League of My Own', url: 'https://league-of-my-own.netlify.app', color: '#7B3FF2' },
 ] as const;
+
+/** Each sport's colour as text: lighter on dark, deeper on light, so it reads at 4.5:1 or better. */
+const INK = {
+  dark: { wrestling: '#F0625A', f1: '#5A9BF2', football: '#A07CFF' },
+  light: { wrestling: '#C0322A', f1: '#1F63C4', football: '#6A2FDB' },
+} as const;
+const ink = (k: (typeof SPORTS)[number]['key']) => INK[scheme === 'light' ? 'light' : 'dark'][k];
 
 /** "Top 5%" style line for a percentile. */
 export function brainTitle(brain: number, apps: number): string {
@@ -102,7 +109,7 @@ function SportRows({ here, value, empty }: { here: (typeof SPORTS)[number]['key'
                 {/* the other two apps are always one tap away */}
                 {s.key !== here ? (
                   <Pressable onPress={() => Linking.openURL(s.url)} accessibilityRole="link" hitSlop={8}>
-                    <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: s.color }}>Play {s.app} →</Text>
+                    <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: ink(s.key) }}>Play {s.app} →</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -218,7 +225,7 @@ export function OtherGames({ here }: { here: (typeof SPORTS)[number]['key'] }) {
       <Text style={{ fontFamily: font.body, fontSize: 12.5, color: c.faint }}>More from us:</Text>
       {SPORTS.filter((s) => s.key !== here).map((s) => (
         <Pressable key={s.key} onPress={() => Linking.openURL(s.url)} accessibilityRole="link" hitSlop={8}>
-          <Text style={{ fontFamily: font.bodySemi, fontSize: 12.5, color: s.color }}>{s.app} ({s.label}) →</Text>
+          <Text style={{ fontFamily: font.bodySemi, fontSize: 12.5, color: ink(s.key) }}>{s.app} ({s.label}) →</Text>
         </Pressable>
       ))}
     </View>

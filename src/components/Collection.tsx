@@ -60,7 +60,7 @@ export function Collection({ groups, onClose }: { groups: CollectionGroup[]; onC
                         </View>
                       ) : i.icon ? <Ionicons name={i.icon as never} size={13} color={i.got ? i.color ?? c.text : c.faint} /> : null}
                       <Text style={{ fontFamily: font.bodySemi, fontSize: 12.5, color: i.got ? c.text : c.muted }} numberOfLines={1}>{i.name}</Text>
-                      {i.got ? <Ionicons name="checkmark" size={12} color={c.good} /> : <Text style={{ fontFamily: font.bodySemi, fontSize: 10, color: c.faint }}>{i.why.toUpperCase()}</Text>}
+                      {i.got ? <Ionicons name="checkmark" size={12} color={c.good} /> : <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: c.faint }}>{i.why.toUpperCase()}</Text>}
                     </View>
                   ))}
                 </View>

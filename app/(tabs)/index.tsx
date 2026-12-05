@@ -156,7 +156,7 @@ function NextUp({ show, now }: { show: Show; now: number }) {
           {parts.map(([label, n]) => (
             <View key={label} style={{ flex: 1, backgroundColor: c.panelDeep, borderRadius: 4, borderWidth: 1, borderColor: `${color}44`, paddingVertical: space(2.5), alignItems: 'center' }}>
               <Text style={{ fontFamily: font.displayHeavy, fontSize: 36, lineHeight: 38, color: c.text, textShadowColor: scheme === 'light' ? 'transparent' : color, textShadowRadius: 12 }}>{String(n).padStart(2, '0')}</Text>
-              <Label style={{ fontSize: 10 }}>{label}</Label>
+              <Label style={{ fontSize: 11 }}>{label}</Label>
             </View>
           ))}
         </Row>
@@ -300,7 +300,7 @@ function QuickTiles() {
           <Card onPress={go} style={{ gap: 2, padding: space(3), alignItems: 'flex-start' }}>
             <Ionicons name={icon} size={18} color={c.primary} />
             <Text style={{ fontFamily: font.displayHeavy, fontSize: 22, color: c.text }} numberOfLines={1}>{big}</Text>
-            <Label style={{ fontSize: 10 }}>{small}</Label>
+            <Label style={{ fontSize: 11 }}>{small}</Label>
           </Card>
         </View>
       ))}

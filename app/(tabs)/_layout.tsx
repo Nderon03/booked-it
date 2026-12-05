@@ -45,11 +45,11 @@ export default function TabsLayout() {
         headerTitleStyle: { fontFamily: font.displayHeavy, fontSize: 26, letterSpacing: 0.6 },
         headerTitleAlign: 'left',
         headerShadowVisible: false,
-        tabBarStyle: { backgroundColor: c.tabBar, borderTopColor: 'rgba(229,72,63,0.35)', height: 70, paddingTop: 8 },
+        tabBarStyle: { backgroundColor: c.tabBar, borderTopColor: 'rgba(229,72,63,0.35)', height: 70, paddingTop: 6 },
         tabBarActiveTintColor: c.text,
         tabBarInactiveTintColor: c.faint,
         // narrow phones: smaller labels so nothing is cut off
-        tabBarLabelStyle: { fontFamily: font.display, fontSize: narrow ? 11 : 12.5, lineHeight: 15, letterSpacing: narrow ? 0.4 : 0.8, textTransform: 'uppercase', marginBottom: 8 },
+        tabBarLabelStyle: { fontFamily: font.display, fontSize: narrow ? 11 : 12.5, lineHeight: 15, letterSpacing: narrow ? 0.4 : 0.8, textTransform: 'uppercase', marginBottom: 5 },
         sceneStyle: { backgroundColor: c.bg },
       })}
     >

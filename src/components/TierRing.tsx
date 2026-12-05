@@ -52,7 +52,7 @@ export function TierRing({ tier, size, children }: { tier: Tier | undefined; siz
       {rank === 6 ? <View style={{ position: 'absolute', width: outer - 4, height: outer - 4, borderRadius: outer / 2, borderWidth: 1, borderColor: '#FFFFFF', opacity: 0.6 }} /> : null}
       {children}
       {rank >= 4 ? (
-        <View style={{ position: 'absolute', right: -1, bottom: -1, width: Math.max(8, size * 0.32), height: Math.max(8, size * 0.32), transform: [{ rotate: '45deg' }], backgroundColor: color, borderWidth: 1.5, borderColor: '#0B0410', borderRadius: 2 }} />
+        <View style={{ position: 'absolute', right: -1, bottom: -1, width: Math.max(11, size * 0.32), height: Math.max(11, size * 0.32), transform: [{ rotate: '45deg' }], backgroundColor: color, borderWidth: 1.5, borderColor: '#0B0410', borderRadius: 2 }} />
       ) : null}
     </View>
   );

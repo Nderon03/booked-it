@@ -22,6 +22,7 @@ import { takePendingInvite } from '@/lib/pendingInvite';
 import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 import { completeFromUrl } from '@/lib/auth';
+import { usePageTitle } from '@/components/usePageTitle';
 
 /**
  * Self-healing sign-in: if requests start failing because the session token is stale or broken,
@@ -73,6 +74,8 @@ function Gate() {
     const sub = Linking.addEventListener('url', ({ url }) => handle(url));
     return () => sub.remove();
   }, []);
+
+  usePageTitle();
 
   if (initialising) return <Loading />;
   return (

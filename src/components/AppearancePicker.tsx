@@ -21,7 +21,7 @@ export function AppearancePicker() {
         {OPTIONS.map((o) => {
           const on = pref === o.key;
           return (
-            <Pressable key={o.key} onPress={() => setAppearance(o.key)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${o.label} appearance`}
+            <Pressable key={o.key} onPress={() => setAppearance(o.key)} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${o.label} appearance`}
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: 999, backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? 1 : 0, borderColor: c.borderStrong }}>
               <Ionicons name={o.icon} size={15} color={on ? c.text : c.muted} />
               <Text style={{ fontFamily: font.bodySemi, fontSize: 13.5, color: on ? c.text : c.muted }}>{o.label}</Text>

@@ -262,7 +262,7 @@ export default function Me() {
             <View style={{ flex: 1, gap: space(1) }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Strong>Spoiler Shield</Strong>
-                <Switch value={profile?.spoiler_free !== false} onValueChange={(v) => save({ spoiler_free: v })} trackColor={{ true: c.primary, false: c.raised }} thumbColor="#fff" {...({ activeThumbColor: "#fff" } as object)} />
+                <Switch accessibilityLabel="Spoiler-free" value={profile?.spoiler_free !== false} onValueChange={(v) => save({ spoiler_free: v })} trackColor={{ true: c.primary, false: c.raised }} thumbColor="#fff" {...({ activeThumbColor: "#fff" } as object)} />
               </Row>
               <P muted style={{ fontSize: 14 }}>Results, scores, XP and tables stay hidden until you tap reveal on each show. Notifications never include results.</P>
             </View>
@@ -288,7 +288,7 @@ function Stat({ label, value, sub, icon }: { label: string; value: string; sub?:
     <View style={{ flexBasis: '31%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space(3), gap: 2 }}>
       <Row gap={1}>
         {icon ? <Ionicons name={icon as never} size={12} color={icon === 'flame' || icon === 'star' ? c.gold : c.muted} /> : null}
-        <Label style={{ fontSize: 10.5 }}>{label}</Label>
+        <Label style={{ fontSize: 11 }}>{label}</Label>
       </Row>
       <Text style={{ fontFamily: font.displayHeavy, fontSize: 26, color: c.text }}>{value}</Text>
       {sub ? <P faint style={{ fontSize: 11.5 }}>{sub}</P> : null}

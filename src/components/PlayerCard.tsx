@@ -94,7 +94,7 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
       {username ? <Text style={{ fontFamily: font.body, fontSize: 12, color: soft, ...shadow }} numberOfLines={1}>@{username}</Text> : null}
       {look.title ? (
         <View style={{ alignSelf: 'flex-start', marginTop: 4, borderWidth: 1, borderColor: c.gold, backgroundColor: 'rgba(12,12,16,0.6)', paddingHorizontal: 6, paddingVertical: 1, transform: [{ skewX: '-12deg' }] }}>
-          <Text style={{ fontFamily: font.bodySemi, fontSize: 10, letterSpacing: 1, color: c.gold }} numberOfLines={1}>★ {look.title.name.toUpperCase()}</Text>
+          <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 1, color: c.gold }} numberOfLines={1}>★ {look.title.name.toUpperCase()}</Text>
         </View>
       ) : null}
       {look.catchphrase && !((wide || twoLines) && width < 380) ? <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: ink, marginTop: 4, fontStyle: 'italic', ...shadow }} numberOfLines={wide ? 1 : 2}>“{look.catchphrase}”</Text> : null}
@@ -120,7 +120,7 @@ export function PlayerCard({ name, username, look, level, streak = 0, badges = [
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
             <BeltMark size={22} />
             <View style={{ backgroundColor: frame, paddingHorizontal: 8, paddingVertical: 2, transform: [{ skewX: '-12deg' }] }}>
-              <Text style={{ fontFamily: font.bodySemi, fontSize: 10.5, letterSpacing: 1, color: level.level <= 2 ? '#FFFFFF' : c.onGold }}>
+              <Text style={{ fontFamily: font.bodySemi, fontSize: 11, letterSpacing: 1, color: level.level <= 2 ? '#FFFFFF' : c.onGold }}>
                 LVL {level.level} · {level.title.toUpperCase()}
               </Text>
             </View>

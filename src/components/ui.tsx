@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
@@ -184,7 +184,7 @@ export function Chip({ label, active, onPress, color = c.primary, icon }: { labe
 /** iOS-style segmented control. */
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <View style={s.segment}>
+    <View style={s.segment} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -223,7 +223,7 @@ export function Avatar({ name, size = 34, highlight }: { name: string; size?: nu
   const tint = hues[[...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % hues.length];
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: `${tint}26`, borderWidth: highlight ? 2 : 1, borderColor: highlight ? c.primary : `${tint}55`, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontFamily: font.bodySemi, fontSize: size * 0.38, color: tint }}>{initials}</Text>
+      <Text style={{ fontFamily: font.bodySemi, fontSize: Math.max(11, size * 0.38), color: tint }}>{initials}</Text>
     </View>
   );
 }
@@ -233,7 +233,25 @@ export function Row({ children, style, gap = 2 }: { children: React.ReactNode; s
 }
 
 export function Loading() {
-  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space(10), backgroundColor: c.bg }}><ActivityIndicator color={c.primary} /></View>;
+  // a quiet outline of the page while it loads, rather than a spinner
+  const v = React.useRef(new Animated.Value(0.45)).current;
+  React.useEffect(() => {
+    const a = Animated.loop(Animated.sequence([
+      Animated.timing(v, { toValue: 0.9, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(v, { toValue: 0.45, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+    ]));
+    a.start();
+    return () => a.stop();
+  }, [v]);
+  const block = (h: number, w: number | `${number}%` = '100%', r = radius.lg) => <Animated.View style={{ height: h, width: w, borderRadius: r, backgroundColor: c.surfaceAlt, opacity: v }} />;
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading" style={{ flex: 1, padding: space(4), gap: space(3), backgroundColor: c.bg, width: '100%', maxWidth: 720, alignSelf: 'center' }}>
+      {block(22, '55%', radius.sm)}
+      {block(96)}
+      {block(72)}
+      {block(72)}
+    </View>
+  );
 }
 
 export function Empty({ title, body, action, icon = 'sparkles-outline' }: { title: string; body?: string; action?: React.ReactNode; icon?: IconName }) {
@@ -290,7 +308,8 @@ const s = themed(() => StyleSheet.create({
 
 /** A screen's data didn't load: say why, offer a retry (never an endless spinner). */
 export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const msg = (error as Error)?.name === 'AbortError' ? 'The server took too long to answer.' : (error as Error)?.message ?? String(error);
+  const raw = (error as Error)?.message ?? String(error);
+  const msg = (error as Error)?.name === 'AbortError' ? 'The server took too long to answer.' : /fetch|network|offline/i.test(raw) ? 'Check your connection, then try again.' : raw;
   return (
     <Screen>
       <Card style={{ alignItems: 'center', gap: space(3), paddingVertical: space(8) }}>

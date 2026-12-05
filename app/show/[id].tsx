@@ -20,6 +20,7 @@ import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type Ques
 import { useAuth } from '@/providers/AuthProvider';
 import { MATCH_TYPES, isFieldMatch } from '@game/matchTypes.ts';
 import { brandColor, c, font, radius, space, scheme } from '@/theme/tokens';
+import { UpdatedAgo } from '@/components/UpdatedAgo';
 
 const STIP_LABEL: Record<string, string> = Object.fromEntries(MATCH_TYPES.filter((t) => t.key !== 'standard').map((t) => [t.key, t.label]));
 
@@ -204,7 +205,7 @@ export default function ShowScreen() {
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />
               <Text style={{ fontFamily: font.displayHeavy, fontSize: 16, letterSpacing: 1, color: c.text }}>LIVE RESULTS</Text>
             </Row>
-            {showLive ? <P faint style={{ fontSize: 12 }}>updates every minute</P> : null}
+            {showLive ? <UpdatedAgo at={live.dataUpdatedAt} /> : null}
           </Row>
           {showLive ? (
             <P muted style={{ fontSize: 13 }}>

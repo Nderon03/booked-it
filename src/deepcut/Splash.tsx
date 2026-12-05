@@ -158,7 +158,7 @@ export function Splash({ rarity, correct, points, label, onDone, onImpact }: Pro
                 }}
               >
                 <View style={{ backgroundColor: '#F4EEE3', paddingHorizontal: 4, paddingVertical: 2, borderRadius: 1 }}>
-                  <Text style={{ fontFamily: font.displayHeavy, fontSize: 9, color: i % 2 ? c.primary : '#14151B' }}>{txt}</Text>
+                  <Text style={{ fontFamily: font.displayHeavy, fontSize: 11, color: i % 2 ? c.primary : '#14151B' }}>{txt}</Text>
                 </View>
               </Animated.View>
             ))
