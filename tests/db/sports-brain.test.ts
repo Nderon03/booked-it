@@ -39,9 +39,10 @@ beforeAll(async () => {
 afterAll(() => db.end());
 
 /** n calls in Grand Pix, `right` of them correct */
-async function gp(uid: string, n: number, right: number) {
+const THIS_WEEK = `(date_trunc('week', now() at time zone 'Europe/London') + interval '1 minute') at time zone 'Europe/London'`;
+async function gp(uid: string, n: number, right: number, at = `now() - interval '3 days'`) {
   const s = randomUUID();
-  await sql('insert into grandpix.sessions values ($1, now() - interval \'3 days\')', [s]);
+  await sql(`insert into grandpix.sessions values ($1, ${at})`, [s]);
   for (let i = 0; i < n; i++) {
     const q = randomUUID(); const good = randomUUID();
     await sql(`insert into grandpix.questions (id, session_id, status, correct_option_ids) values ($1, $2, 'settled', $3)`, [q, s, [good]]);
@@ -49,10 +50,10 @@ async function gp(uid: string, n: number, right: number) {
   }
 }
 let mid = 1;
-async function lomo(uid: string, n: number, right: number) {
+async function lomo(uid: string, n: number, right: number, at = `now() - interval '2 days'`) {
   for (let i = 0; i < n; i++) {
     const id = mid++;
-    await sql(`insert into lomo.matches values ($1, now() - interval '2 days', 2, 1)`, [id]);
+    await sql(`insert into lomo.matches values ($1, ${at}, 2, 1)`, [id]);
     await sql('insert into lomo.predictions values ($1, $2, $3, $4)', [uid, id, i < right ? 1 : 0, i < right ? 0 : 2]);
   }
 }
@@ -69,5 +70,26 @@ describe('Sports Brain', () => {
     ]);
     // the limit still shows you
     expect((await as(b, () => sql('select display_name from sports_brain(1)'))).rows.map((r) => r.display_name).sort()).toEqual(['Ada', 'Bo']);
+  });
+});
+
+describe('Sports Brain weekly league', () => {
+  it('adds up this week\'s hit rates (3 calls to count in a sport); friends only unless asked', async () => {
+    const [d, e, f] = [await user('Dee'), await user('Eli'), await user('Fay')];
+    await gp(d, 4, 3, THIS_WEEK); await lomo(d, 5, 5, THIS_WEEK);   // 75 + 100
+    await gp(e, 4, 4, THIS_WEEK); await lomo(e, 2, 2, THIS_WEEK);   // 100 (football: too few)
+    await gp(f, 3, 0, THIS_WEEK);                                   // 0
+    await gp(f, 10, 10, `now() - interval '10 days'`);              // an earlier week: doesn't count
+    const [a, b] = [d, e].sort();
+    await sql(`insert into friendships (user_a, user_b, requested_by, status) values ($1, $2, $1, 'accepted')`, [a, b]);
+    const pick = (r: { rows: Record<string, unknown>[] }) => r.rows.map((x) => [x.rank, x.display_name, x.score, x.apps, x.f1, x.football, x.calls]);
+    expect(pick(await as(d, () => sql('select * from sports_brain_week(0, true)')))).toEqual([
+      [1, 'Dee', 175, 2, 75, 100, 9],
+      [2, 'Eli', 100, 1, 100, null, 4],
+    ]);
+    const all = pick(await as(f, () => sql('select * from sports_brain_week(0, false)')));
+    expect(all.find((r) => r[1] === 'Fay')).toEqual([expect.any(Number), 'Fay', 0, 1, 0, null, 3]);
+    // Fay has no friends: just her
+    expect(pick(await as(f, () => sql('select * from sports_brain_week(0, true)')))).toEqual([[1, 'Fay', 0, 1, 0, null, 3]]);
   });
 });
