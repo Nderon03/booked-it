@@ -14,7 +14,7 @@ import { Button, P } from './ui';
 import { Receipt } from './Receipt';
 import { BeltMark } from './Logo';
 import { afterEntrance } from './Entrance';
-import { pop } from '@/lib/sound';
+import { reveal as revealSound } from '@/lib/sound';
 import { c, font, space } from '@/theme/tokens';
 import type { Show } from '@/lib/types';
 
@@ -63,7 +63,7 @@ export function ResultsReveal() {
                 <P muted style={{ textAlign: 'center' }}>{unopened.length > 1 ? `${unopened.length} shows have results waiting.` : 'Your picks have been scored.'} Ready to see how you did?</P>
               </View>
               <View style={{ width: '100%', gap: space(2) }}>
-                <Button title="Reveal my result" icon="eye" onPress={() => { reveal.mutate(current.id); setSeen((x) => new Set(x).add(current.id)); setRevealed(current.id); pop(0.5); }} />
+                <Button title="Reveal my result" icon="eye" onPress={() => { reveal.mutate(current.id); setSeen((x) => new Set(x).add(current.id)); setRevealed(current.id); revealSound(); }} />
                 <Button title="Not yet, no spoilers" variant="ghost" onPress={close} />
               </View>
             </View>

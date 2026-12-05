@@ -22,7 +22,6 @@ import { brandColor, c, font, radius, space, scheme, brandFill } from '@/theme/t
 import { PosterBackdrop } from '@/components/Broadcast';
 import { EventBackdrop } from '@/components/EventBackdrop';
 import { eventTheme } from '@/lib/eventTheme';
-import { InstallPrompt } from '@/components/AppSettings';
 import { ResultsReveal } from '@/components/ResultsReveal';
 import { UnlockMoment } from '@/components/UnlockMoment';
 import { WeekWin } from '@/components/WeekWin';
@@ -73,7 +72,6 @@ export default function Shows() {
       <Battles />
       {/* loads last, so it sits below the things you came for instead of pushing them down */}
       <BlinderCard />
-      <InstallPrompt />
 
       {later.length ? (
         <View style={{ gap: space(3) }}>

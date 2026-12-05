@@ -1,110 +1,52 @@
 /**
- * Arena sounds, synthesised in the browser (no audio files, nothing to license):
- *  - bell(n): the ring bell — a bright metallic "ding" (inharmonic partials, fast decay)
- *  - pop(size): the crowd reacting — filtered noise that swells and fades, bigger for rarer calls
- *  - thud(): a botch
- * Phones get a matching vibration instead (haptics). Everything respects the Sounds setting.
+ * Booked It's sounds (built on the shared kit in sfx.ts), short and clean:
+ *  - tick(): choosing a pick
+ *  - lock(): locking your surest pick (a click-clack up)
+ *  - bell(n): the ring bell when you confirm your picks
+ *  - pop(size): DEEP CUT right answer: the table breaks (a sharp crack and a thud), then a chime
+ *    that grows with how rare the answer was
+ *  - thud(): DEEP CUT wrong answer (the botch): a soft thump and a short "aww"
+ *  - reveal(): your results are in
+ * Phones get a matching vibration instead. Everything respects the Sounds setting.
  */
-import { Platform } from 'react-native';
-import * as Haptics from 'expo-haptics';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { bonk, burst, buzz, chime, ding, tone } from './sfx';
 
-const KEY = 'sounds-on';
-let enabled = true;
-AsyncStorage.getItem(KEY).then((v) => { if (v === '0') enabled = false; }).catch(() => {});
-
-export const soundsOn = () => enabled;
-export async function setSoundsOn(on: boolean) {
-  enabled = on;
-  await AsyncStorage.setItem(KEY, on ? '1' : '0').catch(() => {});
-}
-
-type Ctx = AudioContext;
-let ctx: Ctx | null = null;
-function audio(): Ctx | null {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
-  const A = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!A) return null;
-  if (!ctx) ctx = new A();
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-  return ctx;
-}
-
-function ding(a: Ctx, at: number, gain = 0.22) {
-  // a bell: a few inharmonic partials, each decaying at its own rate
-  for (const [ratio, g, decay] of [[1, 1, 1.4], [2.76, 0.5, 0.9], [5.4, 0.25, 0.5], [8.93, 0.12, 0.3]] as const) {
-    const o = a.createOscillator();
-    const v = a.createGain();
-    o.type = 'sine';
-    o.frequency.value = 1180 * ratio;
-    v.gain.setValueAtTime(0, at);
-    v.gain.linearRampToValueAtTime(gain * g, at + 0.004);
-    v.gain.exponentialRampToValueAtTime(0.0001, at + decay);
-    o.connect(v).connect(a.destination);
-    o.start(at);
-    o.stop(at + decay + 0.05);
-  }
-}
+export { setSoundsOn, soundsOn, tick } from './sfx';
 
 export function bell(times = 3) {
-  if (!enabled) return;
-  if (Platform.OS !== 'web') {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    return;
-  }
-  const a = audio();
-  if (!a) return;
-  for (let i = 0; i < times; i++) ding(a, a.currentTime + 0.02 + i * 0.32);
+  buzz('good');
+  for (let i = 0; i < times; i++) ding(0.02 + i * 0.28, 1180, 0.18, 1.1);
 }
 
-/** Crowd pop: size 0–1 (rarer answer → longer, louder roar). */
+export function lock() {
+  buzz('medium');
+  tone(0, { f: 660, dur: 0.06, gain: 0.14, type: 'triangle' });
+  tone(0.06, { f: 990, dur: 0.14, gain: 0.14, type: 'triangle' });
+  burst(0, { dur: 0.02, gain: 0.08, f: 3000, filter: 'highpass' });
+}
+
+/** The table breaking: a sharp crack, the wood giving way, and a deep thud. */
+function tableBreak() {
+  burst(0, { dur: 0.04, gain: 0.5, f: 2200, filter: 'highpass' });
+  burst(0.005, { dur: 0.16, gain: 0.22, f: 650, to: 300, q: 1.2 });
+  tone(0, { f: 120, to: 45, dur: 0.32, gain: 0.45 });
+}
+
+/** DEEP CUT right answer: size 0–1, rarer → bigger. */
 export function pop(size = 0.5) {
-  if (!enabled) return;
-  if (Platform.OS !== 'web') {
-    Haptics.impactAsync(size > 0.6 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    return;
-  }
-  const a = audio();
-  if (!a) return;
-  const len = 0.8 + size * 1.6;
-  const buf = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const src = a.createBufferSource();
-  src.buffer = buf;
-  const band = a.createBiquadFilter();
-  band.type = 'bandpass';
-  band.frequency.value = 900;
-  band.Q.value = 0.6;
-  const v = a.createGain();
-  const t = a.currentTime;
-  const peak = 0.12 + size * 0.22;
-  v.gain.setValueAtTime(0.0001, t);
-  v.gain.exponentialRampToValueAtTime(peak, t + 0.12);
-  v.gain.exponentialRampToValueAtTime(peak * 0.6, t + len * 0.5);
-  v.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  src.connect(band).connect(v).connect(a.destination);
-  src.start(t);
-  src.stop(t + len);
+  buzz(size > 0.6 ? 'heavy' : 'medium');
+  tableBreak();
+  chime(size, 0.12);
 }
 
+/** DEEP CUT wrong answer. */
 export function thud() {
-  if (!enabled) return;
-  if (Platform.OS !== 'web') {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-    return;
-  }
-  const a = audio();
-  if (!a) return;
-  const o = a.createOscillator();
-  const v = a.createGain();
-  const t = a.currentTime;
-  o.type = 'sine';
-  o.frequency.setValueAtTime(140, t);
-  o.frequency.exponentialRampToValueAtTime(45, t + 0.35);
-  v.gain.setValueAtTime(0.35, t);
-  v.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
-  o.connect(v).connect(a.destination);
-  o.start(t);
-  o.stop(t + 0.45);
+  buzz('bad');
+  tone(0, { f: 110, to: 55, dur: 0.22, gain: 0.3 });
+  bonk(0.08);
+}
+
+export function reveal() {
+  buzz('good');
+  chime(0.6);
 }

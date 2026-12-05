@@ -6,7 +6,8 @@ import { BeltMark } from './Logo';
 import { Walkthrough, type Slide } from './Walkthrough';
 import { c, font, space } from '@/theme/tokens';
 
-const KEY = 'seen-intro-v1';
+// v2: updated walkthrough, shown once more to everyone
+const KEY = 'seen-intro-v2';
 
 const SLIDES: Slide[] = [
   {
@@ -23,6 +24,7 @@ const SLIDES: Slide[] = [
   { icon: 'lock-closed', color: c.gold, title: 'Lock your surest pick', body: 'One per card: ×2 if you’re right, up to ×3 if hardly anyone else saw it. Nothing lost if you’re wrong (only “safe bets” cost).' },
   { icon: 'diamond-outline', color: c.futures, title: 'DEEP CUT', body: 'The daily trivia. Seven “name one…” questions: the fewer players who give the same right answer, the more it’s worth.' },
   { icon: 'briefcase', color: c.gold, title: 'Climb the ladder', body: 'Every show you play earns XP, with more for bold calls and a Lock that lands. Go from Rookie to Hall of Famer and unlock masks, belts and effects for your card.' },
+  { icon: 'bulb-outline', color: c.gold, title: 'Sports Brain', body: 'Booked It, Grand Pix and League of My Own share one sign-in. Play all three for one rating across wrestling, F1 and football; they’re linked on your Me tab.' },
   { icon: 'people-outline', color: c.good, title: 'Bring your mates', body: 'Start a group in Groups and send the link. Take on a friend in a weekly battle: most points from Monday to Sunday wins.' },
 ];
 

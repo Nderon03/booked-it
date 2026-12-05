@@ -12,7 +12,7 @@ import { weeklyStreak } from '@/lib/engagement';
 import { usernameAvailable } from '@/lib/auth';
 import { usernameProblem } from '@/lib/validation';
 import { Button, Card, Disclaimer, ErrorText, Input, Label, P, Pill, Row, Screen, SectionHeader, Segmented, Strong } from '@/components/ui';
-import { InstallSetting, ReminderSetting, SoundSetting } from '@/components/AppSettings';
+import { ReminderSetting, SoundSetting } from '@/components/AppSettings';
 import { Ladder } from '@/components/Ladder';
 import { CardEditor } from '@/components/CardEditor';
 import { PlayerAvatar } from '@/components/PlayerCard';
@@ -21,7 +21,7 @@ import { useCareer, useFriendships } from '@/lib/social';
 import { RecapButton } from '@/components/RecapButton';
 import { ShareCardButton } from '@/components/ShareCardButton';
 import { CollectionButton } from '@/components/Collection';
-import { SportsBrain } from '@/components/SportsBrain';
+import { OtherGames, SportsBrain } from '@/components/SportsBrain';
 import { HowItWorksButton } from '@/components/Intro';
 import { collectionFor } from '@/lib/collection';
 import { PlayerCard } from '@/components/PlayerCard';
@@ -272,12 +272,12 @@ export default function Me() {
         <Card><AppearancePicker /></Card>
         <SoundSetting />
         <ReminderSetting />
-        <InstallSetting />
         <Button title="Sign out" variant="ghost" icon="log-out-outline" onPress={signOut} />
         <ErrorText error={error} />
       </View>
         </>
       ) : null}
+      <OtherGames here="wrestling" />
       <Disclaimer />
     </Screen>
   );

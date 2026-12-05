@@ -4,8 +4,7 @@
  * in src/deepcut so it could be lifted into its own app later.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HomeButton, WithHome } from '@/components/HomeButton';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,16 +13,15 @@ import { deepCutUrl, shareMessage, useDeepCutPeople, useDeepCutResults, useDeepC
 import { useMyGroups } from '@/lib/data';
 import { DIFFICULTY_LABEL, exactPerson, rarity, rarityLabel, searchPeople, share, shareText, type Results, type SubmitResult, type Today, type TodayQuestion, type Top } from '@/deepcut/logic';
 import { Splash } from '@/deepcut/Splash';
-import { pop, thud } from '@/lib/sound';
+import { pop, thud, tick } from '@/lib/sound';
 import { useConfirm } from '@/components/Confirm';
 import { useQuery } from '@tanstack/react-query';
 import { rpc } from '@/lib/api';
 import { useAuth } from '@/providers/AuthProvider';
 import { c, font, radius, space } from '@/theme/tokens';
 
-const tap = (strong = false) => {
-  if (Platform.OS !== 'web') (strong ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.selectionAsync()).catch(() => {});
-};
+// a soft tick (and a tap on phones) when you choose something
+const tap = () => tick();
 const DIFF_COLOR: Record<string, string> = { easy: c.good, medium: c.gold, hard: c.primary };
 
 export default function DeepCut() {
@@ -118,7 +116,7 @@ function Ask({ q, total, onAnswered }: { q: TodayQuestion; total: number; onAnsw
   // no auto-focus: it would scroll the page (and pop the keyboard) before you've read the question
 
   const go = (answer: string | null) =>
-    submit.mutate({ slot: q.slot, answer }, { onSuccess: (r) => { tap(r.correct); onAnswered(r); } });
+    submit.mutate({ slot: q.slot, answer }, { onSuccess: (r) => { onAnswered(r); } });
   const unknown = text.trim().length >= 2 && !exact && !hits.length && !people.isLoading;
 
   return (

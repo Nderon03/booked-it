@@ -67,15 +67,19 @@ export function SportsBrain({ here }: { here: (typeof SPORTS)[number]['key'] }) 
           <View key={s.key} style={{ gap: 4 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: c.text }}>{s.label} <Text style={{ fontFamily: font.body, color: c.faint }}>· {s.app}</Text></Text>
-              {v != null ? (
-                <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: c.text }}>{v}</Text>
-              ) : s.key === here ? (
-                <Text style={{ fontFamily: font.body, fontSize: 12, color: c.faint }}>10 results to rate</Text>
-              ) : (
-                <Pressable onPress={() => Linking.openURL(s.url)} accessibilityRole="link" hitSlop={8}>
-                  <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: s.color }}>Play {s.app} →</Text>
-                </Pressable>
-              )}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
+                {v != null ? (
+                  <Text style={{ fontFamily: font.bodySemi, fontSize: 13, color: c.text }}>{v}</Text>
+                ) : s.key === here ? (
+                  <Text style={{ fontFamily: font.body, fontSize: 12, color: c.faint }}>10 results to rate</Text>
+                ) : null}
+                {/* the other two apps are always one tap away */}
+                {s.key !== here ? (
+                  <Pressable onPress={() => Linking.openURL(s.url)} accessibilityRole="link" hitSlop={8}>
+                    <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: s.color }}>Play {s.app} →</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
             <View style={{ height: 6, borderRadius: 3, backgroundColor: c.border, overflow: 'hidden' }}>
               <View style={{ width: `${v ?? 0}%`, height: '100%', borderRadius: 3, backgroundColor: s.color }} />
@@ -109,6 +113,20 @@ export function SportsBrain({ here }: { here: (typeof SPORTS)[number]['key'] }) 
           ) : null}
         </>
       ) : null}
+    </View>
+  );
+}
+
+/** "More from us": the other two apps, on the Me tab (always there, signed in or not). */
+export function OtherGames({ here }: { here: (typeof SPORTS)[number]['key'] }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: space(3) }}>
+      <Text style={{ fontFamily: font.body, fontSize: 12.5, color: c.faint }}>More from us:</Text>
+      {SPORTS.filter((s) => s.key !== here).map((s) => (
+        <Pressable key={s.key} onPress={() => Linking.openURL(s.url)} accessibilityRole="link" hitSlop={8}>
+          <Text style={{ fontFamily: font.bodySemi, fontSize: 12.5, color: s.color }}>{s.app} ({s.label}) →</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }

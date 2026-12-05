@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Celebration } from '@/components/Celebration';
-import { bell } from '@/lib/sound';
+import { bell, lock, tick } from '@/lib/sound';
 import { GoldPlate, PosterBackdrop, TaleOfTape } from '@/components/Broadcast';
 import { EventBackdrop } from '@/components/EventBackdrop';
 import { eventTheme } from '@/lib/eventTheme';
@@ -526,12 +525,9 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
   const penalty = pickedOption?.lock_penalty ?? 0;
   const ifWrong = penalty > 0 ? `−${penalty} if wrong (a safe bet costs if it misses)` : 'nothing lost if wrong';
 
-  const buzz = (strong = false) => {
-    if (Platform.OS !== 'web') (strong ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium) : Haptics.selectionAsync()).catch(() => {});
-  };
   function choose(o: OptionRow) {
     if (locked) return;
-    buzz();
+    tick();
     if (pick?.option_id === o.id) clear.mutate(q.id);
     else {
       submit.mutate({ questionId: q.id, optionId: o.id, isLock });
@@ -598,11 +594,11 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
           options={rest}
           pick={pick}
           busy={submit.isPending || callSurprise.isPending}
-          onChoose={(o) => { buzz(); submit.mutate({ questionId: q.id, optionId: o.id, isLock }); onPicked?.(); }}
+          onChoose={(o) => { tick(); submit.mutate({ questionId: q.id, optionId: o.id, isLock }); onPicked?.(); }}
           onSurprise={async (name) => {
             const surprise = rest.find((o) => o.is_catch_all);
             if (!surprise) return;
-            buzz();
+            tick();
             await submit.mutateAsync({ questionId: q.id, optionId: surprise.id, isLock });
             if (name) await callSurprise.mutateAsync({ questionId: q.id, name });
             onPicked?.();
@@ -634,7 +630,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
               accessibilityRole="button"
               accessibilityLabel={isLock ? 'Remove your Lock from this pick' : 'Make this pick your Lock'}
               hitSlop={8}
-              onPress={() => { buzz(true); submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock }); }}
+              onPress={() => { if (isLock) tick(); else lock(); submit.mutate({ questionId: q.id, optionId: pick.option_id, isLock: !isLock }); }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: isLock ? c.gold : c.borderStrong, backgroundColor: isLock ? c.goldSoft : 'transparent', opacity: pressed ? 0.7 : 1 })}
             >
               <Ionicons name={isLock ? 'lock-closed' : 'lock-open-outline'} size={12} color={isLock ? c.gold : c.muted} />

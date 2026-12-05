@@ -148,9 +148,19 @@ const mainEvents = [];
     const c = r[mi];
     if (!c || c.th) continue;
     const y = year(r[di]?.text);
+    // a two-night WrestleMania's second row has no date of its own: it's the same year
+    const yr = y ?? mainEvents.at(-1)?.year;
+    // only people who wrestled: not the match type ("Iron Man match"), not "TBA", and nobody named
+    // after "with" (special guest referees and enforcers)
+    const before = (c.text ?? '').split(/\swith\s/)[0];
     for (const l of c.links ?? []) {
-      const who = person({ links: [l], text: l.text });
-      if (who && y) mainEvents.push({ who, year: y, women: false });
+      if (/\bmatch\b|referee|enforcer|^TBA$/i.test(l.page) || (l.text && !before.includes(l.text))) continue;
+      // a tag team linked as one page ("Kevin Owens and Sami Zayn"): each wrestler on their own
+      const parts = / and /.test(l.text ?? '') && !/^The /.test(l.text) ? l.text.split(/ and /) : [l.text];
+      for (const part of parts) {
+        const who = person(parts.length > 1 ? { links: [{ page: part, text: part }], text: part } : { links: [l], text: l.text });
+        if (who && yr) mainEvents.push({ who, year: yr, women: false });
+      }
     }
   }
   need(mainEvents.length >= 60, 'WrestleMania main event rows');
