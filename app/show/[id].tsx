@@ -16,7 +16,6 @@ import { rpc } from '@/lib/api';
 import { Button, Card, Chip, Disclaimer, Display, Empty, ErrorText, H2, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, Strong } from '@/components/ui';
 import { Receipt } from '@/components/Receipt';
 import { MatesLocks } from '@/components/MatesLocks';
-import { useBookingPoints } from '@/lib/booking';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
@@ -251,7 +250,6 @@ export default function ShowScreen() {
           </View>
         );
       })}
-      {s.kind === 'ple' ? <BookLink showId={s.id} locked={locked} /> : null}
       {locked ? <MatesLocks showId={s.id} picks={allPicks.data ?? []} questions={questions.data ?? []} /> : null}
       {!locked && openQs.length ? <ConfirmBar showId={s.id} showTitle={s.title} left={openQs.length - picked} /> : null}
       <Disclaimer />
@@ -836,27 +834,5 @@ function MyResult({ score, rank, of, questions, showTitle }: { score: ScoreRow; 
       perfect={live.length >= 3 && live.every((b) => b.correct)}
       best={q && o ? { prompt: q.prompt, answer: o.label, share: bestPick!.share, points: bestPick!.points } : null}
     />
-  );
-}
-
-/** A premium live event: your booking, and (after the bell) the Booker table. */
-function BookLink({ showId, locked }: { showId: string; locked: boolean }) {
-  const pts = useBookingPoints(showId);
-  const { userId } = useAuth();
-  const mine = (pts.data ?? []).filter((p) => p.user_id === userId);
-  if (!mine.length && locked) return null;
-  const total = mine.reduce((n, p) => n + p.points, 0);
-  return (
-    <Card onPress={() => router.push(`/book/${showId}`)} style={{ gap: space(1) }} stripe={c.gold}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Text style={{ fontFamily: font.displayHeavy, fontSize: 15, letterSpacing: 1, color: c.text }}>BOOK IT YOURSELF</Text>
-        <Ionicons name="chevron-forward" size={16} color={c.faint} />
-      </Row>
-      <P muted style={{ fontSize: 13 }}>
-        {mine.length
-          ? `You booked ${mine.length} match${mine.length === 1 ? '' : 'es'}: ${mine.filter((p) => p.early).length} made the card before WWE announced them${total ? `, ${total} pts` : ''}.${locked ? ' See the Booker table.' : ' You can still change it until the bell.'}`
-          : 'Draft the card you think WWE will run. Matches you book before WWE announces them score when they make the card.'}
-      </P>
-    </Card>
   );
 }

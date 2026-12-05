@@ -28,7 +28,6 @@ import { UnlockMoment } from '@/components/UnlockMoment';
 import { WeekWin } from '@/components/WeekWin';
 import { Battles } from '@/components/Battles';
 import { onAir, type OnAirPhase } from '@/lib/onair';
-import { BookPromo } from '@/components/BookPromo';
 
 export default function Shows() {
   const shows = useShows();
@@ -68,7 +67,6 @@ export default function Shows() {
 
       {next ? <NextUp show={next} now={now} /> : null}
 
-      <BookPromo />
       <DeepCutPromo />
       <QuickTiles />
       <LevelStrip />

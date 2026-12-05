@@ -17,9 +17,6 @@ const FRIENDLY: Record<string, string> = {
   not_locked_yet: 'You can react once it’s locked.',
   already_battling: 'You’ve already got a battle on this week.',
   friend_busy: 'They’ve already got a battle on this week. Pick someone else.',
-  booking_closed: 'Booking for this event has closed.',
-  invalid_booking: 'Check your booking: each match needs two different sides, and no match twice.',
-  not_bookable: 'Only premium live events can be booked.',
   question_not_found: 'That question has gone. Pull down to refresh.',
 };
 
