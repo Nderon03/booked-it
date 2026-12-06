@@ -17,11 +17,13 @@
         "../../node_modules/@supabase/supabase-js"
       ]
     },
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    "allowJs": true
   },
   "files": [
     "deno-shim.d.ts",
     "settle-card/index.ts",
-    "autopilot/index.ts"
+    "autopilot/index.ts",
+    "deepcut-bank/index.ts"
   ]
 }

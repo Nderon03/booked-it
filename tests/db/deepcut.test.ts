@@ -189,6 +189,24 @@ test('every accepted answer can be opened once you have answered — not before'
   expect(r.a[r.a.length - 1].count).toBe(0); // the ones nobody said come last
 });
 
+test('a question with fewer than 8 answers is never asked, even when it is next in line', async () => {
+  const day = 'deepcut_today_date() + 2';
+  const { rows: [short] } = await sql(`select id from deepcut_questions where active and difficulty = 'easy' and cardinality(answers) < 8 limit 1`);
+  if (!short) {
+    // the bank file has none: make one
+    await sql(`update deepcut_questions set answers = answers[1:5] where id = (select id from deepcut_questions where active and difficulty = 'easy' limit 1) returning id`);
+  }
+  const { rows: [s] } = await sql(`select id from deepcut_questions where active and difficulty = 'easy' and cardinality(answers) < 8 limit 1`);
+  await sql(`delete from deepcut_days where day = ${day}`);
+  await sql(`update deepcut_questions set last_used = deepcut_today_date() where active`);
+  await sql(`update deepcut_questions set last_used = null where id = $1`, [s.id]); // first in the queue
+  await sql(`select deepcut_ensure_day(${day})`);
+  const { rows } = await sql(`select q.id, cardinality(q.answers) as n from deepcut_days d join deepcut_questions q on q.id = d.question_id where d.day = ${day}`);
+  expect(rows).toHaveLength(7);
+  expect(rows.map((r) => r.id)).not.toContain(s.id);
+  for (const r of rows) expect(r.n).toBeGreaterThanOrEqual(8);
+});
+
 describe('the DEEP CUT bank file', () => {
   it('loads with accents intact (it is plain ASCII, so pasting never garbles it) and has 100+ questions', async () => {
     const { rows: [p] } = await sql(`select name from deepcut_people where id = 'finn balor'`);
