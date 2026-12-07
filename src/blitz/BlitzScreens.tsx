@@ -12,7 +12,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { savePendingInvite } from '@/lib/pendingInvite';
 import { c, font, radius, space } from '@/theme/tokens';
 import { BLITZ_APP } from './app';
-import { blitzError, blitzGuess, shareChallenge, useBlitz, useBlitzCreate, useBlitzFinish, useBlitzMine, useBlitzStart, type BlitzPlayer, type BlitzView, type GuessResult } from './api';
+import { blitzError, blitzGuess, shareChallenge, useBlitz, useBlitzCreate, useBlitzFinish, useBlitzMine, useBlitzStart, type BlitzPlayer, type BlitzReview, type BlitzTick, type BlitzView, type GuessResult } from './api';
 import { clockSkew, outcome, outcomeLine, secondsLeft } from './logic';
 
 const ACCENT = () => c.primary;
@@ -114,7 +114,7 @@ function Lobby({ v }: { v: BlitzView }) {
   const line = them?.state === 'done' ? `${them.name} scored ${them.score}. Beat it.`
     : them?.state === 'playing' ? `${them.name} is playing now. Jump in.`
     : them ? `${them.name} is in. Play whenever you like.`
-    : 'Play first, then send it, or send it first. Either way you get the same question.';
+    : `Play first, then send it, or send it first. Either way you get the ${BLITZ_APP.same}.`;
   return (
     <Screen>
       <Card>
@@ -249,6 +249,27 @@ function Column({ p, tone }: { p: BlitzPlayer | null; tone: string }) {
   );
 }
 
+/** quickfire: what each question was, the answer, and how you both did */
+function Review({ rows, them }: { rows: BlitzReview[]; them: BlitzPlayer | null }) {
+  const mark = (t: BlitzTick | null, who: string) => (
+    <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: !t ? c.faint : t.correct ? c.good : c.bad }} numberOfLines={1}>
+      {who} {!t ? '–' : t.correct ? '✓' : t.raw ? `✗ ${t.raw}` : '✗ skipped'}
+    </Text>
+  );
+  return (
+    <View style={{ gap: space(2) }}>
+      <Label>THE QUESTIONS</Label>
+      {rows.map((r) => (
+        <View key={r.n} style={{ gap: 2, paddingLeft: space(2.5), borderLeftWidth: 3, borderLeftColor: !r.me ? c.border : r.me.correct ? c.good : c.bad }}>
+          <P muted style={{ fontSize: 12.5, lineHeight: 17 }}>{r.n}. {r.prompt}</P>
+          <Text style={{ fontFamily: font.bodySemi, fontSize: 14, color: c.text }}>{r.answer}</Text>
+          <Row gap={3}>{mark(r.me, 'You')}{them?.state === 'done' ? mark(r.them, them.name) : null}</Row>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function Result({ v }: { v: BlitzView }) {
   const create = useBlitzCreate();
   const me = v.players.find((p) => p.me) ?? null;
@@ -280,8 +301,9 @@ function Result({ v }: { v: BlitzView }) {
             <P muted style={{ fontSize: 13 }}>{v.missed.join(' · ')}</P>
           </View>
         ) : null}
+        {v.review?.length ? <Review rows={v.review} them={them} /> : null}
         {!them ? <ShareButton v={v} score={me?.score ?? null} primary /> : null}
-        {o.state !== 'waiting' ? <Button title="Rematch: new question" icon="refresh" onPress={rematch} loading={create.isPending} /> : null}
+        {o.state !== 'waiting' ? <Button title={`Rematch: new ${BLITZ_APP.same.replace(/^same /, '')}`} icon="refresh" onPress={rematch} loading={create.isPending} /> : null}
         <Button title="All your Blitzes" variant="ghost" onPress={() => router.replace('/blitz')} />
       </View>
     </Screen>

@@ -20,7 +20,11 @@ export interface BlitzView {
   /** quickfire: which question you're on (1-based) */
   q_number?: number | null;
   missed: string[] | null;
+  /** quickfire, once your turn is over: each question either of you reached, with the answer */
+  review?: BlitzReview[] | null;
 }
+export interface BlitzTick { raw: string; correct: boolean }
+export interface BlitzReview { n: number; prompt: string; answer: string; me: BlitzTick | null; them: BlitzTick | null }
 export interface GuessResult { correct: boolean; name?: string; score?: number; repeat?: boolean; empty?: boolean; answer?: string | null; next?: string | null; q_number?: number | null }
 export interface BlitzListItem { code: string; created_at: string; my_state: BlitzPlayer['state']; my_score: number | null; them: { name: string; state: BlitzPlayer['state']; score: number | null } | null }
 
@@ -69,8 +73,8 @@ export function blitzUrl(code: string): string {
 export function challengeText(code: string, myScore: number | null): string {
   const url = blitzUrl(code);
   return myScore != null
-    ? `I got ${myScore} in 60 seconds on ${BLITZ_APP.name} Blitz. Same question, your go. Beat me: ${url}`
-    : `Blitz on ${BLITZ_APP.name}: 60 seconds, same question for both of us. Your go: ${url}`;
+    ? `I got ${myScore} in 60 seconds on ${BLITZ_APP.name} Blitz. ${BLITZ_APP.same[0].toUpperCase()}${BLITZ_APP.same.slice(1)}, your go. Beat me: ${url}`
+    : `Blitz on ${BLITZ_APP.name}: 60 seconds, ${BLITZ_APP.same} for both of us. Your go: ${url}`;
 }
 
 export async function shareChallenge(code: string, myScore: number | null): Promise<'shared' | 'copied'> {
