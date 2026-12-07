@@ -48,14 +48,14 @@ const queryClient: QueryClient = new QueryClient({
 function Gate() {
   const { session, initialising, userId } = useAuth();
   const segments = useSegments();
-  const open = ['sign-in', 'sign-up', 'forgot-password', 'reset-password', 'join', 'about'].includes(segments[0] ?? '');
+  const open = ['sign-in', 'sign-up', 'forgot-password', 'reset-password', 'join', 'about', 'blitz'].includes(segments[0] ?? '');
 
   useEffect(() => {
     if (initialising) return;
     if (!session && !open) router.replace('/sign-in');
     if (session && (segments[0] === 'sign-in' || segments[0] === 'sign-up' || segments[0] === 'forgot-password')) {
       // came from an invite link → go back to it
-      takePendingInvite().then((code) => router.replace(code ? `/join/${code}` : '/'));
+      takePendingInvite().then((code) => router.replace(code ? (code.startsWith('blitz/') ? `/${code}` : `/join/${code}`) : '/'));
     }
   }, [session, initialising, open, segments]);
 
@@ -99,6 +99,8 @@ function Gate() {
       <Stack.Screen name="admin/index" options={{ title: 'Admin', headerLeft: () => <BackHome fallback="/me" /> }} />
       <Stack.Screen name="admin/show/[id]" options={{ title: 'Edit card', headerLeft: () => <BackHome fallback="/admin" /> }} />
       <Stack.Screen name="admin/storyline" options={{ title: 'Storyline', headerLeft: () => <BackHome fallback="/admin" /> }} />
+      <Stack.Screen name="blitz/index" options={{ title: 'Blitz', headerLeft: () => <BackHome fallback="/" /> }} />
+      <Stack.Screen name="blitz/[code]" options={{ title: 'Blitz', headerLeft: () => <BackHome fallback="/blitz" /> }} />
       <Stack.Screen name="history" options={{ title: 'History', headerLeft: () => <BackHome fallback="/me" /> }} />
       <Stack.Screen name="friends" options={{ title: 'Friends', headerLeft: () => <BackHome fallback="/me" /> }} />
       <Stack.Screen name="player/[id]" options={{ title: 'Player', headerLeft: () => <BackHome fallback="/me" /> }} />

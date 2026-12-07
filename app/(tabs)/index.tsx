@@ -27,6 +27,7 @@ import { YourWeekHere } from '@/components/YourWeekHere';
 import { UnlockMoment } from '@/components/UnlockMoment';
 import { WeekWin } from '@/components/WeekWin';
 import { Battles } from '@/components/Battles';
+import { BlitzPromo } from '@/blitz/BlitzPromo';
 import { onAir, type OnAirPhase } from '@/lib/onair';
 
 export default function Shows() {
@@ -69,6 +70,7 @@ export default function Shows() {
       {next ? <NextUp show={next} now={now} /> : null}
 
       <DeepCutPromo />
+      <BlitzPromo />
       <QuickTiles />
       <LevelStrip />
       <Battles />
