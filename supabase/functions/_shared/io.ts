@@ -93,7 +93,7 @@ export async function settle(db: SupabaseClient, showId: string, actor: string |
   const groupIds = [...new Set((mships ?? []).map((m) => m.group_id))];
   const { data: allMembers } = groupIds.length ? await db.from('memberships').select('*').in('group_id', groupIds) : { data: [] };
 
-  const out = settleShow(settleInputFromRows({ show, questions, options, reports, picks, memberships: allMembers ?? [], mirrored, now: new Date(), force }));
+  const out = settleShow(settleInputFromRows({ show, questions, options, reports, picks, matches, memberships: allMembers ?? [], mirrored, now: new Date(), force }));
 
   if (write && out.complete) {
     const wasSettled = show.status === 'settled';

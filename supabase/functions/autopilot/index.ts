@@ -238,9 +238,13 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
           const { data: qs } = await db.from('questions').select('id, prompt').in('id', split.map((o: { id: string }) => o.id));
           for (const qq of qs ?? []) await notifyAdminsOnce(db, `disagree:${s.id}:${qq.id}`, `${s.title}: sites split on one answer`, `${qq.prompt}. Nothing to do: if the sites still don't agree 12 hours after the show it's voided automatically (no points either way). Tap only if you want to decide it.`, `/admin/show/${s.id}`);
         }
-        const waiting = r.outcomes.filter((o: { state: string }) => o.state === 'manual' || o.state === 'waiting').length;
+        const stuck = r.outcomes.filter((o: { state: string }) => o.state === 'manual' || o.state === 'waiting') as { id: string }[];
+        const waiting = stuck.length;
         if (!r.published && waiting && now - Date.parse(s.ends_at) > 3 * HOUR) {
-          await notifyAdminsOnce(db, `needs-you:${s.id}`, `${s.title}: results still settling`, `${waiting} question(s) not confirmed yet. Nothing to do: anything still unclear 12 hours after the show is voided automatically and the results go out.`, `/admin/show/${s.id}`);
+          // name what's stuck, so the alert says where to look
+          const { data: sq } = await db.from('questions').select('prompt').in('id', stuck.slice(0, 3).map((o) => o.id));
+          const which = (sq ?? []).map((x) => x.prompt).join('; ');
+          await notifyAdminsOnce(db, `needs-you:${s.id}`, `${s.title}: ${waiting} result(s) still open 3 hours on`, `${which}${waiting > 3 ? ` and ${waiting - 3} more` : ''}. Nothing to do: anything still unclear 12 hours after the show is voided automatically and the results go out. Tap to decide them now.`, `/admin/show/${s.id}`);
         }
       }
     }

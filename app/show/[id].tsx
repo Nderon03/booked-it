@@ -19,6 +19,7 @@ import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { MATCH_TYPES, isFieldMatch } from '@game/matchTypes.ts';
+import { LATE_MARGIN_MINUTES } from '@game/late.ts';
 import { brandColor, c, font, radius, space, scheme } from '@/theme/tokens';
 import { UpdatedAgo } from '@/components/UpdatedAgo';
 
@@ -66,6 +67,13 @@ export default function ShowScreen() {
     enabled: showLive,
     refetchInterval: 60_000,
     queryFn: async () => new Map((await rpc<{ question_id: string; option_ids: string[]; sources: number; confirmed: boolean }[]>('live_results', { p_show: id })).map((r) => [r.question_id, r])),
+  });
+  // matches still to come once the show's on: open for a late pick (see game/late.ts)
+  const lateQ = useQuery({
+    queryKey: ['late', id],
+    enabled: liveWindow,
+    refetchInterval: 60_000,
+    queryFn: async () => new Set(await rpc<string[]>('late_open', { p_show: id })),
   });
   // show props worked out from confirmed match answers (title-change count, any DQ) — same rules as scoring
   const liveAll = useMemo(() => {
@@ -118,6 +126,8 @@ export default function ShowScreen() {
   const openQs = qs.filter((q) => q.status !== 'void');
   const picked = openQs.filter((q) => myPicks.has(q.id)).length;
   const myLock = [...myPicks.values()].find((p) => p.is_lock);
+  // open for a late pick: the server says so and you haven't picked it (one go, no changes)
+  const lateIds = new Set([...(lateQ.data ?? [])].filter((x) => !myPicks.has(x)));
   // questions added after you started picking get a NEW tag
   const firstPickAt = [...myPicks.values()].reduce<string | null>((min, p) => (!min || p.picked_at < min ? p.picked_at : min), null);
   const kickoffClose = !locked && !!s.locked_early_at && Date.parse(s.locked_early_at) < Date.parse(s.starts_at) && (matches.data ?? []).some((m) => m.is_kickoff);
@@ -151,7 +161,8 @@ export default function ShowScreen() {
           {!locked ? <Pill label={`${taped ? 'Closes' : 'Bell'} in ${countdown(s.locks_at, now)}`} icon="notifications-outline" color={c.primary} /> : null}
           {taped && !locked ? <Pill label="Pre-taped" icon="videocam-outline" color={c.gold} /> : null}
           {kickoffClose ? <Pill label="Closes at the Kickoff" icon="alarm-outline" color={c.gold} /> : null}
-          {locked && !settled ? <Pill label="Picks locked" icon="lock-closed" color={c.muted} /> : null}
+          {locked && !settled && lateIds.size ? <Pill label={`${lateIds.size} still open`} icon="time-outline" color={c.primary} /> : null}
+          {locked && !settled && !lateIds.size ? <Pill label="Picks locked" icon="lock-closed" color={c.muted} /> : null}
           {settled ? <Pill label="Results confirmed" icon="checkmark-circle" color={c.good} /> : null}
           {!locked && openQs.length ? <Pill label={`${myLock ? 'Lock placed' : 'Lock unused'}${lockRun >= 2 ? ` · ${lockRun} in a row` : ''}`} icon={myLock ? 'lock-closed' : 'lock-open-outline'} color={myLock ? c.gold : c.faint} /> : null}
         </Row>
@@ -172,6 +183,7 @@ export default function ShowScreen() {
         {taped && !locked ? <P muted style={{ fontSize: 13 }}>This show is taped ahead of time, so picks close when taping starts ({when(s.locks_at)}), not when it airs.</P> : null}
         {kickoffClose ? <P muted style={{ fontSize: 13 }}>There’s a Kickoff match before the main show, so the whole card closes when the Kickoff starts ({when(s.locks_at)}).</P> : null}
         {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results come from the results sites as each match ends. Points go out as soon as every match is confirmed.</P> : null}
+        {locked && !settled && lateIds.size ? <P muted style={{ fontSize: 13 }}>Matches still to come can be picked now, one tap and no changes. A late pick counts only if it’s made at least {LATE_MARGIN_MINUTES} minutes before that match finishes.</P> : null}
       </View>
 
       {showHelp ? <HowItWorks /> : null}
@@ -229,7 +241,8 @@ export default function ShowScreen() {
           pick: myPicks.get(q.id),
           isNew: !locked && !!firstPickAt && !!q.created_at && q.created_at > firstPickAt && !myPicks.has(q.id),
           myLockQuestion: myLock?.question_id,
-          locked,
+          locked: locked && !lateIds.has(q.id),
+          late: lateIds.has(q.id),
           revealResults: settled && !shielded,
           split: split.data?.filter((x) => x.question_id === q.id),
           groupPicks: league !== 'global' ? (allPicks.data ?? []).filter((p) => p.question_id === q.id && names.has(p.user_id)) : [],
@@ -499,8 +512,10 @@ function shortPrompt(q: QuestionRow, match?: MatchRow): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, locked, revealResults, split, groupPicks, names, breakdown, onPicked, liveResult }: {
+function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, locked, late, revealResults, split, groupPicks, names, breakdown, onPicked, liveResult }: {
   onPicked?: () => void;
+  /** picking after the bell (one go, counts if 25+ minutes before the match ends) */
+  late?: boolean;
   liveResult?: { option_ids: string[]; sources: number; confirmed: boolean };
   showId: string;
   q: QuestionRow;
@@ -647,6 +662,12 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
         </Row>
       ) : null}
       {q.admin_confirm_only && !locked ? <P faint style={{ fontSize: 12 }}>Confirmed by hand after the show.</P> : null}
+      {late ? (
+        <Row gap={1.5}>
+          <Ionicons name="time-outline" size={14} color={c.primary} />
+          <P style={{ fontSize: 12.5, color: c.muted }}>Still open: one tap, no changes. Counts if picked {LATE_MARGIN_MINUTES}+ min before it ends.</P>
+        </Row>
+      ) : null}
       <ErrorText error={submit.error ?? clear.error ?? callSurprise.error} />
     </View>
   );

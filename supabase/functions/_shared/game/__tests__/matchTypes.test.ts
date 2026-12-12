@@ -72,6 +72,13 @@ describe('recognising the type from WWE wording', () => {
     ['a Tables, Ladders and Chairs Match', 'tlc'],
     ['a Ladder Match for the title', 'ladder'],
     ['a Street Fight', 'no_dq'],
+    ['Finn Bálor vs. Gunther in a Demon Rules Match', 'no_dq'],
+    ['a Bloodline Rules Match', 'no_dq'],
+    ['a Tribal Combat Match', 'no_dq'],
+    ['a Weaponized Steel Cage Match', 'cage'],
+    ['a Texas Death Match', 'no_dq'],
+    ['a Backlot Brawl', 'no_dq'],
+    ['"The Demon" Finn Bálor vs. Gunther', 'standard'],
     ["the Men's Royal Rumble Match", 'rumble'],
     ['a regular singles match', 'standard'],
   ])('%s → %s', (text, key) => expect(detectType(text)).toBe(key));

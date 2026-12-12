@@ -41,7 +41,7 @@ export const MATCH_TYPES: MatchType[] = [
   { key: 'last_man_standing', label: 'Last Man Standing', detect: /\blast (?:man|woman) standing\b/i, finish: null, noWinner: false, extras: [], surprise: false, hint: 'Winner' },
   { key: 'submission_match', label: 'Submission match', detect: /\bsubmission match\b/i, finish: null, noWinner: false, extras: [], surprise: false, hint: 'Winner' },
   { key: 'elimination', label: 'Elimination match', detect: /\belimination match\b/i, finish: null, noWinner: false, extras: ['first_eliminated'], surprise: false, hint: 'Winner, first eliminated' },
-  { key: 'no_dq', label: 'No DQ / Street Fight', detect: /\bstreet fight\b|\bno holds barred\b|\bno disqualification\b|\bno dq\b|\bhardcore\b|\bextreme rules\b|\btables match\b|\bfalls count anywhere\b|\bunsanctioned\b/i, finish: 'no_dq', noWinner: true, extras: [], surprise: false, hint: 'Winner, pinfall / submission / other' },
+  { key: 'no_dq', label: 'No DQ / Street Fight', detect: /\bstreet fight\b|\bno holds barred\b|\bno disqualification\b|\bno dq\b|\bhardcore\b|\bextreme rules\b|\btables match\b|\bfalls count anywhere\b|\bunsanctioned\b|\bdemon rules\b|\bbloodline rules\b|\btribal combat\b|\bweaponi[sz]ed\b|\btexas death\b|\blights out\b|\bno rules\b|\banything goes\b|\b(?:backlot|parking lot|bunkhouse) brawl\b/i, finish: 'no_dq', noWinner: true, extras: [], surprise: false, hint: 'Winner, pinfall / submission / other' },
   { key: 'standard', label: 'Standard', detect: /$^/, finish: 'standard', noWinner: true, extras: [], surprise: false, hint: 'Winner, how it ends' },
 ];
 

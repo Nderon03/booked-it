@@ -20,6 +20,8 @@ export interface SettleQuestion {
   /** already voided by a card change after lock */
   status: 'open' | 'settled' | 'void';
   voidReason?: string | null;
+  /** last moment a pick on it counts (late picks, see late.ts); the card's lock if not set */
+  closesAt?: string;
 }
 
 export interface SettleOption {
@@ -159,7 +161,7 @@ export function settleShow(input: SettleInput): SettleOutput {
       correctOptionIds: o.correctOptionIds,
       options: optsOf(q.id).map((x) => ({ id: x.id, points: x.points, lockPenalty: x.lockPenalty })),
       lockable: q.lockable,
-      locksAt: input.show.locksAt,
+      locksAt: q.closesAt ?? input.show.locksAt,
       opensAt: input.show.opensAt,
       earlyBonus: q.earlyBonus,
     };
