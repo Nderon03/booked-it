@@ -56,7 +56,7 @@ export interface ParsedAnswer {
 const norm = (s: string) => ` ${slug(s).replace(/-/g, ' ')} `;
 const has = (text: string, name: string) => name.trim().length > 1 && norm(text).includes(norm(name));
 /** lower-case, accents and curly quotes removed, punctuation kept (for "#30", "No. 1", "(c)") */
-const lite = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’‘]/g, "'").toLowerCase();
+const lite = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").toLowerCase();
 
 const ABBREVIATIONS = /\b(def|vs|v|no|st|jr|sr|mr|ms|dr|nos)\./gi;
 

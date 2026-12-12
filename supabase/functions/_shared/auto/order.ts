@@ -18,7 +18,7 @@ export function announcedOrder(card: OrderMatch[], sourceOrder: string[]): Map<s
   return new Map(ranked.map((m, i) => [m.key, i + 1]));
 }
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, "'");
+const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, "'");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Where a match first comes up in the report: the first sentence naming someone from two different sides (or the match's own name). */

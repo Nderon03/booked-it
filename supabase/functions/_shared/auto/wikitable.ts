@@ -17,7 +17,7 @@ export function cellText(h: string): string {
       .replace(/<br\s*\/?>/g, '\n')
       .replace(/<[^>]+>/g, ''),
   )
-    .replace(/[ \t  ​]+/g, ' ')
+    .replace(/[ \t\u00a0\u200a\u200b]+/g, ' ')
     .replace(/\s*\n\s*/g, '\n')
     .trim();
 }
