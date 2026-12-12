@@ -17,6 +17,23 @@ export function stipulationOf(text: string): Stipulation {
   return detectType(text);
 }
 
+const EVENTS = 'Elimination Chamber|Money in the Bank|Survivor Series|Royal Rumble|WarGames|Hell in a Cell|TLC|Extreme Rules|WrestleMania|SummerSlam|Crown Jewel|Night of Champions|Backlash';
+/**
+ * The match type: the headline says it; otherwise the write-up, leaving out sentences about the
+ * past ("a breakout star at Elimination Chamber: Perth two years ago") and mentions of events.
+ */
+export function stipulationFor(headline: string, description = ''): Stipulation {
+  const fromHeadline = detectType(headline);
+  if (fromHeadline !== 'standard' || !description) return fromHeadline;
+  const now = description
+    .split(/(?<=[.!?])\s+/)
+    .filter((x) => !/\b(ago|last (?:year|month|week|time)|previously|earlier this|back in|in 20\d\d|won|lost|defeated|captured|became)\b/i.test(x))
+    .join(' ')
+    .replace(new RegExp(`\\b(?:at|during|since|from|of|after|before|ahead of|until)\\s+(?:WWE\\s+|this year[’']s\\s+|last year[’']s\\s+)?(?:${EVENTS})\\b(?:\\s*(?::|in)\\s*[A-Z][\\w]+)?`, 'gi'), ' ')
+    .replace(new RegExp(`\\b(?:${EVENTS})\\s*:\\s*[A-Z][\\w]+`, 'g'), ' ');
+  return detectType(now);
+}
+
 // a name: 1–5 words, each starting with a capital/digit/#, allowing Bálor, B-Fab, 946, #DIY, R-Truth, Je'Von
 const WORD = "(?:[A-Z0-9#\\u00C0-\\u00DE][\\p{L}0-9'’.\\-#]*|de|del|la|van|von|of|the)";
 const NAME_RE = new RegExp(`^${WORD}(?: ${WORD}){0,4}$`, 'u');
@@ -52,7 +69,8 @@ function cleanSide(raw: string): string {
 
 /** "A & B" / "A and B" → team; "The Usos" → one label. */
 function toSide(raw: string): Side | null {
-  const label = cleanSide(raw);
+  // nicknames in quotes aren't part of the name: '"The Demon" Finn Bálor', 'Finn "The Prince" Bálor'
+  const label = cleanSide(raw.replace(/["“”][^"“”]{1,30}["“”]\s*/g, '').replace(/\s+/g, ' '));
   if (!label) return null;
   const parts = label.split(/\s+(?:&|and)\s+/);
   if (!parts.every(isName)) return null;
@@ -79,7 +97,7 @@ export function parseAnnouncement(headlineRaw: string, description = ''): Announ
 
 function parseAnnouncementInner(headlineRaw: string, description = ''): Announcement {
   const headline = headlineRaw.replace(/\s*\|\s*WWE\s*$/i, '').replace(/\s+/g, ' ').trim();
-  const stip = stipulationOf(`${headline} ${description}`);
+  const stip = stipulationFor(headline, description);
 
   // Royal Rumble entrants: "X declares for the 2027 Men’s Royal Rumble Match"
   const ent = headline.match(/^(.+?)\s+(?:declares?|declared|enters?|entered|is entering|are entering|confirmed|confirms?|set|will compete|will enter)\s+(?:for\s+|in\s+|into\s+)?(?:the\s+)?(?:\d{4}\s+)?(?:(men|women)[’']?s\s+)?royal rumble(?: match)?/i);
@@ -132,9 +150,18 @@ function parseAnnouncementInner(headlineRaw: string, description = ''): Announce
   // singles / tag: "A battles B", "A vs. B", "A goes one-on-one with B", "A and B clash"
   m = headline.match(/^(?:[^:]+:\s+)?(.+?)\s+(?:vs\.?|versus|battles?|faces?|takes? on|squares? off (?:against|with)|goes one-on-one with|go one-on-one with|clash(?:es)? with|collides? with|meets?|tangles? with|locks? horns with|goes toe-to-toe with)\s+(.+)$/i);
   if (m) {
-    const a = toSide(stripChampion(m[1]).side);
-    const b = toSide(stripChampion(m[2]).side);
-    if (a && b) return { type: 'match', sides: [a, b], stipulation: stip, titleName: null, championSide: null, confident: true };
+    const ca = stripChampion(m[1]);
+    const cb = stripChampion(m[2]);
+    const a = toSide(ca.side);
+    const b = toSide(cb.side);
+    if (a && b) {
+      // "Champion A vs. B" / "A battles B in an Intercontinental Title Match": a title match
+      const titled = m[2].match(/\s+(?:in|for)\s+(?:a|an|the)\s+(.+?)\s+(?:Title|Championship)\s+Match\b/i);
+      const titleName = ca.title ?? cb.title ?? (titled ? `${titled[1].trim()} Championship` : null);
+      let championSide: number | null = ca.title ? 0 : cb.title ? 1 : null;
+      if (titleName && championSide === null) championSide = championIn(description, [a, b]);
+      return { type: 'match', sides: [a, b], stipulation: stip, titleName, championSide, confident: true };
+    }
     return { type: 'unknown', reason: 'Names unclear' };
   }
   m = headline.match(/^(.+?)\s+and\s+(.+?)\s+(?:clash|collide|square off|go one-on-one|meet|face off|do battle)\b/i);
@@ -145,6 +172,12 @@ function parseAnnouncementInner(headlineRaw: string, description = ''): Announce
   }
   if (SEGMENT.test(headline) || !/\bmatch\b|\bvs\b/i.test(headline)) return { type: 'segment' };
   return { type: 'unknown', reason: 'Headline shape not recognised' };
+}
+
+/** Which side the write-up calls the champion ("Intercontinental Champion Ethan Page will defend…"). */
+function championIn(description: string, sides: Side[]): number | null {
+  const hits = sides.map((sd, i) => (sd.names.some((n) => new RegExp(`\\bChampions?\\s+${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'iu').test(description)) ? i : -1)).filter((i) => i >= 0);
+  return hits.length === 1 ? hits[0] : null;
 }
 
 /** "Don't miss … tonight at 8 ET/7 CT on USA." → { hour: 20, minute: 0 } (Eastern). */

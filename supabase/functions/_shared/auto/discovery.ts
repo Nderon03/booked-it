@@ -154,6 +154,32 @@ export function linksUnder(html: string, basePath: string): { path: string; text
   return [...out.values()];
 }
 
+/**
+ * WWE.com's newer event pages list the card on the page itself: "Quick Hits" jump links
+ * (/shows/x/2026#full-detail-123) to "Full Details" cards, each with a title and a write-up.
+ * Each card becomes an announcement: path = the jump link, text = its title, description = the
+ * start of its write-up (enough for start times like "at 7 ET").
+ */
+export function inPageDetails(html: string, basePath: string): { path: string; text: string; description: string }[] {
+  const base = basePath.replace(/\/+$/, '');
+  const out: { path: string; text: string; description: string }[] = [];
+  const parts = html.split(/<a\b[^>]*\bname="full-detail-/i).slice(1);
+  for (const p of parts) {
+    const id = p.match(/^(\d+)"/)?.[1];
+    if (!id || out.some((o) => o.path.endsWith(`#full-detail-${id}`))) continue;
+    const title = p.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i)?.[1];
+    if (!title) continue;
+    const text = decode(title.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const rest = p.slice(p.indexOf(title) + title.length)
+      .replace(/<(script|style|svg|picture)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<div class="block block-addtoany[\s\S]*?<\/span>/i, ' ');
+    const description = decode(rest.replace(/<[^>]+>/g, ' ')).replace(/&nbsp;?/g, ' ').replace(/\s+/g, ' ')
+      .replace(/^\s*(Share\s*)?(close\s*)?(facebook\s*)?(x\s*)?(threads\s*)?(email\s*)?/i, '').trim().slice(0, 600);
+    if (text) out.push({ path: `${base}#full-detail-${id}`, text, description });
+  }
+  return out;
+}
+
 // ── WWE.com's "where to watch" listing (on every page) ──────────────────────────────────────
 export interface WatchEntry {
   name: string; // "Royal Rumble", "Raw"

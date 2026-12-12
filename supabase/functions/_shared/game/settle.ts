@@ -63,10 +63,19 @@ export interface SettleOutput {
   scores: (UserScore & { groupId: string | null })[];
 }
 
+/**
+ * A question the sites still can't settle this long after the show is voided (nobody wins or
+ * loses points on it) so the card always closes without a person.
+ */
+export const GIVE_UP_MS = 12 * 3600_000;
+
 export function settleShow(input: SettleInput): SettleOutput {
   const { questions, options, reports } = input;
   const optsOf = (qid: string) => options.filter((o) => o.questionId === qid);
   const outcomes = new Map<string, QuestionOutcome>();
+  const late = input.now.getTime() >= Date.parse(input.show.endsAt) + GIVE_UP_MS;
+  const giveUp = (o: QuestionOutcome): QuestionOutcome =>
+    late && (o.state === 'waiting' || o.state === 'manual') ? { ...o, state: 'void', correctOptionIds: [], reason: `No clear result from the sites 12 hours after the show (${o.reason ?? 'no result'})`, resolvedBy: 'sources' } : o;
 
   // 1. Questions answered from sources (or by an admin).
   for (const q of questions) {
@@ -77,7 +86,7 @@ export function settleShow(input: SettleInput): SettleOutput {
     const hasAdmin = reports.some((r) => r.questionId === q.id && r.isAdmin && r.answer !== null);
     if (q.derived && !hasAdmin) continue; // handled below
     const res = resolveQuestion({ id: q.id, optionIds: optsOf(q.id).map((o) => o.id), adminConfirmOnly: q.adminConfirmOnly, multiCorrect: q.multiCorrect }, reports, { now: input.now, oneSourceFrom: new Date(Date.parse(input.show.endsAt) + (input.force ? 0 : ONE_SOURCE_GRACE_MS)) });
-    outcomes.set(q.id, toOutcome(q, res));
+    outcomes.set(q.id, giveUp(toOutcome(q, res)));
   }
 
   // 2. Derived questions, from the answers above.
@@ -103,7 +112,7 @@ export function settleShow(input: SettleInput): SettleOutput {
     } else if (d.state === 'void') {
       outcomes.set(q.id, { id: q.id, key: q.key, state: 'void', correctOptionIds: [], reason: 'The event it depends on was voided', resolvedBy: 'derived' });
     } else {
-      outcomes.set(q.id, { id: q.id, key: q.key, state: 'waiting', correctOptionIds: [], reason: d.reason });
+      outcomes.set(q.id, giveUp({ id: q.id, key: q.key, state: 'waiting', correctOptionIds: [], reason: d.reason }));
     }
   }
 

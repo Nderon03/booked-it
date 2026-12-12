@@ -18,13 +18,13 @@
 // POST { dry_run: true }     (admin JWT: shows what it would do — no writes)
 // POST { run: true }         (admin JWT: run now)
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { contradictions, type ResultReport } from '../_shared/game/consensus.ts';
+import { correctedAnswer, type ResultReport } from '../_shared/game/consensus.ts';
 import { collect, fetchText, matchKeyFor, once, push, settle, syncCard, isServerKey } from '../_shared/io.ts';
 import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/announcements.ts';
 import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
 import { currentHolders, holderChanges, MITB_LIST_URL } from '../_shared/auto/mitbHolders.ts';
 import { announcedOrder } from '../_shared/auto/order.ts';
-import { BLEACHER_INDEX, bleacherCandidates, easternDate, findResultsArticles, findSpoilers, publishedAt, sameNight, linksUnder, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
+import { BLEACHER_INDEX, bleacherCandidates, easternDate, findResultsArticles, findSpoilers, publishedAt, sameNight, linksUnder, inPageDetails, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
 
@@ -233,11 +233,11 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
         const split = r.outcomes.filter((o: { state: string; reason?: string }) => o.state === 'manual' && o.reason === 'Sources disagree');
         if (split.length) {
           const { data: qs } = await db.from('questions').select('id, prompt').in('id', split.map((o: { id: string }) => o.id));
-          for (const qq of qs ?? []) await notifyAdminsOnce(db, `disagree:${s.id}:${qq.id}`, `${s.title}: sources disagree`, `${qq.prompt}. Tap to see what each site says and pick the right one.`, `/admin/show/${s.id}`);
+          for (const qq of qs ?? []) await notifyAdminsOnce(db, `disagree:${s.id}:${qq.id}`, `${s.title}: sites split on one answer`, `${qq.prompt}. Nothing to do: if the sites still don't agree 12 hours after the show it's voided automatically (no points either way). Tap only if you want to decide it.`, `/admin/show/${s.id}`);
         }
         const waiting = r.outcomes.filter((o: { state: string }) => o.state === 'manual' || o.state === 'waiting').length;
         if (!r.published && waiting && now - Date.parse(s.ends_at) > 3 * HOUR) {
-          await notifyAdminsOnce(db, `needs-you:${s.id}`, `${s.title} needs you`, `${waiting} question(s) couldn’t be confirmed automatically.`, `/admin/show/${s.id}`);
+          await notifyAdminsOnce(db, `needs-you:${s.id}`, `${s.title}: results still settling`, `${waiting} question(s) not confirmed yet. Nothing to do: anything still unclear 12 hours after the show is voided automatically and the results go out.`, `/admin/show/${s.id}`);
         }
       }
     }
@@ -256,7 +256,8 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
   }
 
   // 9. Correction watch: for 2 days after results go out, re-read the sources once an hour.
-  //    A site that now says something else is flagged to the admin (scores never change on their own).
+  //    If the sites' majority now gives a different answer, scores are corrected automatically
+  //    (players get a "Scores corrected" push). One site disagreeing on its own changes nothing.
   if (!dry) await watchCorrections(db, log, now);
 }
 
@@ -274,16 +275,10 @@ async function watchCorrections(db: SupabaseClient, log: string[], now: number) 
       db.from('options').select('id, question_id').in('question_id', ids),
     ]);
     const reports: ResultReport[] = (reps ?? []).map((r) => ({ questionId: r.question_id, source: r.source, answer: r.answer, isAdmin: r.is_admin, createdAt: r.created_at }));
-    for (const q of qs ?? []) {
-      // an admin decided this one: their word stands, sites can't overrule it
-      if (reports.some((r) => r.questionId === q.id && r.isAdmin)) continue;
-      const against = contradictions({ id: q.id, optionIds: (opts ?? []).filter((o) => o.question_id === q.id).map((o) => o.id), adminConfirmOnly: false, multiCorrect: q.multi_correct, status: q.status, correctOptionIds: q.correct_option_ids ?? [] }, reports);
-      for (const r of against) {
-        const site = r.source.replace(/^source:/, '');
-        log.push(`${s.title}: ${site} now disagrees with the published result for "${q.prompt}"`);
-        await notifyAdminsOnce(db, `contradict:${q.id}:${r.source}:${JSON.stringify(r.answer)}`, `${s.title}: a site changed its result`, `${site} now disagrees with the published answer to "${q.prompt}". Tap to check and publish a correction if needed.`, `/admin/show/${s.id}`);
-      }
-    }
+    const moved = (qs ?? []).filter((q) => correctedAnswer({ id: q.id, optionIds: (opts ?? []).filter((o) => o.question_id === q.id).map((o) => o.id), adminConfirmOnly: false, multiCorrect: q.multi_correct, status: q.status, correctOptionIds: q.correct_option_ids ?? [] }, reports));
+    if (!moved.length) continue;
+    const r = await settle(db, s.id, null, false, true);
+    log.push(`${s.title}: the sites corrected ${moved.map((q) => `"${q.prompt}"`).join(', ')}, ${r.published ? 'scores corrected automatically' : `not re-scored (${r.blocked})`}`);
   }
 }
 
@@ -293,7 +288,10 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
   const date = s.source_page.match(/\d{4}-\d{2}-\d{2}/)?.[0];
   const index = await page(WWE + (weekly ? `/shows/${s.kind}` : s.source_page));
   if (!index && !weekly) return false; // WWE.com unreachable: change nothing
-  const links = !index ? [] : weekly ? previewLinks(index, s.kind).filter((l) => l.date === date) : linksUnder(index, s.source_page);
+  // newer event pages list the card on the page itself (jump links to "Full Details" cards)
+  const details = !index || weekly ? [] : inPageDetails(index, s.source_page);
+  const detailFor = (path: string) => details.find((d) => d.path === path);
+  const links = !index ? [] : weekly ? previewLinks(index, s.kind).filter((l) => l.date === date) : [...linksUnder(index, s.source_page), ...details.map(({ path, text }) => ({ path, text }))];
   // "healthy" = the page clearly lists this show's previews; only then can a missing one mean "pulled"
   const pageHealthy = links.length > 0;
 
@@ -306,6 +304,8 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
   const affected: string[] = []; // match keys whose questions change (to tell pickers)
 
   const read = async (path: string, fallback: string) => {
+    const d = detailFor(path);
+    if (d) return { headline: d.text || fallback, description: d.description };
     const html = await page(WWE + path);
     const meta = html ? pageMeta(html) : { title: fallback, description: '' };
     return { headline: meta.title || fallback, description: meta.description };

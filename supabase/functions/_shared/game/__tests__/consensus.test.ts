@@ -1,4 +1,4 @@
-import { contradictions, resolveQuestion, type ResultReport } from '../consensus.ts';
+import { contradictions, correctedAnswer, majority, resolveQuestion, type ResultReport } from '../consensus.ts';
 
 const q = { id: 'q1', optionIds: ['a', 'b', 'c'], adminConfirmOnly: false };
 const r = (source: string, answer: ResultReport['answer'], extra: Partial<ResultReport> = {}): ResultReport => ({
@@ -47,13 +47,31 @@ describe('results consensus', () => {
     expect(resolveQuestion(q, [r('s1', ['a']), r('s2', null)], at(3))).toEqual({ state: 'settled', correctOptionIds: ['a'], by: 'sources' });
   });
 
-  it('a disagreement is flagged even after the grace window', () => {
+  it('a 1-1 split is flagged even after the grace window', () => {
     expect(resolveQuestion(q, [r('s1', ['a']), r('s2', ['b'])], at(5))).toMatchObject({ state: 'manual', reason: 'Sources disagree' });
+    expect(resolveQuestion(q, [r('s1', ['a']), r('s2', ['b']), r('s3', ['a']), r('s4', ['b'])], at(5))).toMatchObject({ state: 'manual' });
+  });
+
+  it('a clear majority settles a disagreement (Raw 7 Dec: two sites said submission, one said pinfall)', () => {
+    expect(resolveQuestion(q, [r('wrestleview', ['b']), r('wrestlinginc', ['a']), r('pwmania', ['b'])])).toEqual({ state: 'settled', correctOptionIds: ['b'], by: 'sources' });
+    expect(resolveQuestion(q, [r('s1', ['a']), r('s2', ['a']), r('s3', ['a']), r('s4', ['b']), r('s5', ['b'])])).toMatchObject({ state: 'manual' }); // 3 v 2 is not clear
+    expect(resolveQuestion(q, [r('s1', 'void'), r('s2', 'void'), r('s3', ['a'])])).toEqual({ state: 'void', by: 'sources' });
+    expect(majority([r('s1', ['a']), r('s2', ['b'])])).toBeNull();
+  });
+
+  it('after publishing: scores are corrected only when the majority has moved', () => {
+    const pub = { ...q, status: 'settled', correctOptionIds: ['a'] };
+    expect(correctedAnswer(pub, [r('s1', ['a']), r('s2', ['a']), r('s3', ['b'])])).toBeNull(); // one site disagreeing: nothing changes
+    expect(correctedAnswer(pub, [r('s1', ['b']), r('s2', ['b']), r('s3', ['a'])])).toEqual({ state: 'settled', correctOptionIds: ['b'], by: 'sources' });
+    expect(correctedAnswer({ ...q, status: 'void', correctOptionIds: [] }, [r('s1', ['b']), r('s2', ['b'])])).toMatchObject({ state: 'settled' });
+    expect(correctedAnswer(pub, [r('s1', ['b']), r('s2', ['b']), r('admin', ['a'], { isAdmin: true })])).toBeNull(); // an admin's word stands
   });
 
   it('WWE.com alone settles straight away, and is the suggestion when sites disagree', () => {
     expect(resolveQuestion(q, [r('source:wwe.com', ['b'])], at(0))).toEqual({ state: 'settled', correctOptionIds: ['b'], by: 'sources' });
-    expect(resolveQuestion(q, [r('s1', ['a']), r('source:wwe.com', ['b'])], at(0))).toMatchObject({ state: 'manual', suggestion: ['b'] });
+    // WWE.com counts double: it outvotes one site, but not two
+    expect(resolveQuestion(q, [r('s1', ['a']), r('source:wwe.com', ['b'])], at(0))).toEqual({ state: 'settled', correctOptionIds: ['b'], by: 'sources' });
+    expect(resolveQuestion(q, [r('s1', ['a']), r('s2', ['a']), r('source:wwe.com', ['b'])], at(0))).toMatchObject({ state: 'manual', suggestion: ['b'] });
   });
 
   it('spots a source that contradicts a published answer', () => {

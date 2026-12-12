@@ -57,6 +57,18 @@ describe('settling a show', () => {
     expect(u1.points).toBeGreaterThan(0); // locked the upset and was right
   });
 
+  it('12 hours after the show, anything still unclear is voided and the results go out', () => {
+    const partial = fullReports.filter((r) => r.questionId !== 'b:finish');
+    expect(settleShow(input(partial, { now: new Date(Date.parse(ENDS) + 11 * 3600_000) })).complete).toBe(false);
+    const out = settleShow(input(partial, { now: new Date(Date.parse(ENDS) + 12 * 3600_000) }));
+    expect(out.complete).toBe(true);
+    const finish = out.outcomes.find((o) => o.key === 'b:finish')!;
+    expect(finish.state).toBe('void');
+    expect(finish.reason).toMatch(/No clear result/);
+    // nothing is left waiting for a person
+    expect(out.outcomes.every((o) => o.state === 'settled' || o.state === 'void')).toBe(true);
+  });
+
   it('publishes nothing while any question is waiting', () => {
     const lone = fullReports.filter((r) => !(r.questionId === 'b:finish' && r.source === 's2'));
     const out = settleShow(input(lone, { now: new Date('2027-02-01T04:00:00Z') }));
