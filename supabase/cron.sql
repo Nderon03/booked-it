@@ -31,4 +31,22 @@ select cron.schedule(
   $$
 );
 
+-- Quick pass during and just after a show: results only, every 3 minutes (does nothing when no show is on).
+select cron.unschedule(jobname) from cron.job where jobname = 'booked-it-live';
+select cron.schedule(
+  'booked-it-live',
+  '*/3 * * * *',
+  $$
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'booked_it_url') || '/functions/v1/autopilot',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'booked_it_service_key')
+    ),
+    body := '{"trigger": "schedule", "live_only": true}'::jsonb,
+    timeout_milliseconds := 120000
+  );
+  $$
+);
+
 -- Check it's running:  select * from cron.job_run_details order by start_time desc limit 5;
