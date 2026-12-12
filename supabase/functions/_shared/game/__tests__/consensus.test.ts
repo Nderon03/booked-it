@@ -111,3 +111,10 @@ describe('results consensus', () => {
     expect(resolveQuestion(q, [r('admin', 'void', { isAdmin: true })])).toEqual({ state: 'void', by: 'admin' });
   });
 });
+
+describe('WWE.com as the results pages save it', () => {
+  it('"source:www.wwe.com" is the official source too', () => {
+    const res = resolveQuestion({ id: 'q', optionIds: ['a', 'b'], adminConfirmOnly: false }, [{ questionId: 'q', source: 'source:www.wwe.com', answer: ['a'], createdAt: '2027-01-01T00:00:00Z' }]);
+    expect(res).toEqual({ state: 'settled', correctOptionIds: ['a'], by: 'sources' });
+  });
+});

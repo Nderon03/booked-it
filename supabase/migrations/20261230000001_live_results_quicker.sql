@@ -17,7 +17,7 @@ language sql stable security definer set search_path = public as $$
     select * from latest where answer is not null and jsonb_typeof(answer) = 'array'
   ), answers as (
     select question_id, answer, count(*)::int as n, bool_or(is_admin) as admin,
-           bool_or(source = 'source:wwe.com') as official, max(created_at) as at
+           bool_or(source in ('source:wwe.com', 'source:www.wwe.com')) as official, max(created_at) as at
     from clear group by question_id, answer
   ), kinds as (
     select question_id, count(*)::int as k from answers group by question_id

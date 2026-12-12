@@ -52,7 +52,7 @@ export const ONE_SOURCE_GRACE_MS = 2 * 3600_000;
 /** During the show: one site's answer stands once it's been up this long with no site disagreeing. */
 export const LONE_SOURCE_MS = 30 * 60_000;
 /** Official sources: one is enough on its own, straight away. */
-export const TRUSTED_SOURCES = ['source:wwe.com'];
+export const TRUSTED_SOURCES = ['source:wwe.com', 'source:www.wwe.com'];
 
 const keyOf = (a: ReportAnswer) => (a === null ? 'unknown' : a === 'void' ? 'void' : [...a].sort().join(','));
 
