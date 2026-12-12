@@ -148,3 +148,24 @@ describe('Rumble parsing', () => {
     expect(a['mr:winner']).toBeUndefined();
   });
 });
+
+describe('group names written without "The" (Wrestlepalooza 2026)', () => {
+  const m: MatchDef = { key: 'me', stipulation: 'standard', sides: [{ label: 'Seth Rollins & CM Punk', names: ['Seth Rollins', 'CM Punk'] }, { label: 'The 946', names: ['The 946'] }] };
+  const other: MatchDef = { key: 'up', stipulation: 'standard', sides: [{ label: 'Ford', names: ['Ford'] }, { label: 'Andrews', names: ['Andrews'] }] };
+  const { questions, pm } = card([m, other]);
+  const text = `
+    The Profits scored the win when Ford hit a huge frog splash to get the pin.
+    The Demon then heads to the top rope and hits a Coup de Grace on GUNTHER for the win.
+    946 (Carmelo Hayes & Cruz Montana) def. Seth Rollins & CM Punk via Pinfall
+  `;
+  const a = answers(parseResults(text, questions, pm));
+
+  it('reads "946 def. …" as The 946 winning, by pinfall', () => {
+    expect(a['me:winner']).toEqual(['me:winner/the-946']);
+    expect(a['me:finish']).toEqual(['me:finish/pinfall']);
+  });
+
+  it('"The Profits" / "The Demon" are not The 946; the fall goes to the group that won', () => {
+    expect(a['me:fall']).toEqual(['me:fall/the-946']);
+  });
+});

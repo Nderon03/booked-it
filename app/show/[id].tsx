@@ -171,7 +171,7 @@ export default function ShowScreen() {
         ) : null}
         {taped && !locked ? <P muted style={{ fontSize: 13 }}>This show is taped ahead of time, so picks close when taping starts ({when(s.locks_at)}), not when it airs.</P> : null}
         {kickoffClose ? <P muted style={{ fontSize: 13 }}>There’s a Kickoff match before the main show, so the whole card closes when the Kickoff starts ({when(s.locks_at)}).</P> : null}
-        {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results are confirmed after the show from results sites, and checked by a person if they disagree.</P> : null}
+        {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results come from the results sites as each match ends. Points go out as soon as every match is confirmed.</P> : null}
       </View>
 
       {showHelp ? <HowItWorks /> : null}
@@ -209,7 +209,7 @@ export default function ShowScreen() {
           </Row>
           {showLive ? (
             <P muted style={{ fontSize: 13 }}>
-              {liveAll.size ? 'Match results show on the card as the results pages report them: “Early” is one source, “Confirmed” is two agreeing. Points are given once the show is over.' : 'Nothing reported yet. Results appear here as each match finishes.'}
+              {liveAll.size ? 'Match results show on the card as the results pages report them: “Early” is one site so far, “Confirmed” is two sites agreeing, WWE.com, or one site unchallenged for 30 minutes. Points go out once every match is confirmed.' : 'Nothing reported yet. Results appear here as each match finishes.'}
             </P>
           ) : (
             <>

@@ -134,4 +134,21 @@ describe('live results', () => {
     expect(rows[0]).toMatchObject({ sources: 2, confirmed: true });
     await expect(as(u, () => sql('select * from result_reports'))).resolves.toMatchObject({ rows: [] }); // raw reports stay private
   });
+
+  it('confirms WWE.com on its own, and one site that has stood unchallenged for 30 minutes', async () => {
+    const u = await user('live2');
+    const c = await card(60);
+    await sql(`update questions set match_key = 'r' where show_id = $1`, [c.show]);
+    await sql(`update shows set locked_early_at = now() - interval '1 minute' where id = $1`, [c.show]);
+    await sql(`insert into result_reports (question_id, source, answer, created_at) values ($1, 'source:a', $2, now() - interval '10 minutes')`, [c.winner, JSON.stringify([c.jet])]);
+    let { rows } = await as(u, () => sql('select * from live_results($1)', [c.show]));
+    expect(rows[0]).toMatchObject({ sources: 1, confirmed: false });
+    await sql(`update result_reports set created_at = now() - interval '31 minutes' where question_id = $1`, [c.winner]);
+    ({ rows } = await as(u, () => sql('select * from live_results($1)', [c.show])));
+    expect(rows[0]).toMatchObject({ sources: 1, confirmed: true });
+    await sql(`delete from result_reports where question_id = $1`, [c.winner]);
+    await sql(`insert into result_reports (question_id, source, answer) values ($1, 'source:wwe.com', $2)`, [c.winner, JSON.stringify([c.jet])]);
+    ({ rows } = await as(u, () => sql('select * from live_results($1)', [c.show])));
+    expect(rows[0]).toMatchObject({ sources: 1, confirmed: true });
+  });
 });

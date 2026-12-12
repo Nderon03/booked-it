@@ -71,7 +71,7 @@ describe('settling a show', () => {
 
   it('publishes nothing while any question is waiting', () => {
     const lone = fullReports.filter((r) => !(r.questionId === 'b:finish' && r.source === 's2'));
-    const out = settleShow(input(lone, { now: new Date('2027-02-01T04:00:00Z') }));
+    const out = settleShow(input(lone, { now: new Date('2027-02-01T03:20:00Z') }));
     expect(out.complete).toBe(false);
     expect(out.scores).toEqual([]);
     expect(out.outcomes.find((o) => o.key === 'b:finish')?.state).toBe('waiting');
@@ -101,5 +101,33 @@ describe('settling a show', () => {
     const out = settleShow(i);
     expect(out.outcomes.find((o) => o.key === 'a:winner')?.state).toBe('void');
     expect(out.scores.find((s) => s.groupId === null && s.userId === 'u1')?.points).toBe(0); // Lock refunded
+  });
+
+  it('a lone site with nobody disagreeing stands after 30 minutes', () => {
+    const lone = fullReports.filter((r) => !(r.questionId === 'b:finish' && r.source === 's2'));
+    expect(settleShow(input(lone, { now: new Date('2027-02-01T03:29:00Z') })).complete).toBe(false);
+    expect(settleShow(input(lone, { now: new Date('2027-02-01T03:31:00Z') })).complete).toBe(true);
+  });
+
+  it('results go out soon after the last match, not at the scheduled end', () => {
+    const START = '2027-01-31T23:00:00.000Z';
+    const LATE_END = '2027-02-01T05:00:00.000Z'; // scheduled 6h, show really ended ~02:00
+    const at = (r: ResultReport[]) => r.map((x) => ({ ...x, createdAt: '2027-02-01T02:00:00.000Z' }));
+    const show = { id: 'show', locksAt: LOCK, opensAt: null, endsAt: LATE_END, startsAt: START };
+    // 02:15: still in the 20-minute cool-down after the last winner came in
+    expect(settleShow(input(at(fullReports), { show, now: new Date('2027-02-01T02:15:00Z') })).complete).toBe(false);
+    // 02:25: out, three and a half hours before the scheduled end
+    expect(settleShow(input(at(fullReports), { show, now: new Date('2027-02-01T02:25:00Z') })).complete).toBe(true);
+    // a match winner still missing: waits as before
+    const noB = at(fullReports).filter((r) => r.questionId !== 'b:winner');
+    expect(settleShow(input(noB, { show, now: new Date('2027-02-01T02:25:00Z') })).complete).toBe(false);
+  });
+
+  it('never calls the show over within 2 hours of the bell (late cash-ins)', () => {
+    const START = '2027-02-01T01:00:00.000Z';
+    const show = { id: 'show', locksAt: LOCK, opensAt: null, endsAt: '2027-02-01T05:00:00.000Z', startsAt: START };
+    const at = fullReports.map((x) => ({ ...x, createdAt: '2027-02-01T02:00:00.000Z' }));
+    expect(settleShow(input(at, { show, now: new Date('2027-02-01T02:30:00Z') })).complete).toBe(false);
+    expect(settleShow(input(at, { show, now: new Date('2027-02-01T03:21:00Z') })).complete).toBe(true);
   });
 });

@@ -23,7 +23,7 @@ const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 export function settleInputFromRows(r: SettleRows): SettleInput {
   const groupIds = [...new Set(r.memberships.map((m) => m.group_id as string))];
   return {
-    show: { id: r.show.id, locksAt: iso(r.show.locks_at), opensAt: r.show.opens_at ? iso(r.show.opens_at) : null, endsAt: iso(r.show.ends_at) },
+    show: { id: r.show.id, locksAt: iso(r.show.locks_at), opensAt: r.show.opens_at ? iso(r.show.opens_at) : null, endsAt: iso(r.show.ends_at), startsAt: r.show.starts_at ? iso(r.show.starts_at) : undefined },
     questions: r.questions.map((q) => ({
       id: q.id,
       key: q.key,

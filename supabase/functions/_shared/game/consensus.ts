@@ -42,11 +42,15 @@ export interface ResolveOptions {
   now?: Date;
   /** When a lone clear source is enough (no one disagreed by then). Unset: a lone source waits. */
   oneSourceFrom?: Date;
+  /** A lone clear source is also enough once its report is this old with nobody disagreeing. */
+  loneAfterMs?: number;
 }
 
 export const MIN_AGREEING_SOURCES = 2;
 /** After the show ends, how long a lone source waits for another site to disagree. */
 export const ONE_SOURCE_GRACE_MS = 2 * 3600_000;
+/** During the show: one site's answer stands once it's been up this long with no site disagreeing. */
+export const LONE_SOURCE_MS = 30 * 60_000;
 /** Official sources: one is enough on its own, straight away. */
 export const TRUSTED_SOURCES = ['source:wwe.com'];
 
@@ -99,7 +103,8 @@ export function resolveQuestion(q: ResolvableQuestion, reports: ResultReport[], 
   const enough =
     clear.length >= MIN_AGREEING_SOURCES ||
     !!trusted ||
-    (opts.oneSourceFrom && opts.now && opts.now.getTime() >= opts.oneSourceFrom.getTime());
+    (opts.oneSourceFrom && opts.now && opts.now.getTime() >= opts.oneSourceFrom.getTime()) ||
+    (opts.loneAfterMs !== undefined && opts.now && clear.length === 1 && opts.now.getTime() - Date.parse(clear[0].createdAt) >= opts.loneAfterMs);
   if (!enough) {
     return { state: 'waiting', reason: opts.oneSourceFrom ? 'One source so far (settles soon unless another site disagrees)' : 'Only one source so far' };
   }

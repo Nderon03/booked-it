@@ -57,8 +57,9 @@ Deno.serve(async (req) => {
   const log: string[] = [];
   const dry = !!body.dry_run;
   try {
-    await run(db, log, dry);
-    if (!dry) await recordRun(db, true, log, body.trigger === 'schedule' ? 'schedule' : 'manual');
+    if (body.live_only) await liveOnly(db, log);
+    else await run(db, log, dry);
+    if (!dry && (!body.live_only || log.length)) await recordRun(db, true, log, body.trigger === 'schedule' ? 'schedule' : 'manual');
     return json({ ok: true, log });
   } catch (e) {
     log.push(`FAILED: ${String((e as Error).message ?? e)}`);
@@ -216,7 +217,9 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
       const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
       if (urls.length !== (s.result_source_urls ?? []).length) await db.from('shows').update({ result_source_urls: urls }).eq('id', s.id);
       await collect(db, s.id);
-      log.push(`${s.title}: live results checked`);
+      // every match has its winner and the show is over: results go out now, not at the scheduled end
+      const r = await settle(db, s.id, null, false, true);
+      log.push(`${s.title}: live results checked${r.published ? `, results published (${r.players} players)` : ''}`);
     }
     if (ended && s.status === 'published') {
       const found = [...findResultsArticles(await feeds(), ref).map((a) => a.link), ...(await bleacher(s))];
@@ -259,6 +262,30 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
   //    If the sites' majority now gives a different answer, scores are corrected automatically
   //    (players get a "Scores corrected" push). One site disagreeing on its own changes nothing.
   if (!dry) await watchCorrections(db, log, now);
+}
+
+/**
+ * The quick pass (every 3 minutes): only shows that are on or just finished, only results.
+ * Reads the results pages it already knows plus the news feeds, and publishes once everything's in.
+ */
+async function liveOnly(db: SupabaseClient, log: string[]) {
+  const now = Date.now();
+  const { data: shows } = await db.from('shows').select('*').eq('cancelled', false).eq('status', 'published').lte('starts_at', new Date(now - 10 * 60_000).toISOString()).gte('ends_at', new Date(now - 13 * HOUR).toISOString());
+  if (!shows?.length) return;
+  let items: FeedItem[] | null = null;
+  for (const s of shows) {
+    if (!items) {
+      items = [];
+      for (const f of FEEDS) { const xml = await fetchText(f).catch(() => null); if (xml) items.push(...parseFeed(xml)); }
+    }
+    const ref = { kind: s.kind, title: s.title, date: easternDate(s.starts_at), startsAt: s.starts_at };
+    const found = findResultsArticles(items, ref).map((a) => a.link);
+    const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
+    if (urls.length !== (s.result_source_urls ?? []).length) await db.from('shows').update({ result_source_urls: urls }).eq('id', s.id);
+    await collect(db, s.id);
+    const r = await settle(db, s.id, null, false, true);
+    if (r.published) log.push(`${s.title}: results published (${r.players} players)`);
+  }
 }
 
 async function watchCorrections(db: SupabaseClient, log: string[], now: number) {

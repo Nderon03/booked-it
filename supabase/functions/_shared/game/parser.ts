@@ -144,7 +144,12 @@ const NOT_A_RESULT = /\b(will|would|could|should|might|set to|slated|scheduled|i
 const NO_RESULT = /no contest|\bdraw\b|double count[- ]?out|time[- ]limit draw|went to a time limit/i;
 
 type Side = ParsableMatch['sides'][number];
-const aliases = (s: Side) => [s.label, ...s.names].filter((n) => n.trim().length > 1);
+/** a side's names; "The 946" is also written plain "946" ("946 def. Seth Rollins & CM Punk") */
+const aliases = (s: Side) => {
+  const all = [s.label, ...s.names];
+  for (const n of [...all]) { const bare = n.replace(/^the\s+/i, ''); if (bare !== n && bare.trim().length >= 3) all.push(bare); }
+  return all.filter((n) => n.trim().length > 1);
+};
 
 /** every place a side is named in normalised text: [start, end] */
 function spans(n: string, s: Side): [number, number][] {
@@ -557,7 +562,8 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 function storyScorers(lines: string[], q: ParsableQuestion, m: ParsableMatch, winner: number | null): Map<string, string> {
   const opts = q.options.filter((o) => !o.isCatchAll);
-  const words = (l: string) => l.split(/[\s&]+/).filter((w) => w.length >= 3);
+  // "The", "and" etc. never identify anyone ("The Profits" is not "The 946")
+  const words = (l: string) => l.split(/[\s&]+/).filter((w) => w.length >= 3 && !/^(the|and|of|del|von|van)$/i.test(w));
   const patterns = opts.map((o) => {
     const own = words(o.label).filter((w) => opts.every((x) => x === o || !words(x.label).some((y) => y.toLowerCase() === w.toLowerCase())));
     return { o, side: m.sides.findIndex((sd) => sd.names.some((n) => n.toLowerCase() === o.label.toLowerCase())), re: new RegExp(`(?<![\\w'’-])(?:${[o.label, ...own].map(esc).join('|')})(?![\\w-])`, 'g') };
@@ -677,6 +683,11 @@ export function parseResults(text: string, questions: ParsableQuestion[], matche
         if (!named.length) continue;
         const last = named.sort((a, b) => norm(mm[1]).lastIndexOf(norm(b.label)) - norm(mm[1]).lastIndexOf(norm(a.label)))[0];
         scorers.set(last.id, u.line);
+      }
+      // the winners are one group name ("The 946"): whoever pinned, it was one of them
+      if (!scorers.size && typeof rd.winner === 'number' && m.sides[rd.winner].names.length === 1 && (rd.finish === 'pinfall' || rd.finish === 'submission')) {
+        const o = q.options.find((x) => x.label === m.sides[rd.winner as number].names[0]);
+        if (o) scorers.set(o.id, rd.winnerEvidence);
       }
       // write-ups often tell the finish as a story: "…and Green delivers the Unprettier to Stratton for the win"
       if (!scorers.size) for (const [id, line] of storyScorers(lines, q, m, typeof rd.winner === 'number' ? rd.winner : null)) scorers.set(id, line);

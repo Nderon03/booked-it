@@ -21,7 +21,7 @@ export function isLocked(locksAt: string, now: Date = new Date()): boolean {
 }
 
 /** Results are held this long after the show ends, to catch reversed decisions and source edits. */
-export const SETTLE_COOLDOWN_MINUTES = 45;
+export const SETTLE_COOLDOWN_MINUTES = 20;
 /** Corrections are accepted for this long after a show; then results are final. */
 export const CORRECTION_WINDOW_DAYS = 7;
 

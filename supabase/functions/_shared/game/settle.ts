@@ -3,7 +3,7 @@
  * the global league and every group. The Edge Function only loads data and writes the output.
  * Nothing is published until EVERY question is settled or void and the cool-down has passed.
  */
-import { ONE_SOURCE_GRACE_MS, resolveQuestion, type ResultReport } from './consensus.ts';
+import { LONE_SOURCE_MS, ONE_SOURCE_GRACE_MS, latestBySource, resolveQuestion, type ResultReport } from './consensus.ts';
 import { deriveAnswer, type KnownAnswer } from './derive.ts';
 import { canSettle } from './lock.ts';
 import { scoreCard, type Member, type ScoringPick, type UserScore } from './scoring.ts';
@@ -33,7 +33,7 @@ export interface SettleOption {
 }
 
 export interface SettleInput {
-  show: { id: string; locksAt: string; opensAt: string | null; endsAt: string };
+  show: { id: string; locksAt: string; opensAt: string | null; endsAt: string; startsAt?: string };
   questions: SettleQuestion[];
   options: SettleOption[];
   reports: ResultReport[];
@@ -43,6 +43,8 @@ export interface SettleInput {
   groups: { groupId: string; members: Member[] }[];
   now: Date;
   force?: boolean;
+  /** the 12-hour give-up counts from here (the scheduled end), even when the show finished early */
+  giveUpFrom?: string;
 }
 
 export interface QuestionOutcome {
@@ -69,11 +71,36 @@ export interface SettleOutput {
  */
 export const GIVE_UP_MS = 12 * 3600_000;
 
+/** The show can't be over before this long after the bell (a late cash-in or run-in can still come). */
+export const MIN_SHOW_MS = 2 * 3600_000;
+
+/**
+ * When the show actually finished: once every match on the card has its winner from the sites,
+ * the time the last of those came in (never earlier than 2 hours after the bell). The cool-down
+ * and the wait for a lone site run from here instead of the scheduled end, so results go out
+ * soon after the main event rather than hours later. null = not finished by that measure.
+ */
+export function finishedAt(input: SettleInput): string | null {
+  const winners = input.questions.filter((q) => q.key.endsWith(':winner') && q.status !== 'void');
+  if (!winners.length || !input.show.startsAt) return null;
+  const optsOf = (qid: string) => input.options.filter((o) => o.questionId === qid).map((o) => o.id);
+  let last = 0;
+  for (const q of winners) {
+    const res = resolveQuestion({ id: q.id, optionIds: optsOf(q.id), adminConfirmOnly: q.adminConfirmOnly, multiCorrect: q.multiCorrect }, input.reports, { now: input.now, loneAfterMs: LONE_SOURCE_MS });
+    if (res.state !== 'settled' && res.state !== 'void') return null;
+    for (const r of latestBySource(input.reports, q.id)) if (r.answer !== null) last = Math.max(last, Date.parse(r.createdAt));
+  }
+  const t = Math.max(last, Date.parse(input.show.startsAt) + MIN_SHOW_MS);
+  return t < Date.parse(input.show.endsAt) ? new Date(t).toISOString() : null;
+}
+
 export function settleShow(input: SettleInput): SettleOutput {
+  const early = finishedAt(input);
+  if (early) input = { ...input, show: { ...input.show, endsAt: early }, giveUpFrom: input.giveUpFrom ?? input.show.endsAt };
   const { questions, options, reports } = input;
   const optsOf = (qid: string) => options.filter((o) => o.questionId === qid);
   const outcomes = new Map<string, QuestionOutcome>();
-  const late = input.now.getTime() >= Date.parse(input.show.endsAt) + GIVE_UP_MS;
+  const late = input.now.getTime() >= Date.parse(input.giveUpFrom ?? input.show.endsAt) + GIVE_UP_MS;
   const giveUp = (o: QuestionOutcome): QuestionOutcome =>
     late && (o.state === 'waiting' || o.state === 'manual') ? { ...o, state: 'void', correctOptionIds: [], reason: `No clear result from the sites 12 hours after the show (${o.reason ?? 'no result'})`, resolvedBy: 'sources' } : o;
 
@@ -85,7 +112,7 @@ export function settleShow(input: SettleInput): SettleOutput {
     }
     const hasAdmin = reports.some((r) => r.questionId === q.id && r.isAdmin && r.answer !== null);
     if (q.derived && !hasAdmin) continue; // handled below
-    const res = resolveQuestion({ id: q.id, optionIds: optsOf(q.id).map((o) => o.id), adminConfirmOnly: q.adminConfirmOnly, multiCorrect: q.multiCorrect }, reports, { now: input.now, oneSourceFrom: new Date(Date.parse(input.show.endsAt) + (input.force ? 0 : ONE_SOURCE_GRACE_MS)) });
+    const res = resolveQuestion({ id: q.id, optionIds: optsOf(q.id).map((o) => o.id), adminConfirmOnly: q.adminConfirmOnly, multiCorrect: q.multiCorrect }, reports, { now: input.now, loneAfterMs: LONE_SOURCE_MS, oneSourceFrom: new Date(Date.parse(input.show.endsAt) + (input.force ? 0 : early ? 15 * 60_000 : ONE_SOURCE_GRACE_MS)) });
     outcomes.set(q.id, giveUp(toOutcome(q, res)));
   }
 
