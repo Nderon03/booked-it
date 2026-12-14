@@ -50,6 +50,10 @@ describe('keeping cards in step with WWE', () => {
   it('a changed headline is re-read; matches added by hand are never touched', () => {
     expect(recheckMatch(m(), [{ path: links[0].path, text: 'Ace Hart battles Cy Moss' }], true, NOW)).toEqual({ type: 'headline_changed', headline: 'Ace Hart battles Cy Moss' });
     expect(recheckMatch(m({ sourceUrl: null }), [], true, NOW)).toEqual({ type: 'ok' });
+    // taken from another site's lineup (Fightful): WWE.com not listing it is not a reason to remove it
+    const fightful = 'https://www.fightful.com/wrestling/wwe-raw-preview-12-14/#ace-hart-vs-bo-malo';
+    expect(recheckMatch(m({ sourceUrl: fightful }), links, true, NOW)).toEqual({ type: 'ok' });
+    expect(recheckMatch(m({ sourceUrl: fightful, missingSince: '2026-01-01T00:00:00Z' }), links, true, NOW)).toEqual({ type: 'ok' });
   });
   it('knows when a match really changed', () => {
     const p = { sides: m().sides, stipulation: 'standard' as const, titleName: null, championSide: null };

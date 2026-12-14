@@ -73,8 +73,12 @@ describe('WWE.com preview headlines (shapes seen on wwe.com, made-up names)', ()
 
 describe('start time from the description', () => {
   it('reads "tonight at 8 ET/7 CT" and special times', () => {
-    expect(startTimeET('Don’t miss all the action, tonight at 8 ET/7 CT on USA.')).toEqual({ hour: 20, minute: 0 });
-    expect(startTimeET('Streaming live at 7:30 ET on Netflix')).toEqual({ hour: 19, minute: 30 });
+    expect(startTimeET('Don’t miss all the action, tonight at 8 ET/7 CT on USA.')).toMatchObject({ hour: 20, minute: 0, explicit: false });
+    expect(startTimeET('Streaming live at 7:30 ET on Netflix')).toMatchObject({ hour: 19, minute: 30 });
+    // WWE.com episode brief for a show abroad
+    expect(startTimeET('Raw streams from Perth in Western Australia | 6 a.m. ET / 3 a.m. PT on Netflix.')).toEqual({ hour: 6, minute: 0, explicit: true });
+    expect(startTimeET('Bayley vs. Vaquer | 8 p.m. ET')).toEqual({ hour: 20, minute: 0, explicit: true });
+    expect(startTimeET('Beat 6 men in 6 ET')).toBeNull();
     expect(startTimeET('No time given')).toBeNull();
   });
 });

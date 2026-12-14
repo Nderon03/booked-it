@@ -99,6 +99,8 @@ export type Recheck =
  */
 export function recheckMatch(m: CardMatch, links: { path: string; text: string }[], pageHealthy: boolean, now: Date): Recheck {
   if (!m.sourceUrl) return { type: 'ok' }; // added by hand — never touched
+  // came from another site's lineup (e.g. Fightful): WWE.com not listing it proves nothing
+  if (!/^https:\/\/www\.wwe\.com\//.test(m.sourceUrl)) return { type: 'ok' };
   const path = m.sourceUrl.replace(/^https:\/\/www\.wwe\.com/, '');
   const link = links.find((l) => l.path === path);
   if (link) {

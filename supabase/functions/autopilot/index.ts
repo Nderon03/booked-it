@@ -399,8 +399,8 @@ async function importAnnouncements(db: SupabaseClient, s: any, page: (u: string)
     const { headline, description } = await it.load();
     const a = it.parse(headline, description);
 
-    const t = startTimeET(description);
-    if (t && !dry) await maybeMoveStart(db, s, t, log);
+    const t = startTimeET(`${headline} | ${description}`);
+    if (t && !dry) await maybeMoveStart(db, s, t, log, src.startsWith(WWE));
 
     let status = 'pending';
     let reason: string | null = null;
@@ -529,11 +529,13 @@ function easternWallClock(date: string, hour: number, minute: number): string {
 
 /** WWE says when the show starts ("tonight at 7 ET"): follow it. Weekly shows only move by up to 3h;
  *  an auto-found PLE (placeholder time) takes WWE's time and is marked confirmed. */
-async function maybeMoveStart(db: SupabaseClient, s: any, t: { hour: number; minute: number }, log: string[]) {
+async function maybeMoveStart(db: SupabaseClient, s: any, t: { hour: number; minute: number; explicit?: boolean }, log: string[], fromWwe = false) {
   const start = Date.parse(easternWallClock(easternDate(s.starts_at), t.hour, t.minute));
   const diff = start - Date.parse(s.starts_at);
   const unconfirmed = s.time_confirmed === false;
-  if (start <= Date.now() || (!unconfirmed && (diff === 0 || Math.abs(diff) > 3 * HOUR))) return;
+  // a WWE.com page giving a clear "6 a.m. ET" may move a weekly show anywhere that day (tours abroad)
+  const maxMove = fromWwe && t.explicit ? 24 * HOUR : 3 * HOUR;
+  if (start <= Date.now() || (!unconfirmed && (diff === 0 || Math.abs(diff) > maxMove))) return;
   const length = Date.parse(s.ends_at) - Date.parse(s.starts_at);
   await db.from('shows').update({ starts_at: new Date(start).toISOString(), ends_at: new Date(start + length).toISOString(), time_confirmed: true }).eq('id', s.id);
   s.starts_at = new Date(start).toISOString();

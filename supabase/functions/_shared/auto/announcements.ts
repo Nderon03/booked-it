@@ -181,15 +181,17 @@ function championIn(description: string, sides: Side[]): number | null {
 }
 
 /** "Don't miss … tonight at 8 ET/7 CT on USA." → { hour: 20, minute: 0 } (Eastern). */
-export function startTimeET(description: string): { hour: number; minute: number } | null {
-  const m = description.match(/\b(?:at|from)\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\s*(?:ET|E\.T\.|Eastern)\b/i);
+export function startTimeET(description: string): { hour: number; minute: number; explicit: boolean } | null {
+  // "tonight at 8 ET", or WWE's episode brief style "| 6 a.m. ET / 3 a.m. PT" (a.m./p.m. required there)
+  const m = description.match(/\b(?:at|from)\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\s*(?:ET|E\.T\.|Eastern)\b/i)
+    ?? description.match(/(?:^|[|•]\s*)(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\s*(?:ET|E\.T\.|Eastern)\b/i);
   if (!m) return null;
   let hour = Number(m[1]);
   const minute = Number(m[2] ?? 0);
   const ampm = (m[3] ?? '').toLowerCase();
   if (ampm.startsWith('a')) { if (hour === 12) hour = 0; } else if (hour < 12) hour += 12; // shows are evening unless "a.m." is said
   if (hour > 23 || minute > 59) return null;
-  return { hour, minute };
+  return { hour, minute, explicit: !!ampm };
 }
 
 /** When a card with Kickoff matches must close: the Kickoff start (default an hour before the bell). */
