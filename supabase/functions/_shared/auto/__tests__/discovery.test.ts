@@ -69,6 +69,17 @@ describe('results from more than one site', () => {
   });
 });
 
+describe('special events whose name starts with "The"', () => {
+  it('match results headlines that leave out "The"', () => {
+    const items = [
+      { title: 'WWE John Cena Classic Results (12/14/2026): Cody Rhodes vs. Zilla Fatu', link: 'https://www.wrestlinginc.com/1/wwe-john-cena-classic-results/', published: '2026-12-15T04:10:00Z' },
+      { title: 'The John Cena Classic preview and predictions', link: 'https://x.com/preview', published: '2026-12-14T12:00:00Z' },
+    ];
+    const found = findResultsArticles(items as never, { kind: 'ple', title: 'The John Cena Classic 2026', date: '2026-12-14' } as never);
+    expect(found.map((f) => f.link)).toEqual(['https://www.wrestlinginc.com/1/wwe-john-cena-classic-results/']);
+  });
+});
+
 describe('Bleacher Report', () => {
   const html = `<a href="/articles/25535770-wwe-smackdown-winners-live-grades-reaction-and-highlights-november-20">x</a>
     <a href="/articles/25539761-wwe-raw-winners-live-grades-reaction-and-highlights-after-survivor-series-wargames-2026">x</a>

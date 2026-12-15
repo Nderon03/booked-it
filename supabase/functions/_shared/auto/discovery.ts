@@ -82,7 +82,7 @@ export interface ShowRef {
 }
 
 const kindWord = (s: ShowRef) =>
-  s.kind === 'raw' ? /\braw\b/i : s.kind === 'smackdown' ? /\bsmack ?down\b/i : new RegExp(`\\b${s.title.replace(/\s*\d{4}$/, '').split(/\s+/).slice(0, 2).map((w) => w.replace(/[^\w]/g, '')).join('\\W+')}\\b`, 'i');
+  s.kind === 'raw' ? /\braw\b/i : s.kind === 'smackdown' ? /\bsmack ?down\b/i : new RegExp(`\\b${s.title.replace(/\s*\d{4}$/, '').replace(/^(?:the|wwe)\s+/i, '').split(/\s+/).slice(0, 2).map((w) => w.replace(/[^\w]/g, '')).join('\\W+')}\\b`, 'i');
 
 /** That night's results article in a feed ("WWE Raw Results 11/30/26 W/ Live Updates"). */
 /**
