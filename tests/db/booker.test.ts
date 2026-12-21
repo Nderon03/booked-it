@@ -102,11 +102,11 @@ test('a Booker card from creation to scores', async () => {
   const { rows: scores } = await sql('select user_id, points from scores where show_id = $1 and group_id is null', [card.id]);
   const pts = Object.fromEntries(scores.map((r) => [r.user_id, r.points]));
   // same right answers on the title and the Rumble, but u1 called them 38 days out: close to the full +50%
-  // u1: Sami 20×~1.47 + Cody 30×~1.47 + "No" Locked (rare: half picked it) → well ahead
+  // u1: Sami 20×~1.47 + Cody 25×~1.47 (a Rumble favourite) + "No" Locked (rare: half picked it) → well ahead
   expect(pts[u1]).toBeGreaterThan(pts[u2] + 30);
-  // u2 picked 2 hours before the bell: almost no bonus (20 + 30 = 50, the wrong "yes" scores nothing)
-  expect(pts[u2]).toBeGreaterThanOrEqual(50);
-  expect(pts[u2]).toBeLessThan(53);
+  // u2 picked 2 hours before the bell: almost no bonus (20 + 25 = 45, the wrong "yes" scores nothing)
+  expect(pts[u2]).toBeGreaterThanOrEqual(45);
+  expect(pts[u2]).toBeLessThan(48);
   const { rows: [st] } = await sql('select status from shows where id = $1', [card.id]);
   expect(st.status).toBe('settled');
 });

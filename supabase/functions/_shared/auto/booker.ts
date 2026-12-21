@@ -22,9 +22,24 @@ export const BOOKER_MIN_DAYS = 2;
 
 const SOMEONE_ELSE = 'Someone else';
 const MAX_TITLES = 6;
-const MAX_TITLE_NAMES = 6;
-const MAX_RUMBLE_NAMES = 12;
-export const POINTS = { holder: 20, challenger: 35, someoneElse: 50, rumble: 30, cashYes: 35, cashNo: 15, cashNoPenalty: 10 };
+/** Lists hold the whole roster (the app's name picker has a search box), with a sane upper limit. */
+const MAX_TITLE_NAMES = 80;
+const MAX_RUMBLE_NAMES = 80;
+/**
+ * Rarer calls are worth more: names are priced by where they sit in the roster ranking (recent
+ * matches, titles, star power). Favourite / contender / long shot, and "Someone else" (anyone not
+ * on the list at all) is the rarest. On top of this the normal scoring still pays extra for a
+ * correct pick few people made.
+ */
+export const POINTS = {
+  holder: 20, challenger: 35, outsider: 55,
+  rumbleFavourite: 25, rumble: 40, rumbleLongShot: 60,
+  someoneElse: 75, cashYes: 35, cashNo: 15, cashNoPenalty: 10,
+};
+/** How many names count as favourites / contenders (by roster rank). */
+const RUMBLE_FAVOURITES = 8;
+const RUMBLE_CONTENDERS = 20;
+const TITLE_CONTENDERS = 5;
 
 export interface StoryRow { kind: 'champion' | 'mitb'; title: string; holder: string; since: string | null; active: boolean; updated_at?: string | null }
 export interface RecentMatch { title_name: string | null; name: string | null; sides: Side[]; starts_at: string }
@@ -94,7 +109,10 @@ export function rosterByGender(matches: RecentMatch[], story: StoryRow[], seeds:
   [...seeds.men, ...seeds.women].forEach((n) => add(n, 4));
   bookerTitles(story).forEach((t) => add(t.holder, 3));
   story.filter((r) => r.kind === 'mitb' && r.active).forEach((r) => add(r.holder, 3));
-  for (const [k, b] of boost) if (count.has(k)) count.set(k, count.get(k)! + b);
+  for (const [k, b] of boost) count.set(k, (count.get(k) ?? 0) + b);
+  // the known roster counts even if they haven't wrestled in the matches the app has seen
+  for (const n of seeds.men) if (!label.has(norm(n))) { label.set(norm(n), n); men.add(norm(n)); }
+  for (const n of seeds.women) if (!label.has(norm(n))) { label.set(norm(n), n); women.add(norm(n)); }
   const people = [...label.keys()].filter((k) => !teams.has(k) && !looksLikeTeam(label.get(k)!));
   const rank = (ks: string[]) => ks.sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || (last.get(b) ?? '').localeCompare(last.get(a) ?? '')).map((k) => label.get(k)!);
   return {
@@ -123,6 +141,12 @@ export interface BookerInput {
   rumbles: { key: string; name: string | null; sides: Side[] }[];
 }
 
+const rankIn = (list: string[], name: string) => {
+  const i = list.findIndex((n) => norm(n) === norm(name));
+  return i < 0 ? Infinity : i;
+};
+const rumblePoints = (rank: number) => (rank < RUMBLE_FAVOURITES ? POINTS.rumbleFavourite : rank < RUMBLE_CONTENDERS ? POINTS.rumble : POINTS.rumbleLongShot);
+
 export function bookerQuestions({ target, story, recent, rumbles }: BookerInput): BookerQuestion[] {
   const roster = rosterByGender(recent, story);
   const qs: BookerQuestion[] = [];
@@ -131,7 +155,7 @@ export function bookerQuestions({ target, story, recent, rumbles }: BookerInput)
     const declared = r.sides.flatMap((s) => s.names);
     const names = uniq([...declared, ...(womens ? roster.women : roster.men)]).slice(0, Math.max(MAX_RUMBLE_NAMES, declared.length));
     if (names.length < 2) continue;
-    qs.push({ key: `booker:rumble:${r.key}`, kind: 'futures_winner', prompt: `Who wins the ${r.name ?? (womens ? "Women's Royal Rumble" : "Men's Royal Rumble")}?`, options: [...names.map((n) => opt(n, POINTS.rumble)), someoneElse()] });
+    qs.push({ key: `booker:rumble:${r.key}`, kind: 'futures_winner', prompt: `Who wins the ${r.name ?? (womens ? "Women's Royal Rumble" : "Men's Royal Rumble")}?`, options: [...names.map((n) => opt(n, rumblePoints(rankIn(womens ? roster.women : roster.men, n)))), someoneElse()] });
   }
   const titles = bookerTitles(story);
   for (const t of titles) {
@@ -142,13 +166,16 @@ export function bookerQuestions({ target, story, recent, rumbles }: BookerInput)
     const facedHolder = recent.filter((m) => m.sides.some((s) => s.names.some((n) => holderNames.includes(norm(n))))).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
     // singles matches only: a tag match's sides are teams, not title contenders
     const challengers = [...inTitle, ...facedHolder].filter((m) => m.sides.every((s) => s.names.length === 1)).flatMap((m) => m.sides.map((s) => s.names[0]));
-    const pool = (isWomens(t.title) ? roster.women : roster.men).filter((n) => !otherChamps.has(norm(n)));
+    const all = isWomens(t.title) ? roster.women : roster.men;
+    // everyone on the roster; other champions go last
+    const pool = [...all.filter((n) => !otherChamps.has(norm(n))), ...all.filter((n) => otherChamps.has(norm(n)))];
     const names = uniq([t.holder, ...challengers, ...pool]).filter((n) => !looksLikeTeam(n)).slice(0, MAX_TITLE_NAMES);
     qs.push({
       key: `booker:holder:${titleKey(t.title)}`,
       kind: 'futures_winner',
       prompt: `Who holds the ${t.title} after ${target.title}?`,
-      options: [...names.map((n) => opt(n, norm(n) === norm(t.holder) ? POINTS.holder : POINTS.challenger)), someoneElse()],
+      // the holder, then the top contenders (their title picture first), then everyone else
+      options: [...names.map((n, i) => opt(n, norm(n) === norm(t.holder) ? POINTS.holder : i <= TITLE_CONTENDERS ? POINTS.challenger : POINTS.outsider)), someoneElse()],
     });
   }
   for (const b of story.filter((r) => r.kind === 'mitb' && r.active)) {
@@ -180,15 +207,24 @@ export function bookerTopUp(key: string, existing: string[], ctx: { story: Story
  * questions that are still short of their usual list (never past the cap, so lists don't keep
  * growing week after week). Repairs a card that was made from thin data.
  */
-export function bookerFill(fresh: BookerQuestion[], existing: { key: string; labels: string[] }[]): {
+export function bookerFill(fresh: BookerQuestion[], existing: { key: string; labels: string[]; points?: number[] }[]): {
   questions: BookerQuestion[]; names: { key: string; add: { label: string; points: number }[] }[];
+  /** new prices for names already on the card (only applied to questions nobody has picked yet) */
+  prices: { key: string; label: string; points: number }[];
 } {
   const byKey = new Map(existing.map((e) => [e.key, e]));
   const questions = fresh.filter((q) => !byKey.has(q.key));
   const names: { key: string; add: { label: string; points: number }[] }[] = [];
+  const prices: { key: string; label: string; points: number }[] = [];
   for (const q of fresh) {
     const e = byKey.get(q.key);
     if (!e || q.kind !== 'futures_winner') continue;
+    if (e.points) {
+      for (const o of q.options) {
+        const i = e.labels.findIndex((l) => norm(l) === norm(o.label));
+        if (i >= 0 && e.points[i] !== undefined && e.points[i] !== o.points) prices.push({ key: q.key, label: e.labels[i], points: o.points });
+      }
+    }
     const cap = q.key.startsWith('booker:rumble:') ? MAX_RUMBLE_NAMES : MAX_TITLE_NAMES;
     const have = new Set(e.labels.map(norm));
     const room = cap - e.labels.filter((l) => norm(l) !== norm(SOMEONE_ELSE)).length;
@@ -196,7 +232,7 @@ export function bookerFill(fresh: BookerQuestion[], existing: { key: string; lab
     const add = q.options.filter((o) => !o.isCatchAll && !have.has(norm(o.label))).slice(0, room).map((o) => ({ label: o.label, points: o.points }));
     if (add.length) names.push({ key: q.key, add });
   }
-  return { questions, names };
+  return { questions, names, prices };
 }
 
 export interface AnswerCtx {
@@ -239,10 +275,10 @@ export function bookerAnswer(key: string, options: { key: string; label: string;
 }
 
 /**
- * Known stars, only used to tell men from women when the recent matches alone can't (their
- * names are never added as options unless they've wrestled recently).
+ * The known main roster. Tells men from women when the recent matches alone can't, and every
+ * name here is on the Booker lists even if the app hasn't seen them wrestle yet.
  */
 export const STAR_SEEDS = {
-  men: ['Cody Rhodes', 'Roman Reigns', 'Gunther', 'Seth Rollins', 'CM Punk', 'Drew McIntyre', 'Randy Orton', 'LA Knight', 'Jey Uso', 'Jimmy Uso', 'Bron Breakker', 'Solo Sikoa', 'Jacob Fatu', 'Logan Paul', 'Rey Mysterio', 'Dominik Mysterio', 'Finn Bálor', 'Damian Priest', 'Sami Zayn', 'Kevin Owens', 'Oba Femi', 'Bronson Reed', 'AJ Styles', 'Penta', 'Carmelo Hayes', 'Trick Williams', 'Baron Corbin', 'Zilla Fatu', 'Chad Gable', 'Ethan Page'],
-  women: ['Rhea Ripley', 'Bianca Belair', 'Becky Lynch', 'Charlotte Flair', 'IYO SKY', 'Liv Morgan', 'Tiffany Stratton', 'Nia Jax', 'Jade Cargill', 'Stephanie Vaquer', 'Naomi', 'Asuka', 'Bayley', 'Lyra Valkyria', 'Roxanne Perez', 'Giulia', 'Jordynne Grace', 'Raquel Rodriguez', 'Chelsea Green', 'Alexa Bliss', 'Paige', 'Sol Ruca', 'Jacy Jayne'],
+  men: ['Cody Rhodes', 'Roman Reigns', 'Gunther', 'Seth Rollins', 'CM Punk', 'Drew McIntyre', 'Randy Orton', 'LA Knight', 'Jey Uso', 'Jimmy Uso', 'Bron Breakker', 'Solo Sikoa', 'Jacob Fatu', 'Logan Paul', 'Rey Mysterio', 'Dominik Mysterio', 'Finn Bálor', 'Damian Priest', 'Sami Zayn', 'Kevin Owens', 'Oba Femi', 'Bronson Reed', 'AJ Styles', 'Penta', 'Carmelo Hayes', 'Trick Williams', 'Baron Corbin', 'Zilla Fatu', 'Chad Gable', 'Ethan Page', 'Brock Lesnar', 'Sheamus', 'Braun Strowman', 'Kofi Kingston', 'Xavier Woods', 'Shinsuke Nakamura', 'Rusev', 'Andrade', 'Austin Theory', 'Grayson Waller', 'Ludwig Kaiser', 'JD McDonagh', 'Tama Tonga', 'Aleister Black', 'Big E', 'Je\'Von Evans', 'Joe Hendry'],
+  women: ['Rhea Ripley', 'Bianca Belair', 'Becky Lynch', 'Charlotte Flair', 'IYO SKY', 'Liv Morgan', 'Tiffany Stratton', 'Nia Jax', 'Jade Cargill', 'Stephanie Vaquer', 'Naomi', 'Asuka', 'Bayley', 'Lyra Valkyria', 'Roxanne Perez', 'Giulia', 'Jordynne Grace', 'Raquel Rodriguez', 'Chelsea Green', 'Alexa Bliss', 'Paige', 'Sol Ruca', 'Jacy Jayne', 'Kairi Sane', 'Zelina Vega', 'Michin', 'B-Fab', 'Lash Legend', 'Candice LeRae', 'Ivy Nile', 'Maxxine Dupri', 'Natalya', 'Shayna Baszler', 'Zoey Stark', 'Piper Niven', 'Dakota Kai', 'Kelani Jordan', 'Tatum Paxley', 'Blake Monroe'],
 };

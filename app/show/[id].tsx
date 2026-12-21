@@ -598,14 +598,16 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
   // long lists of names (Rumble entrants) sit in a two-column grid
   // (long-range calls with a short list stay as a plain list)
   const named = rest.filter((o) => !o.is_catch_all).length;
-  const grid = !versus && named >= (q.kind === 'futures_winner' ? 11 : 5) && rest.every((o) => o.is_catch_all || o.label.length <= 20);
+  const grid = !versus && (q.kind === 'futures_winner' ? named >= 11 : named >= 5 && rest.every((o) => o.is_catch_all || o.label.length <= 20));
+  // once locked, a whole-roster list only shows the names someone actually picked (and the answer)
+  const shown = locked && named > 16 ? rest.filter((o) => { const st = optionState(o); return o.is_catch_all || st.pct > 0 || st.chosen || st.right || !!st.live; }) : rest;
 
   return (
     <View style={{ padding: space(4), gap: space(3), borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: voided ? '#08090C' : undefined }}>
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }} gap={3}>
         <View style={{ flex: 1 }}>
           <Strong style={{ fontSize: 15.5 }}>{shortPrompt(q, match)}</Strong>
-          {grid && !locked ? <P faint style={{ fontSize: 12.5 }}>+{q.options.find((o) => !o.is_catch_all)?.points} each · surprise +{q.options.find((o) => o.is_catch_all)?.points ?? 0}</P> : null}
+          {grid && !locked ? <P faint style={{ fontSize: 12.5 }}>{pointsLine(q.options)} · {q.options.find((o) => o.is_catch_all)?.label === 'Someone else' ? 'anyone else' : 'surprise'} +{q.options.find((o) => o.is_catch_all)?.points ?? 0}</P> : null}
         </View>
         {isNew ? <Pill label="New" icon="sparkles" color={c.fill} solid /> : null}
         {isLock ? <Pill label="Lock" icon="lock-closed" color={c.gold} solid /> : null}
@@ -652,7 +654,7 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
         />
       ) : rest.length && grid ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
-          {rest.map((o) => (
+          {shown.map((o) => (
             <View key={o.id} style={{ flexBasis: o.is_catch_all ? '100%' : '48%', flexGrow: 1 }}>
               <OptionRowView o={o} {...optionState(o)} locked={locked} showSplit={locked && total > 0} compact hidePoints onPress={() => choose(o)} />
             </View>
@@ -707,6 +709,13 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
  * buttons. Announced names come up as you type; anyone else is a surprise entrant — your guess is
  * saved with it and shown to your group after the bell (the points come from "surprise" itself).
  */
+/** "+30 each", or "+20 to +35" when the names are worth different amounts (champion vs challengers). */
+function pointsLine(options: OptionRow[]) {
+  const pts = options.filter((o) => !o.is_catch_all).map((o) => o.points);
+  const lo = Math.min(...pts), hi = Math.max(...pts);
+  return lo === hi ? `+${lo} each` : `+${lo} to +${hi}`;
+}
+
 function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
   options: OptionRow[]; pick?: PickRow; busy: boolean;
   onChoose: (o: OptionRow) => void; onSurprise: (name: string | null) => void; onClear: () => void;
@@ -720,6 +729,8 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
   const t = norm(text);
   const hits = t.length >= 1 ? named.filter((o) => norm(o.label).split(' ').some((w) => w.startsWith(t)) || norm(o.label).startsWith(t)).slice(0, 5) : [];
   const exact = named.find((o) => norm(o.label) === t);
+  // Booker lists end in "Someone else" (anyone not listed), Rumble cards in a surprise entrant
+  const other = surprise?.label === 'Someone else';
 
   if (chosen) {
     const isSurprise = chosen.is_catch_all;
@@ -729,8 +740,8 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
           <Ionicons name="checkmark-circle" size={20} color="#fff" />
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: font.displayHeavy, fontSize: 11, letterSpacing: 1, color: 'rgba(255,255,255,0.8)' }}>YOUR PICK</Text>
-            <Text numberOfLines={1} style={{ fontFamily: font.displayHeavy, fontSize: 20, color: '#fff', textTransform: 'uppercase' }}>{isSurprise ? (pick?.called_name ? `${pick.called_name}` : 'A surprise entrant') : chosen.label}</Text>
-            <P style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)' }}>{isSurprise ? `Surprise entrant · +${chosen.points}` : `+${chosen.points}`}</P>
+            <Text numberOfLines={1} style={{ fontFamily: font.displayHeavy, fontSize: 20, color: '#fff', textTransform: 'uppercase' }}>{isSurprise ? (pick?.called_name ? `${pick.called_name}` : other ? 'Someone else' : 'A surprise entrant') : chosen.label}</Text>
+            <P style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)' }}>{isSurprise ? `${other ? 'Not on the list' : 'Surprise entrant'} · +${chosen.points}` : `+${chosen.points}`}</P>
           </View>
         </Row>
         <Pressable onPress={() => { setText(''); onClear(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Change this pick">
@@ -765,8 +776,8 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
           {t.length >= 2 && surprise && !exact ? (
             <Pressable onPress={() => onSurprise(text.trim())} style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space(3.5), paddingVertical: space(3), backgroundColor: pressed ? c.raised : c.surface, borderTopWidth: hits.length ? 1 : 0, borderTopColor: c.border })}>
               <View style={{ flex: 1 }}>
-                <Strong numberOfLines={1}>“{text.trim()}” as a surprise</Strong>
-                <P muted style={{ fontSize: 12 }}>Not announced yet. Scores as a surprise entrant</P>
+                <Strong numberOfLines={1}>“{text.trim()}” {other ? '(not on the list)' : 'as a surprise'}</Strong>
+                <P muted style={{ fontSize: 12 }}>{other ? 'Scores as Someone else' : 'Not announced yet. Scores as a surprise entrant'}</P>
               </View>
               <P style={{ fontSize: 12.5, color: c.gold }}>+{surprise.points}</P>
             </Pressable>
@@ -775,11 +786,11 @@ function NamePicker({ options, pick, busy, onChoose, onSurprise, onClear }: {
       ) : null}
       <Row style={{ justifyContent: 'space-between' }}>
         <Pressable onPress={() => setBrowse((b) => !b)} hitSlop={6}>
-          <P muted style={{ fontSize: 12.5 }}>{browse ? 'Hide' : `See all ${named.length} announced`}</P>
+          <P muted style={{ fontSize: 12.5 }}>{browse ? 'Hide' : `See all ${named.length}${other ? '' : ' announced'}`}</P>
         </Pressable>
         {surprise ? (
           <Pressable onPress={() => onSurprise(null)} hitSlop={6}>
-            <P style={{ fontSize: 12.5, color: c.gold }}>Just pick “surprise” (+{surprise.points})</P>
+            <P style={{ fontSize: 12.5, color: c.gold }}>{other ? 'Just pick “Someone else”' : 'Just pick “surprise”'} (+{surprise.points})</P>
           </Pressable>
         ) : null}
       </Row>

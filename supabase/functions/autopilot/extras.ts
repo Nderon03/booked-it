@@ -80,7 +80,7 @@ export async function bookerStep(db: SupabaseClient, log: string[], now: number)
       log.push(`${s.title}: event cancelled, card hidden`);
       continue;
     }
-    const { data: qs } = await db.from('questions').select('id, key, status, options(id, key, label, is_catch_all, sort)').eq('show_id', s.id);
+    const { data: qs } = await db.from('questions').select('id, key, status, options(id, key, label, is_catch_all, sort, points)').eq('show_id', s.id);
     const locked = Date.parse(s.locks_at) <= now;
     if (!locked) {
       if (t.starts_at !== s.starts_at || t.ends_at !== s.ends_at) {
@@ -91,7 +91,10 @@ export async function bookerStep(db: SupabaseClient, log: string[], now: number)
       if (recent.length >= MIN_RECENT) {
         const fresh = bookerQuestions({ target: { title: t.title }, story, recent, rumbles });
         // deno-lint-ignore no-explicit-any
-        const have = (qs ?? []).map((q: any) => ({ key: q.key, labels: [...(q.options ?? [])].sort((a, b) => a.sort - b.sort).map((o) => o.label) }));
+        const have = (qs ?? []).map((q: any) => {
+          const o = [...(q.options ?? [])].sort((a, b) => a.sort - b.sort);
+          return { key: q.key, labels: o.map((x) => x.label), points: o.map((x) => x.points) };
+        });
         const fill = bookerFill(fresh, have);
         // a new call that comes before every existing one on a fresh card (the Rumbles) goes first
         const firstOld = fresh.findIndex((q) => have.some((h) => h.key === q.key));
@@ -104,6 +107,22 @@ export async function bookerStep(db: SupabaseClient, log: string[], now: number)
           const { error: oe } = await db.from('options').insert(nq.options.map((o, j) => ({ question_id: row.id, key: o.key, label: o.label, points: o.points, lock_penalty: o.lockPenalty, is_catch_all: o.isCatchAll, sort: j })));
           if (oe) { await db.from('questions').delete().eq('id', row.id); log.push(`${s.title}: could not add "${nq.prompt}" (${oe.message})`); continue; }
           log.push(`${s.title}: new call "${nq.prompt}"`);
+        }
+        // re-price names (rarer = more points) only on calls nobody has picked yet, so no one's pick changes value
+        if (fill.prices.length) {
+          const { data: picked } = await db.from('picks').select('question_id').eq('show_id', s.id);
+          const pickedIds = new Set((picked ?? []).map((p) => p.question_id));
+          let n = 0;
+          for (const pr of fill.prices) {
+            // deno-lint-ignore no-explicit-any
+            const q: any = (qs ?? []).find((x) => x.key === pr.key);
+            // deno-lint-ignore no-explicit-any
+            const o = q?.options?.find((x: any) => x.label === pr.label);
+            if (!q || !o || pickedIds.has(q.id)) continue;
+            const { error: pe } = await db.from('options').update({ points: pr.points }).eq('id', o.id);
+            if (!pe) { o.points = pr.points; n++; }
+          }
+          if (n) log.push(`${s.title}: re-priced ${n} name(s)`);
         }
         for (const f of fill.names) {
           // deno-lint-ignore no-explicit-any

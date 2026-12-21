@@ -39,6 +39,10 @@ describe('Booker mode', () => {
       expect(r.women).not.toContain(team);
     }
     expect([...r.men, ...r.women]).not.toContain('Some Newcomer');
+    // the known roster is in even without a recent match, after the people seen wrestling
+    expect(r.men).toContain('Oba Femi');
+    expect(r.women).toContain('Rhea Ripley');
+    expect(r.men.indexOf('Oba Femi')).toBeGreaterThan(r.men.indexOf('Zilla Fatu'));
     expect(r.men.filter((n) => r.women.includes(n))).toEqual([]);
   });
 
@@ -80,14 +84,33 @@ describe('Booker mode', () => {
     expect(wwe.add[0]).toEqual({ label: 'Kevin Owens', points: 35 });
     expect(wwe.add.map((a) => a.label)).not.toContain('Sami Zayn');
     expect(wwe.add.map((a) => a.label)).not.toContain('Someone else');
-    expect(wwe.add.length).toBeLessThanOrEqual(5); // 6 names max, 1 already there
+    expect(wwe.add.map((a) => a.label)).toContain('Oba Femi'); // the whole roster, not a short list
     expect(fill.names.some((n) => n.key.startsWith('booker:cashin:'))).toBe(false);
     // a full card is left alone
     const full = fresh.map((q) => ({ key: q.key, labels: q.options.map((o) => o.label) }));
-    expect(bookerFill(fresh, full)).toEqual({ questions: [], names: [] });
+    expect(bookerFill(fresh, full)).toEqual({ questions: [], names: [], prices: [] });
     // a list already at the cap gets nothing more, even if the roster has moved on
-    const capped = full.map((f) => f.key === 'booker:holder:undisputed-wwe' ? { ...f, labels: ['A', 'B', 'C', 'D', 'E', 'F', 'Someone else'] } : f);
+    const capped = full.map((f) => f.key === 'booker:holder:undisputed-wwe' ? { ...f, labels: [...Array.from({ length: 80 }, (_, i) => `N${i}`), 'Someone else'] } : f);
     expect(bookerFill(fresh, capped).names).toEqual([]);
+  });
+
+  it('rarer calls are worth more: favourites, contenders, long shots, then anyone off the list', () => {
+    const qs = bookerQuestions({ target: { title: 'Royal Rumble 2027' }, story, recent, rumbles: [{ key: 'mens-royal-rumble', name: "Men's Royal Rumble", sides: [] }] });
+    const pts = (q: (typeof qs)[number], l: string) => q.options.find((o) => o.label === l)?.points;
+    const rumble = qs[0];
+    expect(pts(rumble, 'Cody Rhodes')).toBe(25); // star with recent matches
+    expect(pts(rumble, 'Big E')).toBe(60); // on the roster, nothing recent
+    expect(pts(rumble, 'Someone else')).toBe(75);
+    expect(new Set(rumble.options.map((o) => o.points))).toEqual(new Set([25, 40, 60, 75]));
+    const wwe = qs[1];
+    expect(pts(wwe, 'Sami Zayn')).toBe(20);
+    expect(pts(wwe, 'Kevin Owens')).toBe(35);
+    expect(pts(wwe, 'Big E')).toBe(55);
+    // an untouched card that was priced the old flat way gets the new prices
+    const old = qs.map((q) => ({ key: q.key, labels: q.options.map((o) => o.label), points: q.options.map(() => 30) }));
+    const fill = bookerFill(qs, old);
+    expect(fill.prices).toContainEqual({ key: rumble.key, label: 'Big E', points: 60 });
+    expect(fill.prices.some((p) => p.key.startsWith('booker:cashin:'))).toBe(false);
   });
 
   it('a non-Rumble PLE has no Rumble questions', () => {
@@ -97,7 +120,7 @@ describe('Booker mode', () => {
   });
 
   it('adds newly declared entrants and new champions to open questions', () => {
-    expect(bookerTopUp('booker:rumble:mens-royal-rumble', ['Cody Rhodes', 'Someone else'], { story, rumbles: [{ key: 'mens-royal-rumble', sides: [side('Cody Rhodes'), side('Jey Uso')] }] })).toEqual([{ label: 'Jey Uso', points: 30 }]);
+    expect(bookerTopUp('booker:rumble:mens-royal-rumble', ['Cody Rhodes', 'Someone else'], { story, rumbles: [{ key: 'mens-royal-rumble', sides: [side('Cody Rhodes'), side('Jey Uso')] }] })).toEqual([{ label: 'Jey Uso', points: 40 }]);
     const changed: StoryRow[] = [...story.filter((r) => r.title !== 'Intercontinental Championship'), { kind: 'champion', title: 'Intercontinental Championship', holder: 'Ethan Page', since: '2027-01-05', active: true }];
     expect(bookerTopUp('booker:holder:intercontinental', ['Chad Gable', 'Someone else'], { story: changed, rumbles: [] })).toEqual([{ label: 'Ethan Page', points: 35 }]);
     expect(bookerTopUp('booker:cashin:penta', ['Yes', 'No'], { story, rumbles: [] })).toEqual([]);
