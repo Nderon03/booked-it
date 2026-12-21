@@ -3,7 +3,8 @@
 //  1. Plan:      create the next two weeks of Raw (Mon) / SmackDown (Fri) shows from the schedule
 //  2. Announce:  read WWE.com's previews for each upcoming show → add clear matches to the card,
 //                queue anything unclear for the admin; Rumble entrants join the Rumble
-//  3. Publish:   a draft with at least one question goes live → "New card" push (once)
+//  3. Publish:   a draft with questions goes live → "New card" push (once). Raw/SmackDown wait for
+//                2+ matches, or go live 3h before the bell with at least 1 (see publish.ts)
 //  4. Protect:   a "spoilers/taping" article for a show that hasn't aired → lock picks now
 //  5. Remind:    an hour before the lock, nudge players who haven't finished (once)
 //  6. Results:   after the show, find that night's results articles, collect, settle when sources agree
@@ -24,6 +25,7 @@ import { kickoffLock, parseAnnouncement, startTimeET } from '../_shared/auto/ann
 import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } from '../_shared/auto/lineup.ts';
 import { currentHolders, holderChanges, MITB_LIST_URL } from '../_shared/auto/mitbHolders.ts';
 import { announcedOrder } from '../_shared/auto/order.ts';
+import { readyToPublish } from '../_shared/auto/publish.ts';
 import { BLEACHER_INDEX, bleacherCandidates, easternDate, findResultsArticles, findSpoilers, publishedAt, sameNight, linksUnder, inPageDetails, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
@@ -176,7 +178,8 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
       // and the admin only hears about it if WWE still hasn't listed a time 3 days out
       const timeOk = true;
       if (s.time_confirmed === false && Date.parse(s.starts_at) - now < 72 * HOUR) await notifyAdminsOnce(db, `no-time:${s.id}`, `${s.title}: WWE hasn’t listed a start time`, 'Picks close at a safe early placeholder until it does. You can set it by hand if you know it.', `/admin/show/${s.id}`);
-      if ((count ?? 0) > 0 && timeOk && Date.parse(s.starts_at) - now < 7 * 24 * HOUR) {
+      const { count: matchCount } = await db.from('matches').select('*', { count: 'exact', head: true }).eq('show_id', s.id);
+      if (timeOk && readyToPublish({ kind: s.kind, questions: count ?? 0, matches: matchCount ?? 0, startsAt: s.starts_at, now })) {
         await db.from('shows').update({ status: 'published' }).eq('id', s.id);
         log.push(`${s.title}: published`);
         if (await once(db, `new-card:${s.id}`)) await push(db, { all: true }, `New card: ${s.title}`, 'Make your picks before the bell.', `/show/${s.id}`);

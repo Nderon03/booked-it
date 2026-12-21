@@ -8,6 +8,7 @@ import { EventBackdrop } from '@/components/EventBackdrop';
 import { eventTheme } from '@/lib/eventTheme';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { cardStillFilling } from '@/lib/cardStatus';
 import { useAllPicks, useCallSurprise, useClearPick, useConfirmPicks, useMyConfirmation, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useShows, useSubmitPick } from '@/lib/data';
 import { lockStreaks } from '@/lib/progress';
 import { deriveAnswer, type KnownAnswer } from '@game/derive.ts';
@@ -180,6 +181,7 @@ export default function ShowScreen() {
             </Row>
           </View>
         ) : null}
+        {cardStillFilling(s, matches.data ?? [], now) ? <P muted style={{ fontSize: 13 }}>Card still being announced. More matches may be added before the bell.</P> : null}
         {taped && !locked ? <P muted style={{ fontSize: 13 }}>This show is taped ahead of time, so picks close when taping starts ({when(s.locks_at)}), not when it airs.</P> : null}
         {kickoffClose ? <P muted style={{ fontSize: 13 }}>There’s a Kickoff match before the main show, so the whole card closes when the Kickoff starts ({when(s.locks_at)}).</P> : null}
         {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results come from the results sites as each match ends. Points go out as soon as every match is confirmed.</P> : null}
