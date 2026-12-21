@@ -116,7 +116,11 @@ export function findSpoilers(items: FeedItem[], show: ShowRef & { startsAt: stri
   const when = dateForms(show.date);
   const start = Date.parse(show.startsAt);
   return items.find((i) => {
-    if (!kindWord(show).test(i.title) || !/\bspoilers?\b|\btaping\b|\btaped\b/i.test(i.title)) return false;
+    // "taping" alone isn't enough ("... Ahead Of RAW And SmackDown Taping" is about a taping still to come):
+    // it has to be a spoilers article or taping RESULTS, and nothing that says it hasn't happened yet.
+    if (!kindWord(show).test(i.title)) return false;
+    if (!/\bspoilers?\b|\b(?:taping|taped)\b.{0,40}\bresults?\b|\bresults?\b.{0,40}\b(?:taping|taped)\b/i.test(i.title)) return false;
+    if (/\b(?:ahead of|before|upcoming|preview|will|set to|scheduled|plans?|expected)\b/i.test(i.title)) return false;
     if (when.test(i.title)) return true;
     const hasOtherDate = /\b\d{1,2}\/\d{1,2}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/i.test(i.title);
     const t = i.published ? Date.parse(i.published) : NaN;

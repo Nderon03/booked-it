@@ -39,6 +39,14 @@ describe('news feeds', () => {
     expect(findSpoilers(items, { kind: 'smackdown', title: 'SmackDown', date: '2026-12-04', startsAt: '2026-12-05T01:00:00Z' })?.link).toBe('https://site/sd-spoilers');
     expect(findSpoilers(items, { kind: 'smackdown', title: 'SmackDown', date: '2026-12-11', startsAt: '2026-12-12T01:00:00Z' })).toBeNull();
   });
+  it('does not lock on a story that merely mentions an upcoming taping', () => {
+    const raw = { kind: 'raw' as const, title: 'Raw — Mon 21 Dec', date: '2026-12-21', startsAt: '2026-12-22T01:00:00Z' };
+    const feed = (t: string) => [{ title: t, link: 'https://site/x', published: '2026-12-21T14:52:33Z' }];
+    expect(findSpoilers(feed('Paige Shares Belief That Her Hotel Room Is Haunted Ahead Of RAW And SmackDown Taping'), raw)).toBeNull();
+    expect(findSpoilers(feed('WWE Raw Taping Set For Tonight'), raw)).toBeNull();
+    expect(findSpoilers(feed('WWE Raw Taping Results For 12/21/26 (Spoilers)'), raw)?.link).toBe('https://site/x');
+    expect(findSpoilers(feed('Spoilers: WWE Raw Taped Results'), raw)?.link).toBe('https://site/x');
+  });
   it('PLE results by event name', () => {
     const ple = parseFeed('<rss><item><title>WWE Royal Rumble 2027 Results: Live Updates</title><link>https://site/rr</link><pubDate>Sun, 07 Feb 2027 01:30:00 +0000</pubDate></item></rss>');
     expect(findResultsArticle(ple, { kind: 'ple', title: 'Royal Rumble 2027', date: '2027-02-06' })?.link).toBe('https://site/rr');
