@@ -1,0 +1,110 @@
+import { bookerAnswer, bookerQuestions, bookerTitles, bookerTopUp, rosterByGender, type RecentMatch, type StoryRow } from '../booker.ts';
+
+const side = (...names: string[]) => ({ label: names.join(' & '), names });
+const m = (starts_at: string, title_name: string | null, ...sides: ReturnType<typeof side>[]): RecentMatch => ({ starts_at, title_name, name: null, sides });
+
+const story: StoryRow[] = [
+  { kind: 'champion', title: 'Undisputed WWE Championship', holder: 'Sami Zayn', since: '2026-12-12', active: true },
+  { kind: 'champion', title: 'Undisputed WWE Championship', holder: 'Sami Zayn', since: '2026-12-12', active: true },
+  { kind: 'champion', title: 'Women’s World Championship', holder: 'Liv Morgan', since: '2026-12-15', active: true },
+  { kind: 'champion', title: "WWE Women's Championship", holder: 'Tiffany Stratton', since: '2026-12-12', active: true },
+  { kind: 'champion', title: 'Intercontinental Championship', holder: 'Chad Gable', since: '2026-12-12', active: true },
+  { kind: 'champion', title: 'World Tag Team Championship', holder: 'Penta & Je’Von Evans', since: '2026-12-01', active: true },
+  { kind: 'champion', title: "NXT Women's Championship", holder: 'Kendal Grey', since: '2026-12-15', active: true },
+  { kind: 'mitb', title: "men's", holder: 'Penta', since: '2026-11-30', active: true },
+];
+const recent: RecentMatch[] = [
+  m('2026-12-12', 'Undisputed WWE Championship', side('Sami Zayn'), side('Kevin Owens')),
+  m('2026-12-12', "WWE Women's Championship", side('Tiffany Stratton'), side('Chelsea Green')),
+  m('2026-12-05', null, side('Chelsea Green', 'Paige'), side('Tiffany Stratton', 'Blake Monroe')),
+  m('2026-12-12', null, side('Finn Bálor'), side('Gunther')),
+  m('2026-12-15', null, side('Cody Rhodes'), side('Zilla Fatu')),
+  m('2026-12-22', null, side('Roxanne Perez'), side('Becky Lynch')),
+  m('2026-12-18', "WWE Women’s Tag Team Championship", side('Charlotte Flair', 'Tatum Paxley'), side('The Irresistible Forces')),
+  m('2026-12-15', "NXT Women's Championship", side('Fatal Influence'), side('Kendal Grey', 'Wren Sinclair')),
+  m('2026-12-08', null, side('Some Newcomer'), side('Another Newcomer')),
+];
+
+describe('Booker mode', () => {
+  it('picks the main singles titles, biggest first, and skips tag and NXT titles', () => {
+    expect(bookerTitles(story).map((t) => t.title)).toEqual(['Undisputed WWE Championship', 'Women’s World Championship', "WWE Women's Championship", 'Intercontinental Championship']);
+  });
+
+  it('splits recent wrestlers into men and women, leaving out teams and people it can’t tell', () => {
+    const r = rosterByGender(recent, story);
+    expect(r.men).toEqual(expect.arrayContaining(['Sami Zayn', 'Kevin Owens', 'Gunther', 'Finn Bálor', 'Cody Rhodes', 'Zilla Fatu']));
+    expect(r.women).toEqual(expect.arrayContaining(['Tiffany Stratton', 'Chelsea Green', 'Paige', 'Blake Monroe', 'Becky Lynch', 'Roxanne Perez', 'Charlotte Flair']));
+    for (const team of ['The Irresistible Forces', 'Fatal Influence']) {
+      expect(r.men).not.toContain(team);
+      expect(r.women).not.toContain(team);
+    }
+    expect([...r.men, ...r.women]).not.toContain('Some Newcomer');
+    expect(r.men.filter((n) => r.women.includes(n))).toEqual([]);
+  });
+
+  it('builds the Rumble card: both Rumbles, the titles and the briefcase', () => {
+    const qs = bookerQuestions({ target: { title: 'Royal Rumble 2027' }, story, recent, rumbles: [
+      { key: 'mens-royal-rumble', name: "Men's Royal Rumble", sides: [] },
+      { key: 'womens-royal-rumble', name: "Women's Royal Rumble", sides: [side('Bayley')] },
+    ] });
+    expect(qs.map((q) => q.key)).toEqual([
+      'booker:rumble:mens-royal-rumble', 'booker:rumble:womens-royal-rumble',
+      'booker:holder:undisputed-wwe', 'booker:holder:women-s-world', 'booker:holder:wwe-women-s', 'booker:holder:intercontinental',
+      'booker:cashin:penta',
+    ]);
+    const mens = qs[0].options.map((o) => o.label);
+    expect(mens).toContain('Cody Rhodes');
+    expect(mens).not.toContain('Becky Lynch');
+    expect(mens.at(-1)).toBe('Someone else');
+    expect(qs[1].options[0].label).toBe('Bayley'); // declared entrants first
+    const wwe = qs[2];
+    expect(wwe.prompt).toBe('Who holds the Undisputed WWE Championship after Royal Rumble 2027?');
+    expect(wwe.options[0]).toMatchObject({ label: 'Sami Zayn', points: 20 });
+    expect(wwe.options[1]).toMatchObject({ label: 'Kevin Owens', points: 35 });
+    expect(wwe.options.filter((o) => /women|&/i.test(o.label))).toEqual([]);
+    const womens = qs[4].options.map((o) => o.label);
+    expect(womens.slice(0, 2)).toEqual(['Tiffany Stratton', 'Chelsea Green']);
+    expect(womens.some((l) => l.includes('&'))).toBe(false); // tag sides are never contenders
+    expect(qs[6].options.map((o) => [o.key, o.points, o.lockPenalty])).toEqual([['yes', 35, 0], ['no', 15, 10]]);
+  });
+
+  it('a non-Rumble PLE has no Rumble questions', () => {
+    const qs = bookerQuestions({ target: { title: 'Elimination Chamber 2027' }, story, recent, rumbles: [] });
+    expect(qs.some((q) => q.key.includes('rumble'))).toBe(false);
+    expect(qs[0].prompt).toContain('after Elimination Chamber 2027');
+  });
+
+  it('adds newly declared entrants and new champions to open questions', () => {
+    expect(bookerTopUp('booker:rumble:mens-royal-rumble', ['Cody Rhodes', 'Someone else'], { story, rumbles: [{ key: 'mens-royal-rumble', sides: [side('Cody Rhodes'), side('Jey Uso')] }] })).toEqual([{ label: 'Jey Uso', points: 30 }]);
+    const changed: StoryRow[] = [...story.filter((r) => r.title !== 'Intercontinental Championship'), { kind: 'champion', title: 'Intercontinental Championship', holder: 'Ethan Page', since: '2027-01-05', active: true }];
+    expect(bookerTopUp('booker:holder:intercontinental', ['Chad Gable', 'Someone else'], { story: changed, rumbles: [] })).toEqual([{ label: 'Ethan Page', points: 35 }]);
+    expect(bookerTopUp('booker:cashin:penta', ['Yes', 'No'], { story, rumbles: [] })).toEqual([]);
+  });
+
+  describe('settling once the PLE is over', () => {
+    const opts = (...labels: string[]) => [...labels.map((l) => ({ key: l.toLowerCase().replace(/\W+/g, '-'), label: l, isCatchAll: false })), { key: 'someone-else', label: 'Someone else', isCatchAll: true }];
+    const ctx = (over: Partial<Parameters<typeof bookerAnswer>[2]> = {}) => ({ story, target: new Map(), targetEndsAt: '2027-02-06T21:00:00Z', bookerOpenedAt: '2026-12-22T00:00:00Z', ...over });
+
+    it('the Rumble winner comes from the Rumble result, anyone unlisted is "Someone else"', () => {
+      const target = new Map([['mens-royal-rumble:winner', { status: 'settled', correctLabels: ['Cody Rhodes'] }], ['womens-royal-rumble:winner', { status: 'settled', correctLabels: ['Rhea Ripley'] }]]);
+      expect(bookerAnswer('booker:rumble:mens-royal-rumble', opts('Cody Rhodes', 'Gunther'), ctx({ target }))?.optionKeys).toEqual(['cody-rhodes']);
+      expect(bookerAnswer('booker:rumble:womens-royal-rumble', opts('Bayley'), ctx({ target }))?.optionKeys).toEqual(['someone-else']);
+      expect(bookerAnswer('booker:rumble:mens-royal-rumble', opts('Cody Rhodes'), ctx())).toBeNull();
+    });
+
+    it('the champion comes from the title records (duplicates are fine, two different holders are not)', () => {
+      expect(bookerAnswer('booker:holder:undisputed-wwe', opts('Sami Zayn', 'Kevin Owens'), ctx())?.optionKeys).toEqual(['sami-zayn']);
+      const messy: StoryRow[] = [...story, { kind: 'champion', title: 'Undisputed WWE Championship', holder: 'Kevin Owens', since: '2027-02-06', active: true }];
+      expect(bookerAnswer('booker:holder:undisputed-wwe', opts('Sami Zayn', 'Kevin Owens'), ctx({ story: messy }))).toBeNull();
+    });
+
+    it('the briefcase: still held is No, used during the run is Yes', () => {
+      const yn = [{ key: 'yes', label: 'Yes', isCatchAll: false }, { key: 'no', label: 'No', isCatchAll: false }];
+      expect(bookerAnswer('booker:cashin:penta', yn, ctx())?.optionKeys).toEqual(['no']);
+      const used: StoryRow[] = story.map((r) => (r.kind === 'mitb' ? { ...r, active: false, updated_at: '2027-01-12T03:00:00Z' } : r));
+      expect(bookerAnswer('booker:cashin:penta', yn, ctx({ story: used }))?.optionKeys).toEqual(['yes']);
+      const longAgo: StoryRow[] = story.map((r) => (r.kind === 'mitb' ? { ...r, active: false, updated_at: '2026-12-01T03:00:00Z' } : r));
+      expect(bookerAnswer('booker:cashin:penta', yn, ctx({ story: longAgo }))).toBeNull();
+    });
+  });
+});

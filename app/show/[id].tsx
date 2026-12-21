@@ -9,6 +9,7 @@ import { eventTheme } from '@/lib/eventTheme';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { cardStillFilling } from '@/lib/cardStatus';
+import { earlyBonusNow, isBooker } from '@/lib/booker';
 import { useAllPicks, useCallSurprise, useClearPick, useConfirmPicks, useMyConfirmation, useGroup, useLeagueScores, useMatches, useMyGroups, useMyPicks, useQuestions, useReveal, useReveals, useShow, useShows, useSubmitPick } from '@/lib/data';
 import { lockStreaks } from '@/lib/progress';
 import { deriveAnswer, type KnownAnswer } from '@game/derive.ts';
@@ -16,6 +17,7 @@ import { rpc } from '@/lib/api';
 import { Button, Card, Chip, Disclaimer, Display, Empty, ErrorText, H2, Label, LoadError, Loading, P, Pill, ProgressBar, Row, Screen, Strong } from '@/components/ui';
 import { Receipt } from '@/components/Receipt';
 import { MatesLocks } from '@/components/MatesLocks';
+import { WatchAlong } from '@/components/WatchAlong';
 import { countdown, when } from '@/lib/format';
 import { SHOW_KIND_LABEL, type MatchRow, type OptionRow, type PickRow, type QuestionRow, type ScoreRow } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
@@ -138,6 +140,9 @@ export default function ShowScreen() {
   const names = new Map((groupInfo.data?.members ?? []).map((m) => [m.user_id, m.profiles?.display_name ?? 'Someone']));
   const color = brandColor(s.kind);
   const theme = eventTheme(s);
+  const booker = isBooker(s);
+  const event = s.title.replace(/^Booker:\s*/, '');
+  const kindLabel = booker ? 'Booker mode' : SHOW_KIND_LABEL[s.kind];
 
   return (
     <Screen>
@@ -148,18 +153,19 @@ export default function ShowScreen() {
           // a premium live event gets its own banner, in its own colours
           <View style={{ borderRadius: radius.lg, overflow: 'hidden', borderWidth: theme.prestige === 'mega' ? 2 : 1, borderColor: theme.prestige === 'mega' ? theme.accent : `${theme.accent}66`, paddingHorizontal: space(4), paddingVertical: theme.prestige === 'mega' ? space(8) : space(6), gap: space(1.5) }}>
             <EventBackdrop theme={theme} />
-            <Text style={{ fontFamily: font.bodySemi, fontSize: 11.5, letterSpacing: 2, color: theme.accent }}>{SHOW_KIND_LABEL[s.kind].toUpperCase()} · {when(s.starts_at).toUpperCase()}</Text>
+            <Text style={{ fontFamily: font.bodySemi, fontSize: 11.5, letterSpacing: 2, color: theme.accent }}>{kindLabel.toUpperCase()} · {when(s.starts_at).toUpperCase()}</Text>
             <Display style={theme.prestige === 'mega' ? { fontSize: 46, lineHeight: 48, color: scheme === 'light' ? c.text : '#FFF6D8', textShadowColor: scheme === 'light' ? 'transparent' : theme.accent, textShadowRadius: 18 } : { color: c.text }}>{s.title}</Display>
             <Text style={{ fontFamily: font.bodySemi, fontSize: 12.5, letterSpacing: 1.6, color: theme.accent, textTransform: 'uppercase' }}>{theme.tag}</Text>
           </View>
         ) : (
           <>
-            <Label color={color}>{SHOW_KIND_LABEL[s.kind]} · {when(s.starts_at)}</Label>
+            <Label color={booker ? c.gold : color}>{kindLabel} · {when(s.starts_at)}</Label>
             <Display>{s.title}</Display>
           </>
         )}
         <Row style={{ flexWrap: 'wrap' }}>
-          {!locked ? <Pill label={`${taped ? 'Closes' : 'Bell'} in ${countdown(s.locks_at, now)}`} icon="notifications-outline" color={c.primary} /> : null}
+          {!locked ? <Pill label={`${taped || booker ? 'Closes' : 'Bell'} in ${countdown(s.locks_at, now)}`} icon="notifications-outline" color={c.primary} /> : null}
+          {booker && !locked ? <Pill label={`Early bonus ×${earlyBonusNow(s, now).toFixed(2).replace(/0$/, '')}`} icon="trending-up-outline" color={c.gold} /> : null}
           {taped && !locked ? <Pill label="Pre-taped" icon="videocam-outline" color={c.gold} /> : null}
           {kickoffClose ? <Pill label="Closes at the Kickoff" icon="alarm-outline" color={c.gold} /> : null}
           {locked && !settled && lateIds.size ? <Pill label={`${lateIds.size} still open`} icon="time-outline" color={c.primary} /> : null}
@@ -181,14 +187,16 @@ export default function ShowScreen() {
             </Row>
           </View>
         ) : null}
+        {booker && !locked ? <P muted style={{ fontSize: 13 }}>Long-range calls for {event}, worth about 3 times a normal pick. The earlier you call it, the bigger the bonus: it shrinks to ×1 by the bell. Changing a pick restarts its bonus from now.</P> : null}
+        {booker && locked && !settled ? <P muted style={{ fontSize: 13 }}>Calls locked. They’re scored automatically once the {event} results are in.</P> : null}
         {cardStillFilling(s, matches.data ?? [], now) ? <P muted style={{ fontSize: 13 }}>Card still being announced. More matches may be added before the bell.</P> : null}
         {taped && !locked ? <P muted style={{ fontSize: 13 }}>This show is taped ahead of time, so picks close when taping starts ({when(s.locks_at)}), not when it airs.</P> : null}
         {kickoffClose ? <P muted style={{ fontSize: 13 }}>There’s a Kickoff match before the main show, so the whole card closes when the Kickoff starts ({when(s.locks_at)}).</P> : null}
-        {locked && !settled ? <P muted style={{ fontSize: 13 }}>Results come from the results sites as each match ends. Points go out as soon as every match is confirmed.</P> : null}
+        {locked && !settled && !booker ? <P muted style={{ fontSize: 13 }}>Results come from the results sites as each match ends. Points go out as soon as every match is confirmed.</P> : null}
         {locked && !settled && lateIds.size ? <P muted style={{ fontSize: 13 }}>Matches still to come can be picked now, one tap and no changes. A late pick counts only if it’s made at least {LATE_MARGIN_MINUTES} minutes before that match finishes.</P> : null}
       </View>
 
-      {showHelp ? <HowItWorks /> : null}
+      {showHelp ? <HowItWorks booker={booker} /> : null}
 
       {locked && (groups.data?.length ?? 0) > 0 ? (
         <Row style={{ flexWrap: 'wrap' }}>
@@ -212,7 +220,7 @@ export default function ShowScreen() {
 
       {qs.length === 0 ? <Empty icon="hourglass-outline" title="Card coming soon" body="The card fills in automatically as WWE announces matches. It’s usually 1 to 3 days before the show. Check back, or watch for the “New card” notification." /> : null}
 
-      {liveWindow ? (
+      {liveWindow && !booker ? (
         <Card style={{ gap: space(2), borderColor: `${c.primary}66` }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Row gap={2}>
@@ -232,6 +240,10 @@ export default function ShowScreen() {
             </>
           )}
         </Card>
+      ) : null}
+
+      {showLive && !booker && league !== 'global' ? (
+        <WatchAlong groupName={groups.data?.find((g) => g.id === league)?.name ?? 'Your group'} questions={sections.flatMap((sec) => sec.questions)} picks={allPicks.data ?? []} names={names} live={liveAll} />
       ) : null}
 
       {sections.map((sec) => {
@@ -254,7 +266,7 @@ export default function ShowScreen() {
         });
         return (
           <View key={sec.key} style={{ gap: space(2.5) }}>
-            {sec.match ? <MatchHeader match={sec.match} picked={pickedSide(sec.match, sec.questions, myPicks)} /> : <ShowPropsHeader />}
+            {sec.match ? <MatchHeader match={sec.match} picked={pickedSide(sec.match, sec.questions, myPicks)} /> : <ShowPropsHeader booker={booker} />}
             {!locked && sec.questions.length > 1 ? (
               <MatchStepper questions={sec.questions} picks={myPicks} renderBlock={(q, onPicked) => <QuestionBlock key={q.id} {...blockProps(q, 0)} onPicked={onPicked} />} />
             ) : (
@@ -309,8 +321,9 @@ function ConfirmBar({ showId, showTitle, left }: { showId: string; showTitle: st
   );
 }
 
-function HowItWorks() {
+function HowItWorks({ booker }: { booker?: boolean }) {
   const rows: [string, string, string][] = [
+    ...(booker ? [['time-outline', 'Early call', 'Booker picks earn up to ×1.5 for calling it early: the full bonus the day the card opens, shrinking to ×1 at the bell. Changing a pick restarts its bonus from that moment.'] as [string, string, string]] : []),
     ['hand-left-outline', 'Pick', 'Tap an answer. Nobody sees your picks until the bell.'],
     ['trending-up-outline', 'Bold Call', 'The fewer people who made your pick, the more it’s worth when it lands: ×1 if everyone had it, ×2.5 at 1 in 4, up to ×3 for a blinder. Long shots that land make up for the ones that miss.'],
     ['lock-closed-outline', 'Lock', 'One per card: ×2 if right, up to ×3 if hardly anyone else made that pick. Nothing lost if wrong, except on “safe bets” like “no cash-in tonight”, which cost points if they miss. No single pick can be worth more than ×5.'],
@@ -334,8 +347,20 @@ function HowItWorks() {
 const STEP_LABEL: Record<string, string> = {
   winner: 'Winner', finish: 'Finish', fall: 'The fall', title_change: 'Title', first_eliminated: 'First out', most_eliminations: 'Most elims',
   iron_man: 'Iron man', sole_survivor: 'Sole survivor', entrant_1: '#1', entrant_30: '#30', winner_entry_band: "Winner's #", surprise_count: 'Surprises',
-  title_changes_count: 'Title changes', any_dq: 'Any DQ', mitb_cash_in: 'Cash-in', mitb_cash_in_success: 'Cash-in wins', futures_winner: 'Pick',
+  title_changes_count: 'Title changes', any_dq: 'Any DQ', mitb_cash_in: 'Cash-in', mitb_cash_in_success: 'Cash-in wins', futures_winner: 'Pick', futures_yes_no: 'Yes or no',
 };
+
+const BOOKER_TITLE: Record<string, string> = { 'undisputed-wwe': 'WWE title', 'world-heavyweight': 'World title', 'women-s-world': 'Women’s World', 'wwe-women-s': 'WWE Women’s', intercontinental: 'IC title', 'united-states': 'US title' };
+/** Tab name for a question: Booker calls are named by what they're about, the rest by kind. */
+function stepLabel(q: QuestionRow): string | undefined {
+  const [prefix, type, ref] = q.key.split(':');
+  if (prefix === 'booker') {
+    if (type === 'rumble') return ref.startsWith('women') ? 'Women’s Rumble' : 'Men’s Rumble';
+    if (type === 'holder') return BOOKER_TITLE[ref] ?? 'Title';
+    if (type === 'cashin') return 'Cash-in';
+  }
+  return STEP_LABEL[q.kind];
+}
 
 /**
  * One match = one compact card. Its questions sit behind small tabs; pick an answer and it slides
@@ -400,7 +425,7 @@ function MatchStepper({ questions, picks, renderBlock }: { questions: QuestionRo
           return (
             <Row key={q.id} gap={2}>
               <Ionicons name="checkmark-circle" size={16} color={c.good} />
-              <P muted style={{ fontSize: 13, width: 92 }} numberOfLines={1}>{STEP_LABEL[q.kind] ?? 'Pick'}</P>
+              <P muted style={{ fontSize: 13, width: 92 }} numberOfLines={1}>{stepLabel(q) ?? 'Pick'}</P>
               <Strong style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>{label}</Strong>
               {p.is_lock ? <Ionicons name="lock-closed" size={14} color={c.gold} /> : null}
             </Row>
@@ -428,7 +453,7 @@ function MatchStepper({ questions, picks, renderBlock }: { questions: QuestionRo
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? c.primary : c.border, backgroundColor: on ? c.primarySoft : 'transparent' }}
             >
               {done ? <Ionicons name="checkmark" size={12} color={on ? c.text : c.good} /> : <Text style={{ fontFamily: font.bodySemi, fontSize: 11, color: c.faint }}>{i + 1}</Text>}
-              <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: on ? c.text : done ? c.muted : c.faint }}>{STEP_LABEL[qq.kind] ?? `Q${i + 1}`}</Text>
+              <Text style={{ fontFamily: font.bodySemi, fontSize: 12, color: on ? c.text : done ? c.muted : c.faint }}>{stepLabel(qq) ?? `Q${i + 1}`}</Text>
               {picks.get(qq.id)?.is_lock ? <Ionicons name="lock-closed" size={11} color={c.gold} /> : null}
             </Pressable>
           );
@@ -496,11 +521,11 @@ function MatchHeader({ match, picked }: { match: MatchRow; picked: 0 | 1 | null 
 }
 const headerStyle = { fontFamily: font.displayHeavy, fontSize: 24, lineHeight: 27, color: c.text, textTransform: 'uppercase' as const, transform: [{ skewX: '-6deg' }] };
 
-function ShowPropsHeader() {
+function ShowPropsHeader({ booker }: { booker?: boolean }) {
   return (
     <View style={{ gap: space(1.5), paddingHorizontal: space(1) }}>
-      <Pill label="Show props" icon="sparkles-outline" color={c.futures} />
-      <Text style={headerStyle}>Around the show</Text>
+      <Pill label={booker ? 'Booker mode' : 'Show props'} icon={booker ? 'briefcase' : 'sparkles-outline'} color={booker ? c.gold : c.futures} />
+      <Text style={headerStyle}>{booker ? 'Your calls' : 'Around the show'}</Text>
     </View>
   );
 }
@@ -571,7 +596,9 @@ function QuestionBlock({ showId, q, match, first, pick, isNew, myLockQuestion, l
   const versus = sideOptions.length === 2;
   const rest = versus ? q.options.filter((o) => !sideOptions.includes(o)) : q.options;
   // long lists of names (Rumble entrants) sit in a two-column grid
-  const grid = !versus && rest.filter((o) => !o.is_catch_all).length >= 5 && rest.every((o) => o.is_catch_all || o.label.length <= 20);
+  // (long-range calls with a short list stay as a plain list)
+  const named = rest.filter((o) => !o.is_catch_all).length;
+  const grid = !versus && named >= (q.kind === 'futures_winner' ? 11 : 5) && rest.every((o) => o.is_catch_all || o.label.length <= 20);
 
   return (
     <View style={{ padding: space(4), gap: space(3), borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: voided ? '#08090C' : undefined }}>

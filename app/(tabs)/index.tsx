@@ -29,6 +29,8 @@ import { WeekWin } from '@/components/WeekWin';
 import { Battles } from '@/components/Battles';
 import { BlitzPromo } from '@/blitz/BlitzPromo';
 import { onAir, type OnAirPhase } from '@/lib/onair';
+import { isBooker } from '@/lib/booker';
+import { BookerCard } from '@/components/BookerCard';
 
 export default function Shows() {
   const shows = useShows();
@@ -42,7 +44,8 @@ export default function Shows() {
   if (shows.isLoading) return <Loading />;
   if (shows.isError) return <LoadError error={shows.error} onRetry={() => shows.refetch()} />;
 
-  const all = shows.data ?? [];
+  // Booker cards have their own card (BookerCard), not a place in the show lists
+  const all = (shows.data ?? []).filter((s) => !isBooker(s));
   const open = all.filter((s) => s.status === 'published' && Date.parse(s.locks_at) > now);
   const air = onAir(all, now);
   // other locked shows still waiting on results (the on-air one has its own poster)
@@ -68,6 +71,8 @@ export default function Shows() {
       ) : null}
 
       {next ? <NextUp show={next} now={now} /> : null}
+
+      <BookerCard now={now} />
 
       <DeepCutPromo />
       <BlitzPromo />

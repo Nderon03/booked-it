@@ -12,6 +12,8 @@
 //  8. Escalate:  tell admins (once) when something needs a person
 //  0. PLEs:      every 6 hours, look for upcoming PLEs on WWE.com and create them (start time
 //                confirmed from WWE's previews, or by the admin with one tap)
+// 10. Booker:    a long-range card for each PLE up to 60 days out; settles itself after the PLE
+//  Watch-along:  as each match winner is confirmed, groups hear how many of them called it
 //  2b. Re-check: a match whose preview disappears (45-min grace) is removed; a changed headline
 //                is re-read; pickers of a changed match are told
 //
@@ -26,6 +28,7 @@ import { extractLineup, FIGHTFUL_INDEX, findLineupPreview, parseLineupLine } fro
 import { currentHolders, holderChanges, MITB_LIST_URL } from '../_shared/auto/mitbHolders.ts';
 import { announcedOrder } from '../_shared/auto/order.ts';
 import { readyToPublish } from '../_shared/auto/publish.ts';
+import { bookerStep, isBookerShow, watchAlongPush } from './extras.ts';
 import { BLEACHER_INDEX, bleacherCandidates, easternDate, findResultsArticles, findSpoilers, publishedAt, sameNight, linksUnder, inPageDetails, pageMeta, parseFeed, parseWatchSchedule, previewLinks, type FeedItem, type WatchEntry } from '../_shared/auto/discovery.ts';
 import { slug } from '../_shared/game/templates.ts';
 import { decideStart, isRumbleSeries, listingFor, matchChanged, pleSeries, pleTitle, recheckMatch, replacementFor, upcomingFromSeriesPage, weeklySlot, type CardMatch } from '../_shared/auto/ple.ts';
@@ -128,6 +131,7 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
   };
 
   for (const s of shows ?? []) {
+    if (isBookerShow(s)) continue; // Booker cards have their own step (10)
     const locked = Date.parse(s.locks_at) <= now;
     const ended = Date.parse(s.ends_at) <= now;
     const usDate = easternDate(s.starts_at);
@@ -220,6 +224,7 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
       const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
       if (urls.length !== (s.result_source_urls ?? []).length) await db.from('shows').update({ result_source_urls: urls }).eq('id', s.id);
       await collect(db, s.id);
+      await watchAlongPush(db, s);
       // every match has its winner and the show is over: results go out now, not at the scheduled end
       const r = await settle(db, s.id, null, false, true);
       log.push(`${s.title}: live results checked${r.published ? `, results published (${r.players} players)` : ''}`);
@@ -233,6 +238,7 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
       }
       if (!dry) {
         await collect(db, s.id);
+        await watchAlongPush(db, s);
         const r = await settle(db, s.id, null, false, true);
         log.push(`${s.title}: ${r.published ? `results published (${r.players} players)` : r.blocked}`);
         // sources that disagree: tell the admin straight away, one alert per question
@@ -269,6 +275,9 @@ async function run(db: SupabaseClient, log: string[], dry: boolean) {
   //    If the sites' majority now gives a different answer, scores are corrected automatically
   //    (players get a "Scores corrected" push). One site disagreeing on its own changes nothing.
   if (!dry) await watchCorrections(db, log, now);
+
+  // 10. Booker mode: a long-range card for each PLE coming up (see extras.ts)
+  if (!dry) await bookerStep(db, log, now);
 }
 
 /**
@@ -281,6 +290,7 @@ async function liveOnly(db: SupabaseClient, log: string[]) {
   if (!shows?.length) return;
   let items: FeedItem[] | null = null;
   for (const s of shows) {
+    if (isBookerShow(s)) continue;
     if (!items) {
       items = [];
       for (const f of FEEDS) { const xml = await fetchText(f).catch(() => null); if (xml) items.push(...parseFeed(xml)); }
@@ -290,6 +300,7 @@ async function liveOnly(db: SupabaseClient, log: string[]) {
     const urls = [...new Set([...(s.result_source_urls ?? []), ...found])];
     if (urls.length !== (s.result_source_urls ?? []).length) await db.from('shows').update({ result_source_urls: urls }).eq('id', s.id);
     await collect(db, s.id);
+    await watchAlongPush(db, s);
     const r = await settle(db, s.id, null, false, true);
     if (r.published) log.push(`${s.title}: results published (${r.players} players)`);
   }
