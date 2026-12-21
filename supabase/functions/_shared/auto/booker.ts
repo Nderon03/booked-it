@@ -175,6 +175,30 @@ export function bookerTopUp(key: string, existing: string[], ctx: { story: Story
   return [];
 }
 
+/**
+ * Fills an open card from a freshly built one: questions it doesn't have yet, and names for
+ * questions that are still short of their usual list (never past the cap, so lists don't keep
+ * growing week after week). Repairs a card that was made from thin data.
+ */
+export function bookerFill(fresh: BookerQuestion[], existing: { key: string; labels: string[] }[]): {
+  questions: BookerQuestion[]; names: { key: string; add: { label: string; points: number }[] }[];
+} {
+  const byKey = new Map(existing.map((e) => [e.key, e]));
+  const questions = fresh.filter((q) => !byKey.has(q.key));
+  const names: { key: string; add: { label: string; points: number }[] }[] = [];
+  for (const q of fresh) {
+    const e = byKey.get(q.key);
+    if (!e || q.kind !== 'futures_winner') continue;
+    const cap = q.key.startsWith('booker:rumble:') ? MAX_RUMBLE_NAMES : MAX_TITLE_NAMES;
+    const have = new Set(e.labels.map(norm));
+    const room = cap - e.labels.filter((l) => norm(l) !== norm(SOMEONE_ELSE)).length;
+    if (room <= 0) continue;
+    const add = q.options.filter((o) => !o.isCatchAll && !have.has(norm(o.label))).slice(0, room).map((o) => ({ label: o.label, points: o.points }));
+    if (add.length) names.push({ key: q.key, add });
+  }
+  return { questions, names };
+}
+
 export interface AnswerCtx {
   story: StoryRow[];
   /** the PLE's settled questions: key → state and correct labels */

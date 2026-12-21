@@ -1,4 +1,4 @@
-import { bookerAnswer, bookerQuestions, bookerTitles, bookerTopUp, rosterByGender, type RecentMatch, type StoryRow } from '../booker.ts';
+import { bookerAnswer, bookerFill, bookerQuestions, bookerTitles, bookerTopUp, rosterByGender, type RecentMatch, type StoryRow } from '../booker.ts';
 
 const side = (...names: string[]) => ({ label: names.join(' & '), names });
 const m = (starts_at: string, title_name: string | null, ...sides: ReturnType<typeof side>[]): RecentMatch => ({ starts_at, title_name, name: null, sides });
@@ -66,6 +66,28 @@ describe('Booker mode', () => {
     expect(womens.slice(0, 2)).toEqual(['Tiffany Stratton', 'Chelsea Green']);
     expect(womens.some((l) => l.includes('&'))).toBe(false); // tag sides are never contenders
     expect(qs[6].options.map((o) => [o.key, o.points, o.lockPenalty])).toEqual([['yes', 35, 0], ['no', 15, 10]]);
+  });
+
+  it('repairs a thin card: adds missing calls and names, up to the usual list size only', () => {
+    const rumbles = [{ key: 'mens-royal-rumble', name: "Men's Royal Rumble", sides: [] }];
+    const fresh = bookerQuestions({ target: { title: 'Royal Rumble 2027' }, story, recent, rumbles });
+    const thin = fresh.filter((q) => !q.key.startsWith('booker:rumble:')).map((q) => ({
+      key: q.key, labels: q.kind === 'futures_winner' ? [q.options[0].label, 'Someone else'] : q.options.map((o) => o.label),
+    }));
+    const fill = bookerFill(fresh, thin);
+    expect(fill.questions.map((q) => q.key)).toEqual(['booker:rumble:mens-royal-rumble']);
+    const wwe = fill.names.find((n) => n.key === 'booker:holder:undisputed-wwe')!;
+    expect(wwe.add[0]).toEqual({ label: 'Kevin Owens', points: 35 });
+    expect(wwe.add.map((a) => a.label)).not.toContain('Sami Zayn');
+    expect(wwe.add.map((a) => a.label)).not.toContain('Someone else');
+    expect(wwe.add.length).toBeLessThanOrEqual(5); // 6 names max, 1 already there
+    expect(fill.names.some((n) => n.key.startsWith('booker:cashin:'))).toBe(false);
+    // a full card is left alone
+    const full = fresh.map((q) => ({ key: q.key, labels: q.options.map((o) => o.label) }));
+    expect(bookerFill(fresh, full)).toEqual({ questions: [], names: [] });
+    // a list already at the cap gets nothing more, even if the roster has moved on
+    const capped = full.map((f) => f.key === 'booker:holder:undisputed-wwe' ? { ...f, labels: ['A', 'B', 'C', 'D', 'E', 'F', 'Someone else'] } : f);
+    expect(bookerFill(fresh, capped).names).toEqual([]);
   });
 
   it('a non-Rumble PLE has no Rumble questions', () => {

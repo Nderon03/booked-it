@@ -3,24 +3,28 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { once, push, settle } from '../_shared/io.ts';
 import { slug } from '../_shared/game/templates.ts';
-import { BOOKER_LEAD_DAYS, BOOKER_MIN_DAYS, BOOKER_PREFIX, BOOKER_SOURCE, bookerAnswer, bookerQuestions, bookerTopUp, type RecentMatch, type StoryRow } from '../_shared/auto/booker.ts';
+import { BOOKER_LEAD_DAYS, BOOKER_MIN_DAYS, BOOKER_PREFIX, BOOKER_SOURCE, bookerAnswer, bookerFill, bookerQuestions, bookerTopUp, type RecentMatch, type StoryRow } from '../_shared/auto/booker.ts';
 import { groupCallMessage, groupCalls } from '../_shared/auto/watchAlong.ts';
 
 const DAY = 24 * 3600_000;
 
 export const isBookerShow = (s: { auto_key?: string | null }) => !!s.auto_key && s.auto_key.startsWith(BOOKER_PREFIX);
 
+// Two plain reads, no embedded join: matches link to shows twice (show_id and mirror_show_id), so
+// an embed is ambiguous and the database refuses it.
 async function recentMatches(db: SupabaseClient, now: number): Promise<RecentMatch[]> {
-  const { data } = await db
-    .from('matches')
-    .select('title_name, name, sides, shows!inner(starts_at, kind, cancelled)')
-    .in('shows.kind', ['raw', 'smackdown', 'ple'])
-    .eq('shows.cancelled', false)
-    .gte('shows.starts_at', new Date(now - 120 * DAY).toISOString())
-    .lte('shows.starts_at', new Date(now).toISOString());
-  // deno-lint-ignore no-explicit-any
-  return (data ?? []).map((m: any) => ({ title_name: m.title_name, name: m.name, sides: m.sides ?? [], starts_at: (Array.isArray(m.shows) ? m.shows[0] : m.shows)?.starts_at ?? '' }));
+  const { data: shows, error } = await db.from('shows').select('id, starts_at').in('kind', ['raw', 'smackdown', 'ple']).eq('cancelled', false)
+    .gte('starts_at', new Date(now - 120 * DAY).toISOString()).lte('starts_at', new Date(now).toISOString());
+  if (error) throw new Error(`Booker: could not read recent shows (${error.message})`);
+  if (!shows?.length) return [];
+  const when = new Map(shows.map((s) => [s.id, s.starts_at as string]));
+  const { data: ms, error: me } = await db.from('matches').select('show_id, title_name, name, sides').in('show_id', [...when.keys()]);
+  if (me) throw new Error(`Booker: could not read recent matches (${me.message})`);
+  return (ms ?? []).map((m) => ({ title_name: m.title_name, name: m.name, sides: m.sides ?? [], starts_at: when.get(m.show_id) ?? '' }));
 }
+
+// Never build or fill a card from an empty roster: that is a read problem, not real news.
+const MIN_RECENT = 5;
 
 async function storyline(db: SupabaseClient): Promise<StoryRow[]> {
   const { data } = await db.from('storyline').select('kind, title, holder, since, active, updated_at');
@@ -45,6 +49,7 @@ export async function bookerStep(db: SupabaseClient, log: string[], now: number)
     const { data: have } = await db.from('shows').select('id').eq('auto_key', key).limit(1);
     if (have?.length) continue;
     const [story, recent, rumbles] = await Promise.all([storyline(db), recentMatches(db, now), rumblesOf(db, t.id)]);
+    if (recent.length < MIN_RECENT) { log.push(`Booker card for ${t.title} waiting: only ${recent.length} recent match(es) found`); continue; }
     const qs = bookerQuestions({ target: { title: t.title }, story, recent, rumbles });
     if (qs.length < 2) continue;
     const { data: show, error } = await db.from('shows').insert({
@@ -82,7 +87,40 @@ export async function bookerStep(db: SupabaseClient, log: string[], now: number)
         await db.from('shows').update({ starts_at: t.starts_at, ends_at: t.ends_at }).eq('id', s.id);
         log.push(`${s.title}: follows the event's new start time`);
       }
-      const [story, rumbles] = await Promise.all([storyline(db), rumblesOf(db, t.id)]);
+      const [story, rumbles, recent] = await Promise.all([storyline(db), rumblesOf(db, t.id), recentMatches(db, now)]);
+      if (recent.length >= MIN_RECENT) {
+        const fresh = bookerQuestions({ target: { title: t.title }, story, recent, rumbles });
+        // deno-lint-ignore no-explicit-any
+        const have = (qs ?? []).map((q: any) => ({ key: q.key, labels: [...(q.options ?? [])].sort((a, b) => a.sort - b.sort).map((o) => o.label) }));
+        const fill = bookerFill(fresh, have);
+        // a new call that comes before every existing one on a fresh card (the Rumbles) goes first
+        const firstOld = fresh.findIndex((q) => have.some((h) => h.key === q.key));
+        let sort = (qs ?? []).length;
+        for (const nq of fill.questions) {
+          const at = fresh.indexOf(nq);
+          const qSort = firstOld >= 0 && at < firstOld ? at - firstOld : sort++;
+          const { data: row, error: qe } = await db.from('questions').insert({ show_id: s.id, key: nq.key, match_key: null, kind: nq.kind, prompt: nq.prompt, sort: qSort, lockable: true, admin_confirm_only: false, multi_correct: false, early_bonus: true, derived: null }).select('id, key, status, options(id, key, label, is_catch_all, sort)').single();
+          if (qe || !row) { log.push(`${s.title}: could not add "${nq.prompt}" (${qe?.message})`); continue; }
+          const { error: oe } = await db.from('options').insert(nq.options.map((o, j) => ({ question_id: row.id, key: o.key, label: o.label, points: o.points, lock_penalty: o.lockPenalty, is_catch_all: o.isCatchAll, sort: j })));
+          if (oe) { await db.from('questions').delete().eq('id', row.id); log.push(`${s.title}: could not add "${nq.prompt}" (${oe.message})`); continue; }
+          log.push(`${s.title}: new call "${nq.prompt}"`);
+        }
+        for (const f of fill.names) {
+          // deno-lint-ignore no-explicit-any
+          const q: any = (qs ?? []).find((x) => x.key === f.key);
+          if (!q) continue;
+          // deno-lint-ignore no-explicit-any
+          const opts = [...(q.options ?? [])].sort((a: any, b: any) => a.sort - b.sort);
+          // deno-lint-ignore no-explicit-any
+          const catchAll = opts.find((o: any) => o.is_catch_all);
+          const base = catchAll ? catchAll.sort : opts.length;
+          const { error: ie } = await db.from('options').insert(f.add.map((a, i) => ({ question_id: q.id, key: slug(a.label), label: a.label, points: a.points, lock_penalty: 0, is_catch_all: false, sort: base + i })));
+          if (ie) { log.push(`${s.title}: could not add names (${ie.message})`); continue; }
+          if (catchAll) await db.from('options').update({ sort: base + f.add.length }).eq('id', catchAll.id);
+          q.options = [...opts.filter((o) => o !== catchAll), ...f.add.map((a, i) => ({ label: a.label, sort: base + i, is_catch_all: false })), ...(catchAll ? [{ ...catchAll, sort: base + f.add.length }] : [])];
+          log.push(`${s.title}: added ${f.add.map((a) => a.label).join(', ')}`);
+        }
+      }
       for (const q of qs ?? []) {
         // deno-lint-ignore no-explicit-any
         const opts = [...((q as any).options ?? [])].sort((a, b) => a.sort - b.sort);
